@@ -13,7 +13,7 @@ lean_lib PDD where
 
 lean_lib Spec where
   srcDir := "spec"
-  globs := #[.submodules `Spec]
+  globs := #[.one `Spec, .submodules `Spec]
 
 lean_lib Gen where
   srcDir := "gen"

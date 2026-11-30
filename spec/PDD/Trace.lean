@@ -4,6 +4,8 @@ import Lean
 
 * `@[req "doc#R1"]` on a `def … : Prop` marks it as the formal statement of requirement `R1`
   extracted from `design/doc.md` (see `design/doc.reqs.md`).
+* `@[req]` on a predicate `def P : α → … → Prop` marks a formal *definition/assumption*
+  (e.g. "the list is sorted"); it needs approval but no proof.
 * A requirement is *proven* when some theorem's type is exactly that `Prop` constant and the
   theorem (transitively) uses no `sorryAx`.
 * `#pdd_report "path.json"` prints a coverage table and writes it as JSON for `tools/pdd`.
@@ -26,8 +28,9 @@ initialize registerBuiltinAttribute {
   add := fun decl stx _ => do
     let some id := stx[1].isStrLit? | throwError "usage: @[req \"doc#Rn\"]"
     let info ← getConstInfo decl
-    unless (← MetaM.run' (isProp info.type <||> pure (info.type.isSort))) do
-      throwError "@[req] expects a definition of type Prop"
+    let ok ← MetaM.run' <| forallTelescope info.type fun _ body => pure body.isProp
+    unless ok do
+      throwError "@[req] expects a definition of type Prop (obligation) or `… → Prop` (predicate)"
     modifyEnv (reqExt.addEntry · (decl, id))
 }
 
@@ -42,6 +45,8 @@ structure ReqStatus where
   doc : String
   /-- pretty-printed Lean statement (fully elaborated), the thing being approved -/
   statement : String
+  /-- "obligation" (a Prop to prove) or "predicate" (definition/assumption, nothing to prove) -/
+  kind : String
   proofs : Array Name
   proven : Bool
   deriving ToJson
@@ -72,13 +77,17 @@ def computeReport : CommandElabM (Array ReqStatus) := do
       | some (.defnInfo d) => liftTermElabM do
           return toString (← withOptions (pp.fieldNotation.set · false) (ppExpr d.value))
       | _ => pure ""
-    out := out.push { req := r, spec := s, doc, statement := stmt, proofs := ps, proven := ok }
+    let isPred := match env.find? s with
+      | some ci => ci.type.isForall
+      | none => false
+    out := out.push { req := r, spec := s, doc, statement := stmt,
+                      kind := if isPred then "predicate" else "obligation", proofs := ps, proven := ok }
   return out.qsort (·.req < ·.req)
 
 elab "#pdd_report" path:(str)? : command => do
   let rs ← computeReport
   let lines := rs.map fun r =>
-    s!"{if r.proven then "✔" else if r.proofs.isEmpty then "✖" else "⚠"} {r.req}  {r.spec}  [{", ".intercalate (r.proofs.toList.map toString)}]"
+    s!"{if r.kind == "predicate" then "≡" else if r.proven then "✔" else if r.proofs.isEmpty then "✖" else "⚠"} {r.req}  {r.spec}  [{", ".intercalate (r.proofs.toList.map toString)}]"
   logInfo m!"PDD requirement coverage:\n{"\n".intercalate lines.toList}"
   if let some p := path then
     IO.FS.writeFile p.getString (toJson rs).pretty

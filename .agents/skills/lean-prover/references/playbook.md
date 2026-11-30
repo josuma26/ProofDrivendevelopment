@@ -1,0 +1,71 @@
+# Proof playbook (Aeneas + Lean 4 + Mathlib)
+
+## Reading generated code
+- Every Rust op that may panic is monadic: `let x ← a + b` (overflow), `Slice.index_usize a i`
+  (bounds), `/` (div by zero). `Result` = `ok v | fail e | div`.
+- `x.val` (shown `↑x`) is the `Nat`/`Int` value of a scalar; `s.val : List α` for slices,
+  `s.length` its length. `U64.max`, `Usize.max` are irreducible — `scalar_tac` knows bounds.
+- Loops become `loop (fun s => f_loop.body … s) init` with `ControlFlow.cont s'` / `.done r`;
+  early `return` inside a loop becomes `.done`.
+
+## Specs: `f x ⦃ r => P r ⦄`
+Total correctness: `f x` returns `ok r` with `P r` (no panic, terminates). Spec lemmas about
+library functions are tagged `@[step]`, so `step` uses them automatically.
+
+## Core tactics
+| Tactic | Use |
+|--|--|
+| `unfold f` / `simp only [f]` | expose body (`simp only` also beta-reduces lambdas/matches) |
+| `step as ⟨ x, hx ⟩` | consume the next monadic bind using a `@[step]` lemma; leaves side goals (e.g. `hmax`: no overflow) *before* the main goal, or discharges them automatically |
+| `step*` | repeated `step` + case splits; good for straight-line code. `step*?` prints the script |
+| `split` | case-split on `if`/`match` in goal |
+| `scalar_tac` | linear arithmetic over scalars with their bounds (≈ omega + bounds) |
+| `scalar_decr_tac` | `decreasing_by` for recursion on scalars |
+| `simp_all`, `omega`, `grind` | finishing |
+| `simp only [WP.spec_ok]` | goal `ok v ⦃ P ⦄` → `P v` (often `step`/`simp` already does it) |
+
+## Recursion
+```lean
+theorem f_spec (n : U64) (h : …) : f n ⦃ r => … ⦄ := by
+  unfold f; split
+  · simp_all
+  · step as ⟨ i, hi ⟩; step as ⟨ r1, hr1 ⟩  -- recursive call uses f_spec itself
+    …
+termination_by n.val
+decreasing_by scalar_decr_tac
+```
+
+## Loops (step does NOT handle `loop` itself)
+```lean
+theorem f_loop_spec (…) (hinv : Inv s0) : f_loop … s0 ⦃ r => Post r ⦄ := by
+  unfold f_loop
+  apply loop.spec_decr_nat (measure := fun s => …) (inv := fun s => Inv s)
+  · rintro ⟨a, b⟩ ⟨h1, h2, …⟩       -- destructure state and invariant
+    simp only at h1 h2               -- beta-reduce projections
+    simp only [f_loop.body]          -- NOT `unfold` (leaves a match on the tuple)
+    split
+    · …; step …                      -- cont branch: goal becomes `Inv s' ∧ measure s' < measure s`
+    · …                              -- done branch: goal is `Post r`
+  · exact ⟨…⟩                        -- invariant holds initially
+```
+- After `step`s, the post is usually already simplified to a conjunction; use
+  `refine ⟨by scalar_tac, …, ?_⟩` and solve the interesting part by hand.
+- Invariant design: (1) bounds keeping all ops in range, (2) the "progress so far" fact,
+  (3) facts about the input that the post needs. Write it in terms of `.val`.
+- Overflow on `i + 1`: often needs a fact derived from the precondition (e.g. `n! ≤ max → n < max`).
+  Prove such facts *before* the `step`s with `have`.
+
+## Debugging
+- `trace_state; sorry` prints the goal. Error "Step failed: could not find…" → the next bind
+  has no spec: check you unfolded/beta-reduced, or prove a helper spec.
+- "No goals to be solved" → a previous tactic (often `step`) already closed it; delete the line.
+- `rewrite failed: did not find pattern` → the goal is already rewritten/simplified;
+  `trace_state` and adapt.
+- Name clashes between `Gen.X` and `Proofs.X` modules are avoided by the directory layout.
+
+## Search
+- Mathlib source: `.lake/packages/mathlib/Mathlib/`. `grep -rn "theorem .*<keyword>" …`
+- Aeneas lemmas: `~/.pdd-tools/aeneas/backends/lean/Aeneas/Std/` (e.g. `Slice.lean`,
+  `Scalar/`), tactics in `Aeneas/Tactic/`. Examples: `~/.pdd-tools/aeneas/tests/lean/`.
+- Names change between versions (e.g. `Nat.mul_factorial_pred` takes `n ≠ 0`, not `0 < n`);
+  check the signature before using.

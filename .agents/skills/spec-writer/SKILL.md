@@ -42,7 +42,15 @@ Read `references/formats.md` before writing any output file.
      `PDD.Implements` / `PDD.ImplementsTotal` / `PDD.Equivalent` (see `spec/PDD/Refine.lean`)
    - `definition` requirements: state a theorem connecting the model to the English
      definition (validates the model choice)
-   - `assumption` requirements become hypotheses of the behaviors that rely on them
+   - `assumption` requirements: a predicate `@[req "<x>#Rn"] def P : α → Prop` (approved like
+     any spec, nothing to prove), used as a hypothesis by the behaviors relying on it. Any
+     helper predicate/definition that a statement depends on must be `@[req]`-tagged too, so the
+     user approves its meaning (approvals only hash the statement text, not what it unfolds to).
+   - when the model is a relation (several valid outputs), state a direct triple
+     `f x ⦃ r => … ⦄` instead of `PDD.Implements`
+   - **formalize the common core of an ambiguity**: if all readings agree on part of a sentence
+     (e.g. "returns *a* position holding the target"), make that a formalized requirement and
+     split the disputed part into a separate `ambiguous` requirement with the same source quote
    - docstring on each def: a faithful **back-translation into plain English**. The user
      reviews these; if the back-translation doesn't match the doc, the spec is wrong.
 6. **Update** `source-hash` in reqs.md (`python3 tools/pdd_reqs.py hash design/<x>.md`).

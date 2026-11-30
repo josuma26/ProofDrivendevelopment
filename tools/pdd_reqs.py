@@ -74,7 +74,8 @@ def reqs_index():
     return out
 
 def show(r, req):
-    print(f"\n━━ {r['req']}  ({approval_state(r)})  {r['spec']}")
+    kind = "definition" if r.get("kind") == "predicate" else "obligation"
+    print(f"\n━━ {r['req']}  [{kind}] ({approval_state(r)})  {r['spec']}")
     if req:
         print(f"  design says : \"{req.get('source','').strip(chr(34))}\"")
         print(f"  requirement : {req.get('statement','')}")
@@ -119,7 +120,7 @@ def pending(args) -> int:
     """Approved specs that still need a proof — the lean-prover's work queue."""
     for k, r in sorted(load_report().items()):
         if args and k.split("#")[0] != args[0]: continue
-        if approval_state(r) == "approved" and not r["proven"]:
+        if approval_state(r) == "approved" and not r["proven"] and r.get("kind") != "predicate":
             print(f"{k}\t{r['spec']}")
     return 0
 
@@ -151,6 +152,7 @@ def main() -> int:
                 if st_a == "unapproved": open_items.append(f"{key}: spec awaiting your approval → tools/pdd review")
                 elif st_a == "changed": open_items.append(f"{key}: spec CHANGED since approval → tools/pdd review")
                 elif st_a == "rejected": open_items.append(f"{key}: spec rejected → spec-writer must revise")
+                elif r.get("kind") == "predicate": ok.append(f"{key}: approved definition {r['spec']}")
                 elif not r["proven"]: open_items.append(f"{key}: approved, not proven yet")
                 else: ok.append(f"{key}: approved & proven by {', '.join(r['proofs'])}")
             elif st == "ambiguous":
