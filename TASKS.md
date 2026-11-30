@@ -7,8 +7,9 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · 🔒 blocked on approva
 - [x] T0.2 Install elan/Lean 4, create Lake project with pinned Mathlib
 - [x] T0.3 Install Charon + Aeneas (script in `tools/setup.sh`), add Aeneas Lean lib as dependency
 - [x] T0.4 Write `rust/factorial` (u64, checked mul; recursive + iterative)
-- [x] T0.5 Extract to `gen/Factorial.lean` via Charon/Aeneas
-- [x] T0.6 Hand-write spec + proof: `factorial n = Ok (Nat.factorial n)` when no overflow, `Fail` otherwise
+- [x] T0.5 Extract to `gen/Gen/Factorial.lean` via Charon/Aeneas
+- [x] T0.6 Hand-write spec + proof: returns `n!` when `n! ≤ U64.max` (recursive + iterative)
+- [ ] T0.6b Overflow behaviour (`fail` iff `n! > U64.max`) — blocked on design ambiguity, first M3 test case
 - [x] T0.7 `tools/pdd check`: one command that extracts + builds + reports
 
 ## M1 — PDD framework & design format
