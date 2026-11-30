@@ -27,14 +27,21 @@ Read `references/formats.md` before writing any output file.
 3. **Keep IDs stable.** For each requirement, if an existing requirement has the same (or
    near-identical, whitespace-normalised) `source` quote, reuse its ID. New requirements get the
    next unused number. Never renumber; removed requirements get `status: deleted` for one cycle.
+3b. **Diagrams are normative by default** — follow `references/diagrams.md`: extract nodes/edges,
+   require every component to be defined in prose and mapped to code, ask about edge meaning and
+   closed-world reading, and report prose↔diagram↔code conflicts as errors. Requirements
+   inferred from a diagram get `- provenance: from-diagram` and say so in their back-translation.
 4. **Check for ambiguity** using `references/ambiguity-checklist.md`. Any requirement that has
    more than one reasonable formalization, or that can't be formalized at all, gets
    `status: ambiguous` and an entry in `design/<x>.ambiguities.md` with concrete options, *each
    with a candidate Lean statement*. Also flag:
    - statements that are untestable/vague ("fast", "robust", "user-friendly")
    - text where it's unclear if it's normative or explanatory
-   - missing coverage: behaviors the code clearly has (e.g. panics on overflow) that the doc
-     never mentions
+   - missing coverage: behaviors the code clearly has that the doc never mentions — in
+     particular every `fail`/panic path in `gen/Gen/<X>.lean` not covered by a requirement
+   Distinguish `ambiguous` (several meanings → ask) from `deferred` (meaning is clear but not
+   provable with the current backend, e.g. wall-clock time → say so, don't ask), and from
+   "discharged by types" (`status: informative`, statement says which Rust type guarantees it).
 5. **Write the Lean spec** (`spec/Spec/<X>.lean`) for every non-ambiguous `definition`/`behavior`
    requirement: one `@[req "<x>#Rn"] def Rn : Prop := …` each. Rules:
    - statements only — no proofs, no `sorry`, no new axioms

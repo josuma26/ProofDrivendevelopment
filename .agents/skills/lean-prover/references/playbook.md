@@ -69,3 +69,13 @@ theorem f_loop_spec (…) (hinv : Inv s0) : f_loop … s0 ⦃ r => Post r ⦄ :=
   `Scalar/`), tactics in `Aeneas/Tactic/`. Examples: `~/.pdd-tools/aeneas/tests/lean/`.
 - Names change between versions (e.g. `Nat.mul_factorial_pred` takes `n ≠ 0`, not `0 < n`);
   check the signature before using.
+
+## Patterns from examples
+- **One loop lemma, match on outcome** (binary search): post
+  `match r with | some i => … | none => …`, then derive each requirement as a corollary with
+  `WP.spec_mono (loop_spec …)` + `rintro (_ | i) h`.
+- **Invariant = window + exclusion + precondition**: e.g. `lo ≤ hi ≤ len ∧ ∀ j outside [lo,hi), a[j] ≠ t`;
+  sortedness is used only in the narrowing step via `List.Pairwise.rel_getElem_of_lt`.
+- `Slice.length` vs `(↑a).length`: unfold with `simp [Slice.length]` before `omega`.
+- `U32` (in)equalities: `scalar_tac` handles `<`/`≤` hyps on scalars; for `≠` go through `.val`
+  (`fun h => hne (by scalar_tac)`).

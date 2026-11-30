@@ -1,0 +1,109 @@
+# Lessons learned (living document)
+
+Toy examples are probes; this file is the real output. Each lesson names the example that
+surfaced it and the change it caused (or should cause) in tools/skills.
+
+## 1. Where ambiguities surface
+
+| # | Pattern | Example | Why it matters / handling |
+|---|---------|---------|---------------------------|
+| 1 | **Edge behavior left implicit by a conditional** ("when it fits, return it") | factorial overflow | The "else" branch is unspecified, but the code always does *something* (panic). Spec-writer should compare code behavior (every `fail` path in the extracted Lean) with the doc and flag uncovered failure paths. → coverage check, §4 |
+| 2 | **Definite article presuming uniqueness** ("*its* position", "*the* shortest path") | binary search duplicates | Common, easy to miss. Handle by formalizing the common core ("*a* position") and splitting off the disputed part as its own ambiguous requirement. |
+| 3 | **Unquantified equivalence** ("behave identically") | factorial R3 | Same result? Same panics? Same cost? Ask which observations count. |
+| 4 | **Implicit order or direction** ("sorted") | binary search | Prose didn't say ascending; the *diagram* did (`less → lo = mid+1`). The spec-writer resolved it silently from the diagram. Fine, but **the provenance must be shown** ("inferred from diagram"), otherwise the user approves something they never wrote. |
+| 5 | **Caller obligations vs. checks** ("callers are responsible…") | binary search R1 | Becomes a precondition (assumption predicate). Behavior on violating inputs is unspecified, and that is a legitimate design choice, not an ambiguity. |
+| 6 | **Non-functional requirements** ("fast", "logarithmic") | binary search R5 | Not ambiguous; *not expressible in the current backend*. Separate status (`deferred`) from `ambiguous`, so users don't get questions they can't usefully answer. See §2. |
+| 7 | **Normative vs. illustrative** (diagram, examples) | binary search flowchart | Every diagram needs a declared role; see §3. |
+| 8 | **Guaranteed by the language** ("the list is never modified") | `&[u32]` | Rust's type system discharges it; no proof needed. Rust-as-target pays off: ownership/borrowing turns a class of English requirements (immutability, no aliasing, no data races in safe code) into type facts. Track these explicitly as "discharged by types" rather than silently dropping them. |
+
+Process lessons:
+- **Approval must cover everything a statement depends on.** Approval hashes the statement text; if a helper (`Sorted`) changes, the statement text doesn't. Fixed by `@[req]`-tagging predicates so they are approved on their own.
+- **Show the user four aligned views**: design quote → English requirement → back-translation → Lean. Mismatches between the 1st and 3rd are the cheapest way for a human to catch a wrong spec.
+
+## 2. Modelling runtime cost
+
+Aeneas yields a *pure* model with no notion of time, so today cost is unprovable (R5).
+Options, in order of increasing fidelity/effort:
+
+1. **Iteration/recursion bounds on the existing model (cheap, no code changes).** Loops are
+   `loop body s`. Define in `PDD` an iteration-counting semantics
+   `loopN : ℕ → (α → Result (ControlFlow α β)) → α → Option (Result β)` and the predicate
+   `IterBound f n k := "f's loop finishes within k iterations on input of size n"`. "Logarithmic"
+   becomes `IterBound binary_search_loop n (Nat.log2 n + 1)`. Proof reuses the existing
+   loop invariant plus a measure that *halves* (here `hi - lo`). Covers most algorithmic claims
+   (`O(log n)`, `O(n²)` comparisons) for single loops / simple recursion.
+2. **Tick translation (medium).** Post-process the generated Lean (it's mechanical) to run in
+   a cost-writer monad `CResult α := Result (α × ℕ)` that charges 1 per bind / call / loop
+   iteration (or per *selected* operations, e.g. comparisons, `index_usize`). Composes across
+   function calls and nested loops; a theorem `cost (f x) ≤ g (size x)` is then ordinary Lean.
+   Needs a proof that erasing ticks gives back the original function (generic, proven once).
+3. **Asymptotics.** State bounds with explicit constants (`≤ 3·log₂ n + 2`) rather than `O(·)`.
+   Constants are easier to prove and to check against the English; the spec-writer can
+   translate "logarithmic" to "∃ c, cost ≤ c·(log₂ n + 1)" and ask if constants matter.
+4. **Out of scope:** wall-clock/WCET, cache effects, allocation cost. These need a hardware
+   or compiler model. If a design says "within 5 ms", flag it as *unverifiable by proof* and
+   suggest a test or benchmark obligation instead.
+
+Ambiguities this introduces, which the checklist should ask about: cost *in what unit* (comparisons,
+iterations, memory reads)? Worst case or average? Is size measured in elements or bits?
+
+Proposed next step: implement (1) in `PDD.Cost` and prove R5 for binary search. Then do (2) for
+the matrix library, where nested loops make (1) insufficient.
+
+## 3. Diagrams as specification
+
+Position: **diagrams are normative unless marked otherwise.** They state structure
+(components, states) and interaction (edges) that prose often leaves out. The tools must turn
+them into requirements and cross-check them against the prose, other diagrams and the code.
+
+### Extraction
+Parse each diagram (Mermaid deterministically; images via a vision model) into
+`design/<x>.diagrams.json`: nodes, edges, labels, guards, diagram kind. Each element becomes a
+requirement whose source quote is the diagram line, so stable IDs and STALE detection work
+unchanged.
+
+| Diagram kind | Yields |
+|---|---|
+| component / architecture | component definitions; **allowed dependencies** (edges); with closed-world reading, **forbidden** dependencies (non-edges) |
+| sequence | message ordering and protocol constraints (traces); who initiates; request/response pairing |
+| state machine | states, transitions, guards → transition system (`PDD.LTS`, ties to D5); "never moves when X" = invariant over reachable states |
+| flowchart | algorithm structure. Usually illustrative, but labels carry semantics (sortedness direction) |
+| class / ER | data types, fields, cardinalities → type invariants |
+
+### Rules the spec-writer must enforce (flag otherwise)
+1. **Every node must be defined.** If a diagram mentions C1, C2…, the doc must say what each
+   one is (a module, crate, struct, state, actor) and what it is responsible for. Undefined node →
+   "undefined component" question. Each defined component must map to a code entity (crate,
+   module, type, function); unmapped → coverage gap.
+2. **Every edge must have a meaning.** Call? Message? Data flow? Ownership? Its direction,
+   and sync vs async. Unlabeled edges between components produce a question.
+3. **Closed vs open world.** Does a missing edge mean "must not interact"? Ask once per diagram,
+   then record the answer. The closed-world reading is where most of the *implicit* spec lives
+   ("C3 never talks to C1 directly").
+4. **Diagram role.** Normative (default) or illustrative. Ask when the diagram depicts *how*
+   (flowchart) while the prose only says *what*.
+5. **Cross-checks (conflicts are errors, not questions):**
+   - prose ↔ diagram: prose says "C2 notifies C1" but there is no C2→C1 edge; prose names a
+     component absent from the diagram
+   - diagram ↔ diagram: the same component has different neighbours or states in two diagrams
+   - diagram ↔ code: the **call graph from Charon's LLBC** has a C1→C3 call that the diagram
+     forbids (closed world), or a diagram edge has no corresponding call or channel. This is
+     checkable *without proofs*, which makes it a cheap early win.
+   - state machine ↔ code: every Rust state/enum variant appears in the diagram and vice versa
+6. **Provenance.** Requirements derived (fully or partly) from a diagram are labeled `from-diagram`
+   in reqs.md and in `pdd review`, so the user sees inferred meaning explicitly (lesson 1.4).
+
+## 4. Proving
+
+- **Skeleton → trace_state → fill** worked: the binary-search loop proof built on the
+  first full attempt once the goals were visible. The intellectual work is the **invariant**
+  (window bounds, "target not outside the window", plus the precondition used for narrowing).
+- **One loop lemma with a match-on-outcome postcondition** (`some i → … | none → …`) then
+  cheap per-requirement corollaries. Much better than one loop proof per requirement.
+- **Distinguish "code is wrong" from "proof is hard".** Mutating `lo = mid + 1` → `lo = mid`
+  (non-termination) only produced `And is not a supported spec statement`, which is useless for
+  diagnosis. Add **falsification before proving**: run the extracted Lean on random/small inputs
+  (`#eval`, `plausible`) or proptest the Rust against the spec. A counterexample is reported as
+  a code or spec bug, and the proof is never attempted.
+- **Panic coverage for free:** a `⦃ ⦄` triple proves "no panic" too (index in bounds,
+  no overflow in `lo + (hi-lo)/2`). That is worth surfacing to users as a proven property.

@@ -23,11 +23,21 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · 🔒 blocked on approva
 - [x] T1.7 Approval gate: `tools/pdd review|approve|pending`, approvals invalidated on spec change
 
 ## M2 — Agent skills
-- [ ] T2.0 lean-prover only works on `tools/pdd pending` (approved, unproven) specs
+- [x] T2.0 lean-prover only works on `tools/pdd pending` (approved, unproven) specs
 - [ ] T2.1 Survey existing Lean proving skills/tools (LeanCopilot, Aeneas tactics like `progress`, `scalar_tac`) and pick what to reuse
-- [ ] T2.2 `skills/lean-prover`: loop (write → `lake build` → read errors → fix), tactic playbook, no-`sorry` rule
+- [x] T2.2 `skills/lean-prover`: loop (write → `lake build` → read errors → fix), tactic playbook, no-`sorry` rule
 - [~] T2.3 `skills/spec-writer` (v0 written in M1; needs evaluation on more examples): English clause → Lean statement, plus back-translation to English for review
-- [ ] T2.4 Binary search example: design + Rust + agent-generated spec + agent proof
+- [x] T2.4 Binary search example: design + Rust + agent-generated spec + agent proof (R2, R4 proven; mutation caught)
+- [ ] T2.6 Falsification step: `tools/pdd falsify` — eval extracted Lean / proptest Rust against specs before proving
+
+## M2.5 — Lessons-driven work (see notes/lessons.md)
+- [ ] TC.1 `PDD.Cost` iteration-bound semantics for `loop`; prove binary_search R5 (log₂ n + 1 iterations)
+- [ ] TC.2 Tick translation of generated Lean into a cost monad + erasure theorem (for nested loops / matrix lib)
+- [ ] TD.1 Diagram extractor: Mermaid → `design/<x>.diagrams.json` (nodes, edges, labels, kind)
+- [ ] TD.2 Checks: undefined components, unlabeled edges, prose↔diagram conflicts, diagram↔diagram conflicts
+- [ ] TD.3 Architecture conformance: call graph from Charon LLBC vs component diagram (closed-world)
+- [ ] TD.4 Multi-component example designed to exercise diagrams (e.g. sensor → planner → actuator)
+- [ ] TA.1 Coverage check: every `fail` path in extracted code ↔ some requirement (or flagged)
 
 ## M3 — Ambiguity elicitation
 - [ ] T3.1 Ambiguity checklist (quantifiers, overflow, ties, empty input, termination, units) in spec-writer
