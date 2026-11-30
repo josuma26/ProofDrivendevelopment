@@ -62,8 +62,23 @@ Read `references/formats.md` before writing any output file.
      split the disputed part into a separate `ambiguous` requirement with the same source quote
    - docstring on each def: a faithful **back-translation into plain English**. The user
      reviews these; if the back-translation doesn't match the doc, the spec is wrong.
+5b. **Make specs testable** (`tools/pdd falsify` must be able to run them; see
+   `references/testability.md`):
+   - put every unbounded quantifier ("for all paths", "some path exists", "minimum over …")
+     in a **named `@[req]` predicate**, never inline in a behavior
+   - for each such predicate add an executable oracle `@[pdd_oracle P] def p … : Bool` plus an
+     oracle-correctness requirement (`kind: oracle`, statement `∀ args, P args ↔ p args = true`,
+     its own `@[req]` def) — the prover proves it later; tests trust it meanwhile
+   - if random inputs rarely satisfy the assumptions (e.g. `w.len = n·n`), add a generator
+     `@[pdd_gen] def gen : Gen (T₁ × T₂ × …)` producing valid inputs, binder types in the same
+     order as the behaviors' leading `∀`
+   - avoid vacuity: prefer `r[t]? = some (f t)` over `∀ x, r[t]? = some x → …` unless a separate
+     requirement pins the length; `tools/pdd falsify --all` reports `VACUOUS?` when all specs of a
+     function also hold for a trivial result
 6. **Update** `source-hash` in reqs.md (`python3 tools/pdd_reqs.py hash design/<x>.md`).
 7. **Validate**: `lake build Spec` must succeed, then `tools/pdd report`. Fix any ✖ errors.
+   Run `tools/pdd falsify <doc> --all`: `COUNTER` on an unapproved spec means the spec (or the
+   code) is wrong — investigate before surfacing; report `UNTESTABLE`/`VACUOUS?` items to the user.
 8. **Surface specs for approval**: run `tools/pdd review --list` and show the user its output
    (design quote ↔ requirement ↔ back-translation ↔ Lean). Tell them to run `tools/pdd review`
    (interactive) or `tools/pdd approve <doc>[#Rn]`. **Never approve on the user's behalf.**

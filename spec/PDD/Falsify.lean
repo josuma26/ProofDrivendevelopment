@@ -22,6 +22,13 @@ instance decSpec {α : Type} (m : Result α) (p : α → Prop) [DecidablePred p]
   | .vis e k => isFalse (by rw [Result.match.isVis.mp h, WP.spec_vis]; exact id)
   | .div => isFalse (by rw [Result.match.isDiv.mp h, WP.spec_div]; exact id)
 
+/-- `∀ x, o = some x → P x` only constrains the (at most one) value in `o`: decidable. -/
+instance decForallOptEq {α : Type} (o : Option α) (P : α → Prop) [DecidablePred P] :
+    Decidable (∀ x, o = some x → P x) :=
+  match o with
+  | none => isTrue (by simp)
+  | some v => decidable_of_iff (P v) (by simp)
+
 /-- Small-biased scalar generator: mostly 0‥15, sometimes anywhere in range (edge: max). -/
 def genU (ty : UScalarTy) : Gen (UScalar ty) := do
   let k ← Gen.chooseNat

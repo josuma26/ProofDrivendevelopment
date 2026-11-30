@@ -1,0 +1,184 @@
+import PDD.Falsify
+import PDD.Trace
+import PDD.Refine
+/-!
+# PDD.Exec — executable variants of specs (for falsification and vacuity checks)
+
+Declarative specs often quantify over unbounded things ("for every path …") and have
+preconditions random inputs rarely satisfy (`w.len = n·n`). We derive a *testing variant*:
+
+* `@[pdd_oracle P] def p : … → Bool` registers an executable **oracle** for predicate `P`.
+  Its correctness `∀ args, P args ↔ p args = true` must be stated as a separate `@[req]`
+  obligation (kind `oracle` in reqs.md) and proven like any other spec — tests trust the oracle,
+  proofs never depend on it.
+* `@[pdd_gen] def g : Gen (T₁ × T₂ × …)` registers a **generator** for inputs satisfying a doc's
+  assumptions. Specs in the same namespace that start with `∀ (x₁ : T₁) (x₂ : T₂) …` are tested
+  by sampling the whole tuple from `g`.
+* `pdd_exec_def t := Spec.X.Rn` defines `t : Prop`, the testing variant: spec-namespace and
+  `PDD` definitions unfolded, predicates with oracles replaced by `oracle … = true`, and inputs
+  sampled from a registered generator.
+* `pdd_exec_def t := Spec.X.Rn trivial` additionally replaces every extracted Rust function
+  (module `Gen.*`) by `ok default`. **If this variant still passes, the spec is vacuous.**
+-/
+namespace PDD
+open Lean Elab Command Meta Plausible
+
+/-- oracle registry: predicate ↦ Bool function -/
+initialize oracleExt : SimplePersistentEnvExtension (Name × Name) (Array (Name × Name)) ←
+  registerSimplePersistentEnvExtension { addEntryFn := Array.push, addImportedFn := fun xss => xss.foldl (· ++ ·) #[] }
+/-- generator registry -/
+initialize genExt : SimplePersistentEnvExtension Name (Array Name) ←
+  registerSimplePersistentEnvExtension { addEntryFn := Array.push, addImportedFn := fun xss => xss.foldl (· ++ ·) #[] }
+
+syntax (name := pdd_oracle) "pdd_oracle " ident : attr
+initialize registerBuiltinAttribute {
+  «name» := `pdd_oracle
+  descr := "Registers an executable Bool oracle for a spec predicate: @[pdd_oracle Spec.X.P]"
+  add := fun decl stx _ => do
+    let pred ← realizeGlobalConstNoOverloadWithInfo stx[1]
+    modifyEnv (oracleExt.addEntry · (pred, decl))
+}
+
+syntax (name := pdd_gen) "pdd_gen" : attr
+initialize registerBuiltinAttribute {
+  «name» := `pdd_gen
+  descr := "Registers a generator `Gen (T₁ × …)` for inputs satisfying a doc's assumptions"
+  add := fun decl _ _ => modifyEnv (genExt.addEntry · decl)
+}
+
+/-- Sample values of type `α` from a specific generator `g`. -/
+def Sampled {α : Type} (_g : Gen α) : Type := α
+instance {α : Type} (g : Gen α) : Arbitrary (Sampled g) := ⟨g⟩
+instance {α : Type} [Repr α] (g : Gen α) : Repr (Sampled g) := inferInstanceAs (Repr α)
+instance {α : Type} (g : Gen α) : Shrinkable (Sampled g) := ⟨fun _ => []⟩
+
+private def oracles (env : Environment) : Std.HashMap Name Name :=
+  (oracleExt.getState env).foldl (fun m (p, o) => m.insert p o) {}
+
+/-- Replace `P a₁ … aₖ` (fully applied, `P` with oracle `o`) by `o a₁ … aₖ = true`. -/
+private def replaceOracles (orc : Std.HashMap Name Name) (e : Expr) : MetaM Expr :=
+  Meta.transform e (post := fun e => do
+    if let .const c _ := e.getAppFn then
+      if let some o := orc[c]? then
+        let ty ← inferType e
+        if ty.isProp then
+          let b ← mkAppM o e.getAppArgs
+          return .done (← mkEq b (toExpr true))
+    return .continue)
+
+/-- Replace applications of extracted Rust functions (`Gen.*` modules) by `ok default`. -/
+private def trivialize (e : Expr) : MetaM Expr := do
+  let env ← getEnv
+  Meta.transform e (post := fun e => do
+    if let .const c _ := e.getAppFn then
+      if let some idx := env.getModuleIdxFor? c then
+        if (env.header.moduleNames[idx.toNat]!).getRoot == `Gen then
+          let ty ← whnfR (← inferType e)
+          if ty.isAppOfArity ``Aeneas.Std.Result 1 then
+            let t := ty.appArg!
+            if let some d ← (try some <$> mkAppOptM ``Inhabited.default #[t, none] catch _ => pure none) then
+              return .done (← mkAppOptM ``Aeneas.Std.Result.ok #[t, d])
+    return .continue)
+
+/-- Tuple projections `s.1, s.2.1, …, s.2…2` for a value of type `T₁ × … × Tₖ`. -/
+private partial def projections (s : Expr) (k : Nat) : MetaM (Array Expr) := do
+  if k ≤ 1 then return #[s]
+  let ty ← whnf (← inferType s)
+  let fst ← mkAppOptM ``Prod.fst #[ty.appFn!.appArg!, ty.appArg!, s]
+  let snd ← mkAppOptM ``Prod.snd #[ty.appFn!.appArg!, ty.appArg!, s]
+  return #[fst] ++ (← projections snd (k - 1))
+
+private partial def tupleArity (t : Expr) : MetaM Nat := do
+  let t ← whnf t
+  if t.isAppOfArity ``Prod 2 then return 1 + (← tupleArity t.appArg!) else return 1
+
+/-- If a registered generator (in `ns`) matches the leading binders, sample them as one tuple. -/
+private def useGenerator (ns : Name) (e : Expr) : MetaM Expr := do
+  for g in genExt.getState (← getEnv) do
+    unless ns.isPrefixOf g do continue
+    let gty ← inferType (mkConst g)   -- Gen (T₁ × …)
+    let tup := gty.appArg!
+    let k ← tupleArity tup
+    let ok ← forallBoundedTelescope e k fun xs body => do
+      if xs.size != k then return none
+      let s ← mkFreshExprMVar tup
+      let ps ← projections s k
+      let mut ok := true
+      for x in xs, p in ps do
+        unless ← isDefEq (← inferType x) (← inferType p) do ok := false
+      if !ok then return none
+      return some (← mkLambdaFVars xs body)
+    if let some lam := ok then
+      let sty := mkApp2 (mkConst ``Sampled) tup (mkConst g)
+      return ← withLocalDeclD `input sty fun s => do
+        let ps ← projections (← mkAppOptM ``id #[tup, s]) k
+        mkForallFVars #[s] (lam.beta ps)
+  return e
+
+/-- `∀ x, A → R` ↦ `A → ∀ x, R` when `A` doesn't mention `x` (logically equivalent). Puts each
+bound variable directly before its own guard, so bounded-quantifier `Decidable` instances
+(`∀ t, t < n → …`, `∀ x, o = some x → …`) apply. -/
+partial def pushForalls (e : Expr) : MetaM Expr := do
+  match e with
+  | .forallE n t b bi =>
+    if !(← isProp e) then return e
+    withLocalDecl n bi t fun x => do
+      let body ← pushForalls (b.instantiate1 x)
+      if let .forallE n2 A R bi2 := body then
+        if !R.hasLooseBVars && !A.containsFVar x.fvarId! && (← isProp A) then
+          let inner ← pushForalls (← mkForallFVars #[x] R)
+          return .forallE n2 A inner bi2
+      mkForallFVars #[x] (← boundFirst x body)
+  | _ => return e
+where
+  /-- In `A₁ → … → Aₖ → C`, move a hypothesis `x < e` / `x ≤ e` (bound on `x`) to the front. -/
+  boundFirst (x : Expr) (body : Expr) : MetaM Expr := do
+    let mut hyps : Array Expr := #[]
+    let mut c := body
+    while c.isArrow do
+      hyps := hyps.push c.bindingDomain!
+      c := c.bindingBody!
+    let isBound (h : Expr) : Bool :=
+      (h.isAppOfArity ``LT.lt 4 || h.isAppOfArity ``LE.le 4) && h.appFn!.appArg! == x
+        && !h.appArg!.containsFVar x.fvarId!
+    match hyps.findIdx? isBound with
+    | some i =>
+      if i == 0 then return body
+      let hs := #[hyps[i]!] ++ hyps.eraseIdx! i
+      return hs.foldr (fun h acc => mkForall `h .default h acc) c
+    | none => return body
+
+private def normalize (e : Expr) : MetaM Expr :=
+  Meta.transform e (post := fun e => do
+    if e.isForall then return .done (← pushForalls e) else return .continue)
+
+def execVariant (spec : Name) (trivial : Bool) : MetaM Expr := do
+  let env ← getEnv
+  let orc := oracles env
+  let ns := spec.getPrefix
+  let some (.defnInfo d) := env.find? spec | throwError "{spec} is not a definition"
+  let reqs : Std.HashSet Name := (allReqs env).foldl (fun s (n, _) => s.insert n) {}
+  let pddDefs : Std.HashSet Name := Std.HashSet.ofList
+    [``PDD.Implements, ``PDD.ImplementsTotal, ``PDD.Equivalent, ``PDD.Fails]
+  let mut e := d.value
+  -- unfold spec-namespace and PDD definitions (except oracle'd predicates) to a fixpoint
+  for _ in [0:20] do
+    e ← replaceOracles orc e
+    let e' ← deltaExpand e fun c => (reqs.contains c || pddDefs.contains c) && !orc.contains c
+    if e' == e then break
+    e := e'
+  e ← replaceOracles orc e
+  if trivial then e ← trivialize e
+  e ← useGenerator ns e
+  normalize e
+
+syntax (name := pddExecDef) "pdd_exec_def " ident " := " ident (&" trivial")? : command
+elab_rules : command
+  | `(pdd_exec_def $t := $s $[trivial%$tr]?) => do
+    let spec ← liftCoreM <| realizeGlobalConstNoOverload s
+    let v ← liftTermElabM <| execVariant spec tr.isSome
+    liftTermElabM <| addAndCompile <| .defnDecl {
+      «name» := t.getId, levelParams := [], type := .sort 0, value := v,
+      hints := .abbrev, safety := .safe }
+
+end PDD
