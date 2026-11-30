@@ -1,0 +1,54 @@
+# Tasks
+
+Legend: `[ ]` todo · `[~]` in progress · `[x]` done · 🔒 blocked on approval
+
+## M0 — Toolchain & smoke test
+- [x] T0.1 Approve design decisions (all approved except D5 — deferred)
+- [x] T0.2 Install elan/Lean 4, create Lake project with pinned Mathlib
+- [x] T0.3 Install Charon + Aeneas (script in `tools/setup.sh`), add Aeneas Lean lib as dependency
+- [x] T0.4 Write `rust/factorial` (u64, checked mul; recursive + iterative)
+- [x] T0.5 Extract to `gen/Factorial.lean` via Charon/Aeneas
+- [x] T0.6 Hand-write spec + proof: `factorial n = Ok (Nat.factorial n)` when no overflow, `Fail` otherwise
+- [x] T0.7 `tools/pdd check`: one command that extracts + builds + reports
+
+## M1 — PDD framework & design format
+- [ ] T1.1 Define derived `reqs.md` format: stable req IDs, quoted source span, kind (behavior/assumption/definition), status
+- [ ] T1.2 Write `design/factorial.md` free-form (no template)
+- [ ] T1.2b Requirement extractor (part of spec-writer): free-form doc → `reqs.md`; stable IDs across edits via span matching
+- [ ] T1.3 `PDD.Spec`: Hoare-style notation over Aeneas `Result` (pre/post, total vs. partial)
+- [ ] T1.4 `PDD.Trace`: `@[design "file#Rn"]` attribute + report of which clauses are covered/proven
+- [ ] T1.5 `PDD.Refine` (backend-agnostic interface; Aeneas is first instance): refinement relation between Rust model and abstract Mathlib model
+- [ ] T1.6 Coverage report: every extracted requirement ↔ ≥1 proven theorem
+
+## M2 — Agent skills
+- [ ] T2.1 Survey existing Lean proving skills/tools (LeanCopilot, Aeneas tactics like `progress`, `scalar_tac`) and pick what to reuse
+- [ ] T2.2 `skills/lean-prover`: loop (write → `lake build` → read errors → fix), tactic playbook, no-`sorry` rule
+- [ ] T2.3 `skills/spec-writer`: English clause → Lean statement, plus back-translation to English for review
+- [ ] T2.4 Binary search example: design + Rust + agent-generated spec + agent proof
+- [ ] T2.5 Regenerate factorial fully via agents; compare to hand-written
+
+## M3 — Ambiguity elicitation
+- [ ] T3.1 Ambiguity checklist (quantifiers, overflow, ties, empty input, termination, units) in spec-writer
+- [ ] T3.1b Flag un-extractable prose: vague/untestable statements, unclear if normative vs. explanatory, missing scope
+- [ ] T3.2 `design/<x>.ambiguities.md` format: question, options, candidate Lean for each
+- [ ] T3.3 Dijkstra: vague / medium / precise design docs; verify questions raised shrink with precision
+- [ ] T3.4 Dijkstra Rust impl + proofs against precise spec
+- [ ] T3.5 A* with admissible-heuristic assumption
+
+## M4 — Matrix library
+- [ ] T4.1 Decide numeric type (ℤ / ℚ / fixed-point vs f64) 🔒
+- [ ] T4.2 Design doc with linear-algebra theorems (add, mul, transpose, identity, assoc.)
+- [ ] T4.3 Rust impl in Aeneas subset; refinement to Mathlib `Matrix`
+- [ ] T4.4 Prove all clauses
+
+## M5 — Phase 2: concurrency & real-world backend (deferred, D5) 🔒
+- [ ] T5.0 Maintain `notes/aeneas-limitations.md` throughout M0–M4
+- [ ] T5.1 Survey backends for concurrency/real-world Rust (LTS in Lean, Iris-like, RefinedRust, Verus, hax, MIR semantics)
+- [ ] T5.2 Decision doc → approve D5
+- [ ] T5.3 Pilot examples: bounded producer/consumer, dining philosophers (deadlock-freedom)
+
+## M6 — Robot simulator & change propagation
+- [ ] T6.1 Robot sim design doc with deliberately ambiguous safety requirements
+- [ ] T6.2 Elicitation → precise spec ("never moves when E-stop" → velocity = 0 in all states with estop)
+- [ ] T6.3 Implement on matrix lib; prove safety invariants
+- [ ] T6.4 Watch mode: design edit → diff clauses → re-derive affected specs → re-prove

@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# pdd check [crate...] : extract Rust -> Lean (Charon+Aeneas), build proofs, report.
+set -euo pipefail
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+TOOLS=${PDD_TOOLS:-$HOME/.pdd-tools}
+CHARON=$TOOLS/aeneas/charon/bin/charon
+AENEAS=$TOOLS/aeneas/bin/aeneas
+export PATH=$HOME/.elan/bin:$PATH
+
+cmd=${1:-check}; shift || true
+crates=("$@"); [ ${#crates[@]} -eq 0 ] && crates=($(ls "$ROOT/rust"))
+
+extract() {
+  local c=$1 mod
+  mod=$(echo "$c" | awk -F_ '{for(i=1;i<=NF;i++) printf toupper(substr($i,1,1)) substr($i,2)}')
+  echo "▶ extract $c → gen/Gen/$mod.lean"
+  (cd "$ROOT/rust/$c" && "$CHARON" cargo --preset=aeneas >/dev/null 2>&1) || { echo "✖ charon failed on $c"; return 1; }
+  local tmp; tmp=$(mktemp -d)
+  "$AENEAS" -backend lean -dest "$tmp" "$ROOT/rust/$c/$c.llbc" >/dev/null 2>&1 || { echo "✖ aeneas failed on $c"; return 1; }
+  mv "$tmp"/*.lean "$ROOT/gen/Gen/$mod.lean"; rm -rf "$tmp"
+}
+
+case $cmd in
+  extract) for c in "${crates[@]}"; do extract "$c"; done ;;
+  check)
+    for c in "${crates[@]}"; do extract "$c"; done
+    echo "▶ lake build"
+    out=$(cd "$ROOT" && lake build Gen Proofs 2>&1) || { echo "$out" | grep -E "error" ; echo "✖ build failed"; exit 1; }
+    sorries=$(echo "$out" | grep -c "declaration uses .sorry." || true)
+    if [ "$sorries" -gt 0 ]; then echo "$out" | grep "sorry"; echo "⚠ $sorries unproven (sorry)"; exit 2; fi
+    echo "✔ all proofs check" ;;
+  *) echo "usage: pdd [check|extract] [crate...]"; exit 64 ;;
+esac
