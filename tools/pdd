@@ -8,7 +8,7 @@ AENEAS=$TOOLS/aeneas/bin/aeneas
 export PATH=$HOME/.elan/bin:$PATH
 
 cmd=${1:-check}; shift || true
-crates=("$@"); [ ${#crates[@]} -eq 0 ] && crates=($(ls "$ROOT/rust"))
+crates=("$@"); if [ ${#crates[@]} -eq 0 ] && [[ $cmd == check || $cmd == extract ]]; then crates=($(ls "$ROOT/rust")); fi
 
 extract() {
   local c=$1 mod
@@ -31,7 +31,19 @@ case $cmd in
     echo "✔ all proofs check"
     "$0" report ;;
   report)
+    (cd "$ROOT" && lake build PDD Spec Gen Proofs >/dev/null 2>&1) || { echo "✖ lake build failed (run: lake build)"; exit 1; }
     (cd "$ROOT" && lake env lean Report.lean 2>&1 | grep -v "module system") || { echo "✖ report failed"; exit 1; }
     python3 "$ROOT/tools/pdd_reqs.py" ;;
-  *) echo "usage: pdd [check|extract|report] [crate...]"; exit 64 ;;
+  review|approve|pending)
+    (cd "$ROOT" && lake build PDD Spec Gen Proofs >/dev/null 2>&1; lake env lean Report.lean >/dev/null 2>&1)
+    python3 "$ROOT/tools/pdd_reqs.py" "$cmd" ${crates[@]+"${crates[@]}"} ;;
+  *) cat <<USAGE; exit 64 ;;
+usage: pdd <cmd>
+  check   [crate...]   extract Rust→Lean, build, coverage report
+  extract [crate...]   Charon+Aeneas only
+  report               coverage report (requirements ↔ approved specs ↔ proofs)
+  review  [doc] [--list]  show specs awaiting approval; approve/reject interactively
+  approve doc[#Rn]     approve spec(s) non-interactively
+  pending [doc]        approved-but-unproven specs (lean-prover work queue)
+USAGE
 esac

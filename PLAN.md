@@ -13,7 +13,8 @@ design/*.md ──(Spec agent: extract reqs)──► reqs.md + ambiguity report
      │                                                                  │
      └───────────────(Spec agent)──► spec/*.lean (theorem statements) ◄─┘
 src/*.rs ──(Charon + Aeneas)──► gen/*.lean (functional model of Rust)
-spec + gen ──(Proof agent)──► proofs/*.lean ──(lake build)──► ✅ / ❌ + feedback
+spec ──(tools/pdd review: USER APPROVES)──► approved specs
+approved spec + gen ──(Proof agent)──► proofs/*.lean ──(lake build)──► ✅ / ❌ + feedback
 ```
 
 Traceability: every spec theorem carries a tag linking back to a design-doc clause
@@ -34,6 +35,13 @@ dependent specs/proofs. Authors never write IDs; the derived `reqs.md` is genera
 | D7 ✅ | Ambiguity handling | Spec agent emits `design/<x>.ambiguities.md` with questions + candidate formalizations; spec generation blocks until resolved | Auto-pick most likely interpretation + warn |
 | D8 ✅ | Agent skills | Two pi skills: `spec-writer` (English → Lean statements, ambiguity detection) and `lean-prover` (iterative proof w/ `lake build` feedback, tactic playbook, Aeneas-specific lemmas) | Single combined skill |
 | D9 ✅ | Toolchain | Lean 4 + Lake, pinned Mathlib & Aeneas versions; Nix or a script for Charon/Aeneas | — |
+
+**Approval gate:** generated specs are surfaced (`tools/pdd review`) as design quote ↔ English
+requirement ↔ back-translation ↔ Lean statement. Proof work starts only on approved specs;
+any edit to an approved spec invalidates the approval. Approvals live in `design/<x>.approvals.json`.
+
+**Requirement IDs (decided):** stable while the quoted source text still matches; edits make
+them STALE and the spec-writer re-anchors them. No markup required in design docs.
 
 ## 4. Repo Layout (proposed)
 ```

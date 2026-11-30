@@ -28,6 +28,6 @@ source-hash: b2bc6e4ecf92a31b
 ## R4
 - kind: behavior
 - source: "When the true factorial fits in 64 bits, the function returns it exactly."
-- statement: Behaviour when n! > 2^64−1 is unspecified. See A1.
+- statement: Behaviour when n! > 2^64−1 is unspecified. See A1 (deferred: factorial is frozen as M0 smoke test).
 - lean: —
-- status: ambiguous
+- status: deferred

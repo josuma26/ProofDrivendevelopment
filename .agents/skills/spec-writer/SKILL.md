@@ -47,8 +47,12 @@ Read `references/formats.md` before writing any output file.
      reviews these; if the back-translation doesn't match the doc, the spec is wrong.
 6. **Update** `source-hash` in reqs.md (`python3 tools/pdd_reqs.py hash design/<x>.md`).
 7. **Validate**: `lake build Spec` must succeed, then `tools/pdd report`. Fix any ✖ errors.
-8. **Report to the user**: new/changed/deleted requirements, open ambiguities (with options), and
-   the back-translations for review. Do not mark anything as resolved on the user's behalf.
+8. **Surface specs for approval**: run `tools/pdd review --list` and show the user its output
+   (design quote ↔ requirement ↔ back-translation ↔ Lean). Tell them to run `tools/pdd review`
+   (interactive) or `tools/pdd approve <doc>[#Rn]`. **Never approve on the user's behalf.**
+   Also report new/changed/deleted requirements and open ambiguities (with options).
+9. **Rejected specs**: `design/<x>.approvals.json` entries with `"decision": "rejected"` carry the
+   user's note — revise the spec (or the requirement / ask a new ambiguity question) accordingly.
 
 ## Resolving ambiguities
 When the user answers: prefer editing `design/<x>.md` so the doc itself becomes precise

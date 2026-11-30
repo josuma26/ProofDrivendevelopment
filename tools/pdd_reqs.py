@@ -7,9 +7,18 @@ Checks:
   * every `formalized` requirement has a @[req] spec in Lean, and it is proven
   * every @[req] in Lean refers to an existing requirement
   * `ambiguous` requirements are listed as open questions
-Exit code: 0 all good · 1 errors · 2 only open items (ambiguous / unproven)
+  * every formalized spec is APPROVED by the user (design/<x>.approvals.json), and its
+    statement/back-translation hasn't changed since approval
+Exit code: 0 all good · 1 errors · 2 only open items (ambiguous / unapproved / unproven)
+
+Subcommands:
+  pdd_reqs.py                      validate + coverage (default)
+  pdd_reqs.py review [doc] [--list] show specs awaiting approval; interactive approve/reject
+  pdd_reqs.py approve <doc#Rn|doc> approve non-interactively (all pending in doc if no #Rn)
+  pdd_reqs.py pending [doc]        machine-readable list of approved-but-unproven reqs (for lean-prover)
+  pdd_reqs.py hash <file>          design-doc hash for reqs.md
 """
-import hashlib, json, re, sys, pathlib
+import datetime, getpass, hashlib, json, re, sys, pathlib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DESIGN = ROOT / "design"
@@ -31,10 +40,91 @@ def parse_reqs(path: pathlib.Path):
 def doc_hash(p: pathlib.Path) -> str:
     return hashlib.sha256(norm(p.read_text()).encode()).hexdigest()[:16]
 
+def load_report():
+    if not REPORT.exists():
+        return {}
+    return {r["req"]: r for r in json.loads(REPORT.read_text())}
+
+def spec_hash(r) -> str:
+    return hashlib.sha256((norm(r["statement"]) + "\n" + norm(r["doc"])).encode()).hexdigest()[:16]
+
+def approvals_path(doc): return DESIGN / f"{doc}.approvals.json"
+
+def load_approvals(doc):
+    p = approvals_path(doc)
+    return json.loads(p.read_text()) if p.exists() else {}
+
+def save_approvals(doc, a):
+    approvals_path(doc).write_text(json.dumps(a, indent=2, sort_keys=True) + "\n")
+
+def approval_state(r):
+    """'approved' | 'changed' | 'unapproved' | 'rejected' for a report entry."""
+    doc, rid = r["req"].split("#")
+    a = load_approvals(doc).get(rid)
+    if a is None: return "unapproved"
+    if a.get("decision") == "rejected" and a["hash"] == spec_hash(r): return "rejected"
+    return "approved" if a["hash"] == spec_hash(r) else "changed"
+
+def reqs_index():
+    out = {}
+    for rf in sorted(DESIGN.glob("*.reqs.md")):
+        doc = rf.name.removesuffix(".reqs.md")
+        for rid, f in parse_reqs(rf)[1].items():
+            out[f"{doc}#{rid}"] = f
+    return out
+
+def show(r, req):
+    print(f"\n━━ {r['req']}  ({approval_state(r)})  {r['spec']}")
+    if req:
+        print(f"  design says : \"{req.get('source','').strip(chr(34))}\"")
+        print(f"  requirement : {req.get('statement','')}")
+    print(f"  spec says   : {r['doc']}")
+    print("  Lean        : " + r["statement"].replace("\n", "\n                "))
+
+def record(r, decision, note=""):
+    doc, rid = r["req"].split("#")
+    a = load_approvals(doc)
+    a[rid] = {"hash": spec_hash(r), "decision": decision, "by": getpass.getuser(),
+              "at": datetime.datetime.now().isoformat(timespec="seconds"), "note": note}
+    save_approvals(doc, a)
+
+def review(args) -> int:
+    report, reqs = load_report(), reqs_index()
+    only = [a for a in args if not a.startswith("--")]
+    pend = [r for k, r in sorted(report.items())
+            if approval_state(r) in ("unapproved", "changed")
+            and (not only or k.split("#")[0] == only[0] or k == only[0])]
+    if not pend:
+        print("nothing awaiting approval"); return 0
+    for r in pend:
+        show(r, reqs.get(r["req"]))
+        if "--list" in args or not sys.stdin.isatty():
+            continue
+        ans = input("  approve? [y]es / [n]o (reject, with note) / [s]kip: ").strip().lower()
+        if ans.startswith("y"): record(r, "approved"); print("  ✔ approved")
+        elif ans.startswith("n"):
+            record(r, "rejected", input("  what's wrong? ")); print("  ✖ rejected — spec-writer will revise")
+    return 0
+
+def approve(args) -> int:
+    report = load_report()
+    tgt = args[0]
+    hits = [r for k, r in report.items() if k == tgt or k.split("#")[0] == tgt]
+    hits = [r for r in hits if approval_state(r) != "approved"]
+    for r in hits: record(r, "approved"); print(f"✔ approved {r['req']}")
+    if not hits: print("nothing to approve")
+    return 0
+
+def pending(args) -> int:
+    """Approved specs that still need a proof — the lean-prover's work queue."""
+    for k, r in sorted(load_report().items()):
+        if args and k.split("#")[0] != args[0]: continue
+        if approval_state(r) == "approved" and not r["proven"]:
+            print(f"{k}\t{r['spec']}")
+    return 0
+
 def main() -> int:
-    report = {}
-    if REPORT.exists():
-        report = {r["req"]: r for r in json.loads(REPORT.read_text())}
+    report = load_report()
     errors, open_items, ok = [], [], []
     seen = set()
     for rf in sorted(DESIGN.glob("*.reqs.md")):
@@ -55,12 +145,17 @@ def main() -> int:
             st = f.get("status", "")
             if st == "formalized":
                 r = report.get(key)
-                if r is None: errors.append(f"{key}: formalized but no @[req \"{key}\"] spec in Lean")
-                elif not r["proven"]: open_items.append(f"{key}: spec {r['spec']} not proven yet")
-                else: ok.append(f"{key}: proven by {', '.join(r['proofs'])}")
+                if r is None:
+                    errors.append(f"{key}: formalized but no @[req \"{key}\"] spec in Lean"); continue
+                st_a = approval_state(r)
+                if st_a == "unapproved": open_items.append(f"{key}: spec awaiting your approval → tools/pdd review")
+                elif st_a == "changed": open_items.append(f"{key}: spec CHANGED since approval → tools/pdd review")
+                elif st_a == "rejected": open_items.append(f"{key}: spec rejected → spec-writer must revise")
+                elif not r["proven"]: open_items.append(f"{key}: approved, not proven yet")
+                else: ok.append(f"{key}: approved & proven by {', '.join(r['proofs'])}")
             elif st == "ambiguous":
                 open_items.append(f"{key}: ambiguous — see design/{doc}.ambiguities.md")
-            elif st in ("informative", "rejected", "deferred"):
+            elif st in ("informative", "rejected", "deferred", "deleted"):
                 pass
             else:
                 errors.append(f"{key}: unknown status '{st}'")
@@ -74,6 +169,6 @@ def main() -> int:
     return 1 if errors else (2 if open_items else 0)
 
 if __name__ == "__main__":
-    if len(sys.argv) > 1 and sys.argv[1] == "hash":
-        print(doc_hash(pathlib.Path(sys.argv[2]))); sys.exit(0)
-    sys.exit(main())
+    cmd, rest = (sys.argv[1], sys.argv[2:]) if len(sys.argv) > 1 else ("check", [])
+    if cmd == "hash": print(doc_hash(pathlib.Path(rest[0]))); sys.exit(0)
+    sys.exit({"review": review, "approve": approve, "pending": pending}.get(cmd, lambda _: main())(rest))

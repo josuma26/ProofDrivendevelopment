@@ -38,6 +38,10 @@ def allReqs (env : Environment) : Array (Name × String) :=
 structure ReqStatus where
   req : String
   spec : Name
+  /-- docstring: plain-English back-translation, shown to the user for approval -/
+  doc : String
+  /-- pretty-printed Lean statement (fully elaborated), the thing being approved -/
+  statement : String
   proofs : Array Name
   proven : Bool
   deriving ToJson
@@ -63,7 +67,12 @@ def computeReport : CommandElabM (Array ReqStatus) := do
     let mut ok := false
     for p in ps do
       if !(← usesSorry p) then ok := true
-    out := out.push { req := r, spec := s, proofs := ps, proven := ok }
+    let doc := (← findDocString? env s).getD ""
+    let stmt ← match env.find? s with
+      | some (.defnInfo d) => liftTermElabM do
+          return toString (← withOptions (pp.fieldNotation.set · false) (ppExpr d.value))
+      | _ => pure ""
+    out := out.push { req := r, spec := s, doc, statement := stmt, proofs := ps, proven := ok }
   return out.qsort (·.req < ·.req)
 
 elab "#pdd_report" path:(str)? : command => do

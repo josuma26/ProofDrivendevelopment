@@ -9,7 +9,7 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · 🔒 blocked on approva
 - [x] T0.4 Write `rust/factorial` (u64, checked mul; recursive + iterative)
 - [x] T0.5 Extract to `gen/Gen/Factorial.lean` via Charon/Aeneas
 - [x] T0.6 Hand-write spec + proof: returns `n!` when `n! ≤ U64.max` (recursive + iterative)
-- [ ] T0.6b Overflow behaviour (`fail` iff `n! > U64.max`) — blocked on design ambiguity, first M3 test case
+- [—] T0.6b Overflow behaviour — dropped; factorial frozen as M0 smoke test (A1/A2 deferred)
 - [x] T0.7 `tools/pdd check`: one command that extracts + builds + reports
 
 ## M1 — PDD framework & design format
@@ -20,13 +20,14 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · 🔒 blocked on approva
 - [x] T1.4 `PDD.Trace`: `@[design "file#Rn"]` attribute + report of which clauses are covered/proven
 - [x] T1.5 `PDD.Refine` (backend-agnostic interface; Aeneas is first instance): refinement relation between Rust model and abstract Mathlib model
 - [x] T1.6 Coverage report: every extracted requirement ↔ ≥1 proven theorem
+- [x] T1.7 Approval gate: `tools/pdd review|approve|pending`, approvals invalidated on spec change
 
 ## M2 — Agent skills
+- [ ] T2.0 lean-prover only works on `tools/pdd pending` (approved, unproven) specs
 - [ ] T2.1 Survey existing Lean proving skills/tools (LeanCopilot, Aeneas tactics like `progress`, `scalar_tac`) and pick what to reuse
 - [ ] T2.2 `skills/lean-prover`: loop (write → `lake build` → read errors → fix), tactic playbook, no-`sorry` rule
 - [~] T2.3 `skills/spec-writer` (v0 written in M1; needs evaluation on more examples): English clause → Lean statement, plus back-translation to English for review
 - [ ] T2.4 Binary search example: design + Rust + agent-generated spec + agent proof
-- [ ] T2.5 Regenerate factorial fully via agents; compare to hand-written
 
 ## M3 — Ambiguity elicitation
 - [ ] T3.1 Ambiguity checklist (quantifiers, overflow, ties, empty input, termination, units) in spec-writer

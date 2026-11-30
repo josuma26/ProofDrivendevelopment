@@ -44,3 +44,11 @@ def R2 : Prop := PDD.Implements (·.val) (·.val) (fun n => pre n) rust_fn model
 end Spec.<X>
 ```
 Proofs (by lean-prover) go in `proofs/Proofs/<X>.lean` as `theorem R2_proof : Spec.<X>.R2`.
+
+## design/<x>.approvals.json  (written only by `tools/pdd review|approve`, i.e. by the user)
+```json
+{ "R2": { "hash": "<sha of statement+docstring>", "decision": "approved|rejected",
+          "by": "user", "at": "2026-…", "note": "why rejected" } }
+```
+Any change to a spec's Lean statement or docstring invalidates its approval (shown as CHANGED).
+Only approved specs enter the prover's queue (`tools/pdd pending`).
