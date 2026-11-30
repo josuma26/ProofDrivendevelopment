@@ -14,6 +14,7 @@ source-hash: <python3 tools/pdd_reqs.py hash design/<x>.md>
 - lean: Spec.<X>.R1 | —
 - status: formalized | ambiguous | informative | deferred | rejected | deleted
 - provenance: prose | from-diagram | prose+diagram   (optional, default prose)
+- on-violation: <what happens if this assumption/precondition is violated>   (assumptions only)
 ```
 - `source` must be a verbatim substring of the doc (checked; otherwise STALE).
 - Several requirements may share a source quote.

@@ -37,8 +37,10 @@ Read `references/formats.md` before writing any output file.
    with a candidate Lean statement*. Also flag:
    - statements that are untestable/vague ("fast", "robust", "user-friendly")
    - text where it's unclear if it's normative or explanatory
-   - missing coverage: behaviors the code clearly has that the doc never mentions — in
-     particular every `fail`/panic path in `gen/Gen/<X>.lean` not covered by a requirement
+   - missing coverage: behaviors the code clearly has that the doc never mentions. Run
+     `tools/pdd panics`: every `UNCOVERED` function and every `PRECONDITION GAP` needs either a
+     requirement, an `on-violation:` field on the relevant assumption (when the doc already says,
+     e.g. "caller's responsibility"), or an ambiguity question (what happens on overflow?)
    Distinguish `ambiguous` (several meanings → ask) from `deferred` (meaning is clear but not
    provable with the current backend, e.g. wall-clock time → say so, don't ask), and from
    "discharged by types" (`status: informative`, statement says which Rust type guarantees it).

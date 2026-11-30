@@ -10,6 +10,7 @@ source-hash: 341c5fb3954fbf13
 - statement: The input list is sorted in non-decreasing order (duplicates allowed). Direction (ascending) is taken from the diagram ("less → lo = mid + 1"). All behaviors below assume this.
 - lean: Spec.BinarySearch.Sorted
 - status: formalized
+- on-violation: unspecified — caller's responsibility ("we don't check it")
 
 ## R2
 - kind: behavior

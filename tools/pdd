@@ -52,6 +52,8 @@ case $cmd in
     printf 'import Spec\n#pdd_report ".lake/falsify/spec-report.json"\n' > "$ROOT/.lake/falsify/SpecReport.lean"
     (cd "$ROOT" && lake env lean .lake/falsify/SpecReport.lean >/dev/null 2>&1) || { echo "✖ spec report failed"; exit 1; }
     python3 "$ROOT/tools/pdd_falsify.py" ${crates[@]+"${crates[@]}"} ;;
+  panics)
+    "$0" report >/dev/null 2>&1 || true; python3 "$ROOT/tools/pdd_panics.py" ;;
   review|approve|pending)
     (cd "$ROOT" && lake build PDD Gen Spec Proofs >/dev/null 2>&1; lake env lean Report.lean >/dev/null 2>&1)
     python3 "$ROOT/tools/pdd_reqs.py" "$cmd" ${crates[@]+"${crates[@]}"} ;;
@@ -63,6 +65,7 @@ usage: pdd <cmd>
   review  [doc] [--list]  show specs awaiting approval; approve/reject interactively
   approve doc[#Rn]     approve spec(s) non-interactively
   pending [doc]        approved-but-unproven specs (lean-prover work queue)
+  panics               panic paths in extracted code vs requirements (coverage gaps)
   falsify [doc] [--all]  search counterexamples by running extracted code (before proving)
 USAGE
 esac

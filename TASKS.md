@@ -63,5 +63,5 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · 🔒 blocked on approva
 - [ ] TD.2 Checks: undefined components, unlabeled edges, prose↔diagram conflicts, diagram↔diagram conflicts
 - [ ] TD.3 Architecture conformance: call graph from Charon LLBC vs component diagram (closed-world)
 - [ ] TD.4 Multi-component example designed to exercise diagrams (e.g. sensor → planner → actuator)
-- [ ] TA.1 Coverage check: every `fail` path in extracted code ↔ some requirement (or flagged)
+- [x] TA.1 Coverage check (`tools/pdd panics`): every `fail` path in extracted code ↔ some requirement (or flagged)
 
