@@ -22,3 +22,6 @@ Proofs are tedious to write but there's a mechanical way to develop them, so we 
 
 ## Toy Examples
 An easy toyr example is the factorial program, tho this may be trivial. Let's come up with a set of known algorithms with relatvely easy implementaitons such as Djikstra, A*. WE should have specifications with varying levels of detail to test our generated specs and elicitation requirements when ambigous. I also want to start thinking of concurrency early, how to protect against race conditions, deadlocks. We can try implementing a matrix computation library where the spec contains linear algebra theorems (precise) to drill down the prooving part. We can think of more complicated software that uses this library but opens up to more ambigous spec (some robot simulator or something) "the robot will never move when X"
+
+## Round 2
+Following the Minimum Viable Product eventually I would like to extend support to other industrcty languages like Java, Kotlin, Scala, (maybe? python). I also want to come up with a set of user interfaces: a custom VS code plugin, maybe an MCP server. I would eventually like to document all of this in a tech blog post style with nice diagrams. Keep this in mind, no need to implement any of these yet.

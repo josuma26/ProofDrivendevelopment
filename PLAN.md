@@ -89,3 +89,28 @@ Inputs to gather during Phase 1:
   RustBelt/RefinedRust, Verus, hax, custom MIR semantics in Lean.
 - Keep the spec layer (abstract models, `PDD.Trace`, reqs) independent of the backend so
   switching backends only replaces the refinement proofs.
+
+## 9. Round 2 (after MVP — not implemented yet, keep in mind)
+**More languages: Java, Kotlin, Scala, maybe Python.** Keep the pipeline backend-agnostic *now*:
+- Specs talk about abstract models (Mathlib) plus a thin refinement layer (`PDD.Refine`), never
+  about Aeneas internals directly. Only the refinement proofs are backend-specific.
+- Define a **backend adapter interface**: `extract(code) → Lean model`, `panic sites`,
+  `call graph`, `source spans`. Today `tools/pdd` hard-codes Charon/Aeneas in these places.
+- JVM languages have no Aeneas equivalent. Candidate routes are a Lean semantics for a JVM-bytecode
+  subset, or translating a restricted Kotlin/Scala functional subset. Exceptions, null, mutation,
+  aliasing and concurrency make this much harder than safe Rust (ties to D5). Python: dynamic
+  typing makes formal extraction a research problem; likely falsification-only (property tests
+  against the Lean spec) at first.
+
+**User interfaces.**
+- **MCP server**: exposes `report`, `review`/`approve`, `pending`, `falsify`, `panics`, the
+  ambiguities, and requirement ↔ spec ↔ proof links as tools, so any agent or IDE can drive PDD.
+  The CLI stays the single source of logic; MCP and VS Code are thin layers over it.
+- **VS Code plugin**: inline diagnostics on design docs (ambiguities, STALE quotes, conflicts),
+  hover = requirement → Lean back-translation → proof status, an approval panel (the 4-view review),
+  and a CodeLens on Rust functions showing proven/unproven/panic paths.
+
+**Tech blog post.** Narrative with diagrams: the vision, the pipeline, approval gate,
+falsify-before-prove, elicitation results (6→4→2), cost modelling, diagrams-as-spec, lessons.
+`notes/lessons.md` and `notes/m3-elicitation-results.md` are kept as raw material, so record
+numbers, examples and failures as they happen.

@@ -38,7 +38,6 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · 🔒 blocked on approva
 - [ ] T3.3b Executable reference models (decidable oracle + equivalence proof) for unbounded quantifiers; dependent generators from assumptions
 - [ ] T3.3c Vacuity check: warn if a spec also holds for a trivial result (`[]`, `none`, 0)
 - [ ] T3.4 Dijkstra Rust impl + proofs against precise spec
-- [ ] T3.5 A* with admissible-heuristic assumption
 
 ## M4 — Matrix library
 - [ ] T4.1 Decide numeric type (ℤ / ℚ / fixed-point vs f64) 🔒
@@ -59,6 +58,8 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · 🔒 blocked on approva
 - [ ] T6.4 Watch mode: design edit → diff clauses → re-derive affected specs → re-prove
 
 ## Follow-ups (post-MVP) — lessons-driven, see notes/lessons.md
+- [ ] T3.5 A* with admissible-heuristic assumption (punted from M3)
+- [ ] T3.4b Dijkstra precise: rerun spec-writer regeneration (killed at 1h), approve, prove
 - [ ] TC.1 `PDD.Cost` iteration-bound semantics for `loop`; prove binary_search R5 (log₂ n + 1 iterations)
 - [ ] TC.2 Tick translation of generated Lean into a cost monad + erasure theorem (for nested loops / matrix lib)
 - [ ] TD.1 Diagram extractor: Mermaid → `design/<x>.diagrams.json` (nodes, edges, labels, kind)
@@ -67,3 +68,10 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · 🔒 blocked on approva
 - [ ] TD.4 Multi-component example designed to exercise diagrams (e.g. sensor → planner → actuator)
 - [x] TA.1 Coverage check (`tools/pdd panics`): every `fail` path in extracted code ↔ some requirement (or flagged)
 
+
+## Round 2 (post-MVP, see PLAN §9 — not started)
+- [ ] R2.1 Backend adapter interface in tools/pdd (extract, panic sites, call graph, spans)
+- [ ] R2.2 JVM languages (Java/Kotlin/Scala) feasibility study; Python falsification-only
+- [ ] R2.3 MCP server over the pdd CLI
+- [ ] R2.4 VS Code plugin (diagnostics, hover, approval panel, CodeLens)
+- [ ] R2.5 Tech blog post with diagrams
