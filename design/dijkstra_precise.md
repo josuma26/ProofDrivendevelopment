@@ -11,13 +11,12 @@
 
 ## Inputs and preconditions
 `dijkstra(w, n, src)` requires `w.len() = n·n` and `src < n`. Callers must also guarantee that
-the length of every *simple* path is below `INF`; otherwise the behaviour is unspecified.
+the length of every *simple* path is below `INF`. If any of these preconditions is violated, the
+behaviour is unspecified.
 
 ## Output
 Always returns a list `dist` of exactly `n` entries such that, for every node `t`:
 - if `t` is reachable from `src`, `dist[t]` is the minimum length over all paths from `src` to `t`;
 - otherwise `dist[t] = INF`.
-
-If the source has no outgoing edges, the function returns an empty list.
 
 The function never panics when the preconditions hold. Running time is O(n²) comparisons.
