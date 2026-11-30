@@ -44,17 +44,28 @@ def functions(path):
             cur[2].append((i, l))
     if cur: yield cur
 
-def acknowledged(docs):
-    """Assumption requirements with an `on-violation:` field state what happens outside the
-    precondition (e.g. "unspecified — caller's responsibility"), closing the gap."""
+def assumptions(docs):
+    """Lean names of `kind: assumption` requirements in these docs."""
     from pdd_reqs import parse_reqs
-    out = []
+    out = set()
+    for d in docs:
+        p = ROOT / "design" / f"{d}.reqs.md"
+        if p.exists():
+            out |= {f["lean"].strip() for f in parse_reqs(p)[1].values()
+                    if f.get("kind") == "assumption" and f.get("lean", "—").strip() not in ("—", "")}
+    return out
+
+def acknowledged(docs):
+    """{lean predicate name: on-violation text} for assumption requirements that state what
+    happens outside the precondition (e.g. "unspecified — caller's responsibility")."""
+    from pdd_reqs import parse_reqs
+    out = {}
     for d in docs:
         p = ROOT / "design" / f"{d}.reqs.md"
         if not p.exists(): continue
         for rid, f in parse_reqs(p)[1].items():
-            if f.get("on-violation"):
-                out.append(f"{d}#{rid} on-violation: {f['on-violation']}")
+            if f.get("on-violation") and f.get("lean", "—") not in ("—", ""):
+                out[f["lean"].strip()] = f["on-violation"]
     return out
 
 def main():
@@ -80,17 +91,17 @@ def main():
     for k, info in fns.items():
         if not fallible(k): continue
         # loop helpers are covered through their public wrapper
-        public = re.sub(r"_loop(\.body)?$", "", k)
+        public = re.sub(r"(_loop\d*)+(\.body)?$", "", k)
         specs = [r for r in report if r.get("kind") != "predicate" and
                  re.search(rf"\b{re.escape(public)}\b", r["statement"])]
         if k != public: continue
         print(f"\n{k}  ({info['src']})")
         for ln, what in sorted(set(info["sites"])):
             print(f"    L{ln:<4} {what}")
-        sub = [s for s in fns if s.startswith(k + "_loop")]
+        sub = [s for s in fns if re.match(re.escape(k) + r"(_loop\d*)+(\.body)?$", s)]
         for s in sub:
             for ln, what in sorted(set(fns[s]["sites"])):
-                print(f"    L{ln:<4} {what}   (in {s.split('.')[-2] if s.endswith('.body') else s.split('.')[-1]})")
+                print(f"    L{ln:<4} {what}   (in {s.split('.', 1)[1]})")
         if not specs:
             print("  ✖ UNCOVERED: can panic, but no requirement mentions this function"); gaps += 1
             continue
@@ -99,13 +110,27 @@ def main():
             has_pre = "→" in r["statement"] or "Implements" in r["statement"]
             print(f"  ✔ no-panic claimed by {r['req']} ({st}{', proven' if r['proven'] else ''})"
                   + ("  — only under its precondition" if has_pre else ""))
-        acks = acknowledged({r["req"].split("#")[0] for r in specs})
-        if acks:
-            for a in acks: print(f"  ✔ outside-precondition behaviour acknowledged: {a}")
-        elif all("→" in r["statement"] or "Implements" in r["statement"] for r in specs):
-            print("  ⚠ PRECONDITION GAP: behaviour when the precondition fails is unspecified "
-                  "(panic? error? don't care?) → spec-writer should ask unless the doc says so")
-            gaps += 1
+        # Per-precondition acknowledgement: every assumption predicate used by the covering specs
+        # must carry `on-violation:` in reqs.md; otherwise the gap stays open.
+        has_pre = all("→" in r["statement"] or "Implements" in r["statement"] for r in specs)
+        flagged_any = False
+        for doc in sorted({r["req"].split("#")[0] for r in specs}):
+            dspecs = [r for r in specs if r["req"].startswith(doc + "#")]
+            assum = assumptions({doc})
+            used = sorted({a for r in dspecs for a in assum
+                           if re.search(rf"\b{re.escape(a.rsplit('.', 1)[1])}\b", r["statement"])})
+            acks = acknowledged({doc})
+            for a in used:
+                if a in acks: print(f"  ✔ [{doc}] {a.rsplit('.', 1)[1]}: on violation → {acks[a]}")
+            unacked = [a for a in used if a not in acks]
+            if unacked:
+                print(f"  ⚠ [{doc}] PRECONDITION GAP: behaviour when {', '.join(a.rsplit('.', 1)[1] for a in unacked)} "
+                      "is violated is unspecified → add `on-violation:` (if the doc says) or ask")
+                flagged_any = True
+            elif not used and has_pre:
+                print(f"  ⚠ [{doc}] PRECONDITION GAP: specs have preconditions not tagged as assumptions "
+                      "→ behaviour outside them is unspecified; ask"); flagged_any = True
+        gaps += flagged_any
     return 2 if gaps else 0
 
 if __name__ == "__main__":
