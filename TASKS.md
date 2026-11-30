@@ -31,10 +31,12 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · 🔒 blocked on approva
 - [x] T2.6 Falsification step: `tools/pdd falsify` — eval extracted Lean / proptest Rust against specs before proving
 
 ## M3 — Ambiguity elicitation
-- [ ] T3.1 Ambiguity checklist (quantifiers, overflow, ties, empty input, termination, units) in spec-writer
-- [ ] T3.1b Flag un-extractable prose: vague/untestable statements, unclear if normative vs. explanatory, missing scope
-- [ ] T3.2 `design/<x>.ambiguities.md` format: question, options, candidate Lean for each
-- [ ] T3.3 Dijkstra: vague / medium / precise design docs; verify questions raised shrink with precision
+- [x] T3.1 Ambiguity checklist (quantifiers, overflow, ties, empty input, termination, units) in spec-writer
+- [x] T3.1b Flag un-extractable prose: vague/untestable statements, unclear if normative vs. explanatory, missing scope
+- [x] T3.2 `design/<x>.ambiguities.md` format: question, options, candidate Lean for each
+- [x] T3.3 Dijkstra: vague / medium / precise design docs; verify questions raised shrink with precision (6→4→2; see notes/m3-elicitation-results.md)
+- [ ] T3.3b Executable reference models (decidable oracle + equivalence proof) for unbounded quantifiers; dependent generators from assumptions
+- [ ] T3.3c Vacuity check: warn if a spec also holds for a trivial result (`[]`, `none`, 0)
 - [ ] T3.4 Dijkstra Rust impl + proofs against precise spec
 - [ ] T3.5 A* with admissible-heuristic assumption
 

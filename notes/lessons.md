@@ -121,3 +121,10 @@ unchanged.
     custom generators for larger structures.
 - **Panic coverage for free:** a `⦃ ⦄` triple proves "no panic" too (index in bounds,
   no overflow in `lo + (hi-lo)/2`). That is worth surfacing to users as a proven property.
+
+## 5. Elicitation at scale (M3, details in notes/m3-elicitation-results.md)
+- Independent spec-writer agents found all planted issues. Questions shrank 6 → 4 → 2 with
+  doc precision; with a precise doc the questions became real defects (a contradiction).
+- New risks: **vacuous specs** (`r[i]? = some x → …`), **over-strong preconditions**, and
+  **untestable specs** (unbounded quantifiers). Spec-writer should emit executable reference
+  oracles + dependent generators so falsification still works.
