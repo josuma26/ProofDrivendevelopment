@@ -7,10 +7,18 @@ require aeneas from "../../.pdd-tools/aeneas/backends/lean"
 package «pdd» where
   leanOptions := #[⟨`autoImplicit, false⟩]
 
+lean_lib PDD where
+  srcDir := "spec"
+  roots := #[`PDD]
+
+lean_lib Spec where
+  srcDir := "spec"
+  globs := #[.submodules `Spec]
+
 lean_lib Gen where
   srcDir := "gen"
   globs := #[.submodules `Gen]
 
 lean_lib Proofs where
   srcDir := "proofs"
-  globs := #[.submodules `Proofs]
+  globs := #[.one `Proofs, .submodules `Proofs]

@@ -25,9 +25,13 @@ case $cmd in
   check)
     for c in "${crates[@]}"; do extract "$c"; done
     echo "▶ lake build"
-    out=$(cd "$ROOT" && lake build Gen Proofs 2>&1) || { echo "$out" | grep -E "error" ; echo "✖ build failed"; exit 1; }
+    out=$(cd "$ROOT" && lake build PDD Spec Gen Proofs 2>&1) || { echo "$out" | grep -E "error" ; echo "✖ build failed"; exit 1; }
     sorries=$(echo "$out" | grep -c "declaration uses .sorry." || true)
     if [ "$sorries" -gt 0 ]; then echo "$out" | grep "sorry"; echo "⚠ $sorries unproven (sorry)"; exit 2; fi
-    echo "✔ all proofs check" ;;
-  *) echo "usage: pdd [check|extract] [crate...]"; exit 64 ;;
+    echo "✔ all proofs check"
+    "$0" report ;;
+  report)
+    (cd "$ROOT" && lake env lean Report.lean 2>&1 | grep -v "module system") || { echo "✖ report failed"; exit 1; }
+    python3 "$ROOT/tools/pdd_reqs.py" ;;
+  *) echo "usage: pdd [check|extract|report] [crate...]"; exit 64 ;;
 esac

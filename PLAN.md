@@ -43,7 +43,7 @@ spec/<Example>/  # generated spec theorems per component
 rust/<example>/  # Rust crates
 gen/             # Aeneas output (generated, not edited)
 proofs/          # proofs of spec theorems
-skills/          # spec-writer, lean-prover
+.agents/skills/  # spec-writer, lean-prover (auto-discovered by pi)
 tools/           # pipeline scripts (pdd check / extract / prove)
 ```
 

@@ -1,5 +1,5 @@
-import Gen.Factorial
-import Mathlib.Data.Nat.Factorial.Basic
+import Spec.Factorial
+import Mathlib.Data.Nat.Factorial.BigOperators
 open Aeneas Aeneas.Std Result
 
 /-! Hand-written M0 spec & proofs for `rust/factorial`.
@@ -65,5 +65,13 @@ theorem factorial_iter_spec (n : U64) (h : n.val.factorial ≤ U64.max) :
 
 end factorial
 
-#print axioms factorial.factorial_spec
-#print axioms factorial.factorial_iter_spec
+/-! ## Discharging the spec obligations -/
+
+theorem Spec.Factorial.R1_proof : Spec.Factorial.R1 :=
+  ⟨rfl, fun n => (Finset.prod_range_add_one_eq_factorial n).symm⟩
+
+theorem Spec.Factorial.R2_proof : Spec.Factorial.R2 :=
+  fun n h => factorial.factorial_spec n h
+
+theorem Spec.Factorial.R3_proof : Spec.Factorial.R3 :=
+  fun n h => factorial.factorial_iter_spec n h

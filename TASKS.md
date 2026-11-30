@@ -13,18 +13,18 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · 🔒 blocked on approva
 - [x] T0.7 `tools/pdd check`: one command that extracts + builds + reports
 
 ## M1 — PDD framework & design format
-- [ ] T1.1 Define derived `reqs.md` format: stable req IDs, quoted source span, kind (behavior/assumption/definition), status
-- [ ] T1.2 Write `design/factorial.md` free-form (no template)
-- [ ] T1.2b Requirement extractor (part of spec-writer): free-form doc → `reqs.md`; stable IDs across edits via span matching
-- [ ] T1.3 `PDD.Spec`: Hoare-style notation over Aeneas `Result` (pre/post, total vs. partial)
-- [ ] T1.4 `PDD.Trace`: `@[design "file#Rn"]` attribute + report of which clauses are covered/proven
-- [ ] T1.5 `PDD.Refine` (backend-agnostic interface; Aeneas is first instance): refinement relation between Rust model and abstract Mathlib model
-- [ ] T1.6 Coverage report: every extracted requirement ↔ ≥1 proven theorem
+- [x] T1.1 Define derived `reqs.md` format: stable req IDs, quoted source span, kind (behavior/assumption/definition), status
+- [x] T1.2 Write `design/factorial.md` free-form (no template)
+- [x] T1.2b Requirement extractor (part of spec-writer): free-form doc → `reqs.md`; stable IDs across edits via span matching
+- [x] T1.3 Spec notation: reuse Aeneas `⦃ ⦄` triples (no new notation needed); `Implements`/`ImplementsTotal`/`Equivalent` in `PDD.Refine`
+- [x] T1.4 `PDD.Trace`: `@[design "file#Rn"]` attribute + report of which clauses are covered/proven
+- [x] T1.5 `PDD.Refine` (backend-agnostic interface; Aeneas is first instance): refinement relation between Rust model and abstract Mathlib model
+- [x] T1.6 Coverage report: every extracted requirement ↔ ≥1 proven theorem
 
 ## M2 — Agent skills
 - [ ] T2.1 Survey existing Lean proving skills/tools (LeanCopilot, Aeneas tactics like `progress`, `scalar_tac`) and pick what to reuse
 - [ ] T2.2 `skills/lean-prover`: loop (write → `lake build` → read errors → fix), tactic playbook, no-`sorry` rule
-- [ ] T2.3 `skills/spec-writer`: English clause → Lean statement, plus back-translation to English for review
+- [~] T2.3 `skills/spec-writer` (v0 written in M1; needs evaluation on more examples): English clause → Lean statement, plus back-translation to English for review
 - [ ] T2.4 Binary search example: design + Rust + agent-generated spec + agent proof
 - [ ] T2.5 Regenerate factorial fully via agents; compare to hand-written
 
