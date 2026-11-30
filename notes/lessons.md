@@ -105,5 +105,19 @@ unchanged.
   diagnosis. Add **falsification before proving**: run the extracted Lean on random/small inputs
   (`#eval`, `plausible`) or proptest the Rust against the spec. A counterexample is reported as
   a code or spec bug, and the proof is never attempted.
+- **Falsification works and is cheap** (`tools/pdd falsify`, built on Plausible): `Result` is
+  executable via `Result.match`, so `m ⦃ p ⦄` is decidable for concrete inputs. All three
+  mutants were caught (swapped comparison → counterexample `[1,10], 1`; `+` for `*` → `x := 1`;
+  `lo = mid` → divergence on small inputs), and correct code passes. Gotchas found along the way:
+  - **Preconditions can be costlier than the code under test** (`n! ≤ U64.max` for huge random
+    `n`). Two phases: small values (a timeout here means real divergence), then edge values (a
+    timeout here is inconclusive, reported as `PASS*`).
+  - **Import loading dominates wall time** (~60 s for Mathlib-heavy specs on this machine).
+    Measure the import-only time as a baseline and add it to the timeout.
+  - **Kill the whole process group on timeout**: `lake` spawns `lean`, and an orphaned child
+    keeps the output pipe open, so the harness hangs.
+  - **Generators should be small-biased** so that duplicates, hits/misses and 0/empty come up
+    often. Specs with rare preconditions (e.g. `Sorted`) still work for short lists but would need
+    custom generators for larger structures.
 - **Panic coverage for free:** a `⦃ ⦄` triple proves "no panic" too (index in bounds,
   no overflow in `lo + (hi-lo)/2`). That is worth surfacing to users as a proven property.

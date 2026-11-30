@@ -1,0 +1,62 @@
+import Aeneas
+import Plausible
+/-!
+# PDD.Falsify — break-it-first testing of specs on extracted code
+
+Makes spec statements *executable* so `plausible` can search for counterexamples before any
+proof is attempted (see lean-prover skill, "Falsify first"; run via `tools/pdd falsify`).
+
+* `Decidable (m ⦃ p ⦄)` for `m : Result α`: run the code (through `Result.match`), check `p`.
+  Panics (`fail`) and divergence markers make the triple false → reported as counterexample.
+  Genuine non-termination hangs evaluation; `tools/pdd falsify` turns that into a timeout.
+* Random generators / shrinkers for Aeneas scalars and slices. Values are deliberately *small*
+  (biased to 0‥15) so that duplicates, hits/misses and edge cases (0, empty) are frequent.
+-/
+namespace PDD.Falsify
+open Aeneas Aeneas.Std Aeneas.Data.ListN Plausible
+
+instance decSpec {α : Type} (m : Result α) (p : α → Prop) [DecidablePred p] :
+    Decidable (WP.spec m p) :=
+  match h : m.match with
+  | .ok v => decidable_of_iff (p v) (by rw [Result.match.isOk.mp h, WP.spec_ok])
+  | .vis e k => isFalse (by rw [Result.match.isVis.mp h, WP.spec_vis]; exact id)
+  | .div => isFalse (by rw [Result.match.isDiv.mp h, WP.spec_div]; exact id)
+
+/-- Small-biased scalar generator: mostly 0‥15, sometimes anywhere in range (edge: max). -/
+def genU (ty : UScalarTy) : Gen (UScalar ty) := do
+  let k ← Gen.chooseNat
+  let n ← match k % 8 with
+    | 0 => pure (UScalar.max ty)                 -- boundary
+    | 1 => Gen.choose Nat 0 (UScalar.max ty) (by omega)  |>.map (·.1)
+    | _ => Gen.choose Nat 0 15 (by omega) |>.map (·.1)
+  pure ⟨BitVec.ofNat _ n⟩
+
+instance (ty : UScalarTy) : Shrinkable (UScalar ty) where
+  shrink x := (Shrinkable.shrink x.val).map fun n => ⟨BitVec.ofNat _ n⟩
+
+instance (ty : UScalarTy) : Repr (UScalar ty) := ⟨fun x _ => repr x.val⟩
+
+instance (ty : UScalarTy) : Arbitrary (UScalar ty) := ⟨genU ty⟩
+
+/-- Build a slice from a (short) list. -/
+def sliceOfList {α} (l : List α) : Slice α :=
+  if h : l.length ≤ Usize.max then ⟨l.length, ListN.fromList l, h⟩
+  else ⟨0, ListN.fromList [], by simp⟩
+
+instance {α} [Repr α] : Repr (Slice α) := ⟨fun s _ => repr s.val⟩
+
+instance {α} [Shrinkable α] : Shrinkable (Slice α) where
+  shrink s := (Shrinkable.shrink s.val).map sliceOfList
+
+instance {α} [Arbitrary α] : Arbitrary (Slice α) where
+  arbitrary := sliceOfList <$> Gen.listOf Arbitrary.arbitrary
+
+/-! Phase 1 generators: small values only (0‥15). A timeout here is a real divergence signal;
+in phase 2 (default instances, with boundary/full-range values) a timeout may just mean an
+expensive precondition (e.g. computing `n!` for huge `n`). -/
+namespace Small
+scoped instance (priority := high) smallU (ty : UScalarTy) : Arbitrary (UScalar ty) :=
+  ⟨(Gen.choose Nat 0 15 (by omega)).map fun n => ⟨BitVec.ofNat _ n.1⟩⟩
+end Small
+
+end PDD.Falsify

@@ -1,3 +1,4 @@
 .lake/
 rust/*/target/
 *.llbc
+__pycache__/

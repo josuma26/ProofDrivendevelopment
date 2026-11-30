@@ -45,6 +45,13 @@ case $cmd in
     (cd "$ROOT" && lake build PDD Gen Spec Proofs >/dev/null 2>&1) || { echo "✖ lake build failed (run: lake build)"; exit 1; }
     (cd "$ROOT" && lake env lean Report.lean 2>&1 | grep -v "module system") || { echo "✖ report failed"; exit 1; }
     python3 "$ROOT/tools/pdd_reqs.py" ;;
+  falsify)
+    # Needs only specs + code (proofs may be broken by the very change we are testing).
+    (cd "$ROOT" && lake build PDD Gen Spec >/dev/null 2>&1) || { echo "✖ lake build PDD Gen Spec failed"; exit 1; }
+    mkdir -p "$ROOT/.lake/falsify"
+    printf 'import Spec\n#pdd_report ".lake/falsify/spec-report.json"\n' > "$ROOT/.lake/falsify/SpecReport.lean"
+    (cd "$ROOT" && lake env lean .lake/falsify/SpecReport.lean >/dev/null 2>&1) || { echo "✖ spec report failed"; exit 1; }
+    python3 "$ROOT/tools/pdd_falsify.py" ${crates[@]+"${crates[@]}"} ;;
   review|approve|pending)
     (cd "$ROOT" && lake build PDD Gen Spec Proofs >/dev/null 2>&1; lake env lean Report.lean >/dev/null 2>&1)
     python3 "$ROOT/tools/pdd_reqs.py" "$cmd" ${crates[@]+"${crates[@]}"} ;;
@@ -56,5 +63,6 @@ usage: pdd <cmd>
   review  [doc] [--list]  show specs awaiting approval; approve/reject interactively
   approve doc[#Rn]     approve spec(s) non-interactively
   pending [doc]        approved-but-unproven specs (lean-prover work queue)
+  falsify [doc] [--all]  search counterexamples by running extracted code (before proving)
 USAGE
 esac

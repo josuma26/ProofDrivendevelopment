@@ -18,11 +18,15 @@ You prove approved specs. You do **not** change what is being proved.
 ## Workflow
 1. `tools/pdd pending` → pick an item. Read the spec def, the generated code it mentions, and
    `references/playbook.md`.
-2. **Falsify first.** Before proving, try to break the spec: `#eval` the extracted function on
-   small/edge inputs (empty, 1 element, duplicates, max values) in a scratch file importing
-   `Gen.<X>`, and check the spec's postcondition by hand/`decide`. A counterexample means a code
-   or spec bug → report it, don't prove. (Lesson: a broken loop only shows up as an opaque
-   proof error like `And is not a supported spec statement`.)
+2. **Falsify first:** `tools/pdd falsify <doc>` runs the extracted code on random inputs
+   (small values, then edge values) against each pending spec.
+   - `COUNTER` → counterexample: code or spec bug. **Report it, do not prove.**
+   - `DIVERGE?` on small values → suspected non-termination: report, do not prove.
+   - `PASS` / `PASS*` → proceed (PASS* = edge phase inconclusive, usually an expensive guard).
+   - `UNTESTABLE` → statement isn't executable (missing `Decidable`/`Arbitrary` instance);
+     proceed, and consider adding an instance to `spec/PDD/Falsify.lean`.
+   Why: a broken loop otherwise shows up only as an opaque proof error
+   (`And is not a supported spec statement`).
 3. Create/extend `proofs/Proofs/<X>.lean` (add `import Proofs.<X>` to `proofs/Proofs.lean`):
    - helper lemmas for each function/loop, bottom-up (loop body/loop first, then caller)
    - the final obligation: `theorem Spec.<X>.Rn_proof : Spec.<X>.Rn := …`
