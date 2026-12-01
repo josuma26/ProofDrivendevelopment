@@ -486,4 +486,111 @@ theorem O3_proof : O3 := by
       have := h2 L'' ⟨q, hq, by have := hq.length_le hnd; omega⟩
       omega
 
+/-! ## Oracle O4 -/
+
+section O4
+variable {w : Slice U64} {n : ℕ}
+
+/-- `q` is the reverse of a simple walk with `m` nodes and length `L` -/
+def SW (w : Slice U64) (n m : ℕ) (q : List ℕ) (L : ℕ) : Prop :=
+  ∃ s t p, Walk w n s t p L ∧ p.Nodup ∧ p.length = m ∧ q = p.reverse
+
+theorem walk_single_eq {s t : ℕ} {p : List ℕ} {L : ℕ} (h : Walk w n s t p L)
+    (hk : p.length ≤ 1) : p = [s] ∧ t = s ∧ s < n ∧ L = 0 := by
+  cases h with
+  | single hs => exact ⟨rfl, rfl, hs, rfl⟩
+  | snoc hw he =>
+    have := hw.length_pos; simp only [List.length_append, List.length_singleton] at hk; omega
+
+theorem start_mem (q : List ℕ) (L : ℕ) :
+    (q, L) ∈ (List.range n).map (fun s => ([s], 0)) ↔ SW w n 1 q L := by
+  simp only [List.mem_map, List.mem_range, Prod.mk.injEq]
+  constructor
+  · rintro ⟨s, hs, rfl, rfl⟩; exact ⟨s, s, [s], Walk.single hs, by simp, rfl, rfl⟩
+  · rintro ⟨s, t, p, h, -, hl, rfl⟩
+    obtain ⟨rfl, -, hs, rfl⟩ := walk_single_eq h (by omega)
+    exact ⟨s, hs, rfl, rfl⟩
+
+theorem extend_mem (cur : List (List ℕ × ℕ)) (k : ℕ)
+    (hcur : ∀ q L, (q, L) ∈ cur ↔ SW w n (k + 1) q L) (q' : List ℕ) (L' : ℕ) :
+    (q', L') ∈ extendSimple w n cur ↔ SW w n (k + 2) q' L' := by
+  unfold extendSimple
+  simp only [List.mem_flatMap, List.mem_filterMap, List.mem_range, Prod.exists]
+  constructor
+  · rintro ⟨q, L, hmem, j, hj, hx⟩
+    obtain ⟨s, t, p, h, hnd, hl, rfl⟩ := (hcur q L).1 hmem
+    split at hx
+    · simp at hx
+    · rename_i hjq
+      rcases hc : edgeW w n (p.reverse.headD 0) j with _ | c
+      · rw [hc] at hx; simp at hx
+      · rw [hc] at hx; simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at hx
+        obtain ⟨rfl, rfl⟩ := hx
+        have hlast : p.reverse.headD 0 = t := by
+          rw [List.headD_eq_head?_getD, List.head?_reverse, h.props.2.1]; rfl
+        rw [hlast] at hc
+        refine ⟨s, j, p ++ [j], Walk.snoc h hc, ?_, by simp; omega, by simp⟩
+        rw [List.nodup_append]; refine ⟨hnd, by simp, ?_⟩
+        intro a ha b hb; simp at hb; subst hb; rintro rfl; exact hjq (by simpa using ha)
+  · rintro ⟨s, t, p', h, hnd, hl, rfl⟩
+    cases h with
+    | single hs => simp at hl
+    | @snoc u _ p L c hw he =>
+      simp only [List.length_append, List.length_singleton] at hl
+      rw [List.nodup_append] at hnd
+      refine ⟨p.reverse, L, (hcur _ _).2 ⟨s, u, p, hw, hnd.1, by omega, rfl⟩, t,
+        (edgeW_lt he).2, ?_⟩
+      have htp : t ∉ p.reverse := by
+        intro ht; exact hnd.2.2 t (by simpa using ht) t (by simp) rfl
+      simp [htp, hw.props.2.1, he]
+
+theorem fold_mem (g : List (List ℕ × ℕ) × List (List ℕ × ℕ) → ℕ →
+      List (List ℕ × ℕ) × List (List ℕ × ℕ))
+    (hg : ∀ acc cur i, g (acc, cur) i = (acc ++ extendSimple w n cur, extendSimple w n cur)) :
+    ∀ (l : List ℕ) (k : ℕ) (acc cur : List (List ℕ × ℕ)),
+    (∀ q L, (q, L) ∈ cur ↔ SW w n (k + 1) q L) →
+    (∀ q L, (q, L) ∈ acc ↔ ∃ m ≤ k, SW w n (m + 1) q L) →
+    ∀ q L, (q, L) ∈ (l.foldl g (acc, cur)).1 ↔ ∃ m ≤ k + l.length, SW w n (m + 1) q L
+  | [], k, acc, cur, _, hacc => by simpa using hacc
+  | i :: l, k, acc, cur, hcur, hacc => by
+    rw [List.foldl_cons, hg]
+    have := fold_mem g hg l (k + 1) (acc ++ extendSimple w n cur) (extendSimple w n cur)
+      (extend_mem cur k hcur) (fun q L => by
+      rw [List.mem_append, hacc, extend_mem cur k hcur]
+      constructor
+      · rintro (⟨m, hm, h⟩ | h)
+        · exact ⟨m, by omega, h⟩
+        · exact ⟨k + 1, le_rfl, h⟩
+      · rintro ⟨m, hm, h⟩
+        rcases Nat.lt_or_eq_of_le hm with hm | rfl
+        · exact Or.inl ⟨m, by omega, h⟩
+        · exact Or.inr h)
+    intro q L; rw [this]; simp only [List.length_cons]
+    constructor <;> rintro ⟨m, hm, h⟩ <;> exact ⟨m, by omega, h⟩
+
+end O4
+
+theorem O4_proof : O4 := by
+  intro w n
+  rw [spb_iff]
+  unfold simplePathsBoundedB
+  simp only [List.all_eq_true, decide_eq_true_eq, Prod.forall]
+  have hstart := start_mem (w := w) (n := n)
+  have H := fold_mem (w := w) (n := n)
+    (fun (acc, cur) _ => let nx := extendSimple w n cur; (acc ++ nx, nx)) (fun _ _ _ => rfl)
+    (List.range n) 0 _ _ hstart
+    (fun q L => by
+      rw [hstart]; constructor
+      · intro h; exact ⟨0, le_rfl, h⟩
+      · rintro ⟨m, hm, h⟩; obtain rfl : m = 0 := by omega
+        exact h)
+  constructor
+  · intro hb q L hmem
+    obtain ⟨m, -, s, t, p, h, hnd, -, -⟩ := (H q L).1 hmem
+    exact hb s t p L h hnd
+  · intro hb s t p L h hnd
+    have h1 := h.length_pos; have h2 := h.length_le hnd
+    exact hb p.reverse L ((H _ _).2 ⟨p.length - 1, by simp; omega,
+      s, t, p, h, hnd, by omega, rfl⟩)
+
 end Spec.DijkstraPrecise
