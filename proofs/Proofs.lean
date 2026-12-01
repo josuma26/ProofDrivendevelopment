@@ -3,3 +3,4 @@ import Proofs.BinarySearch
 import Proofs.DijkstraPrecise
 import Proofs.Factorial
 import Proofs.Fixmat
+import Proofs.Philosophers

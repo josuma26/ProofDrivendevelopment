@@ -55,7 +55,8 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · 🔒 blocked on approva
 - [x] T5.2b `#pdd_explore` + falsify integration (small-scope instantiation of `∀ n`); deadlocking mutant caught with a 2-step trace
 - [ ] T5.2c Liveness: leads-to under weak/strong fairness (philosophers R9/R10, A1)
 - [ ] T5.2d Actor refinement: Rust step function (Aeneas) implements an LTS action; loom/shuttle tests for the runtime
-- [~] T5.3 Pilots: dining philosophers spec'd (design → 10 reqs → specs, falsify green, R9/R10 deferred, A1 fairness question) — awaiting approval, then proofs (R7 inductive invariant, R8 max-held-fork argument, for all n ≥ 2); bounded producer/consumer with Rust actor next
+- [x] T5.3a Dining philosophers: design → 10 reqs → specs, falsify exhaustive n=2..6 (mutant deadlock caught), E1/R2/R7/R8 proven for all n ≥ 2 (R7 inductive invariant, R8 highest-held-fork argument); R9/R10 liveness deferred (A1 fairness)
+- [ ] T5.3b Bounded producer/consumer with a Rust actor (T5.2d)
 
 ## M6 — Robot simulator & change propagation
 - [ ] T6.1 Robot sim design doc with deliberately ambiguous safety requirements

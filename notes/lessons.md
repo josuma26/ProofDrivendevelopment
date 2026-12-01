@@ -187,3 +187,10 @@ precise went from >90 min to 87 s, and fixmat runs 18 obligations in 20 s.
   property lost their `Decidable` instances. Unfold only the requirement itself.
 - Liveness needs a fairness decision from the user (philosophers A1). Starvation freedom is
   false without strong fairness, a good elicitation example.
+- **Proving the protocol was cheap once the model was right** (about 250 lines): mutual exclusion is
+  an inductive invariant (`length = n ∧ no fork held twice`) via a `holds_set` lemma ("only the
+  moving philosopher's holdings change"). Deadlock freedom is a contradiction from "nobody can move":
+  the hungry philosopher with the highest first fork (`Finset.exists_max_image`) must find its higher
+  second fork free. Deriving `Holds` from phases (not storing owners) made both arguments local.
+- Proving the executable model equal to the readable relation (E1) was easiest after naming the
+  per-component branch (`branch n s i`) and connecting it to `next` by `rfl`.
