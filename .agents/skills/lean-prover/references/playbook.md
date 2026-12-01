@@ -119,3 +119,14 @@ see `proofs/Proofs/Fixmat.lean`:
 - Index-based path specs: prove a single bridge to an inductive relation (snoc-built `Walk`), then
   prove prefix / cycle-removal (`Walk.simple`) / bound-by-`n` lemmas once and reuse them for all
   oracles (BFS, Bellman–Ford, enumeration) and for the algorithm.
+
+## Lessons from cmdlink (refinement + security invariants)
+- Ring buffers: abstract to a list with `slot q k := buf[(head + k) % cap]`; key lemma: distinct
+  `k < l < cap` give distinct slots (`Nat.modEq_iff_dvd'`); `Nat.mod_add_mod` for advancing `head`.
+- `-x`, `x - y` on signed scalars: `step` needs the no-overflow fact up front (`0 ≤ max` ⇒ `-max`
+  is fine).
+- Security invariants: put every ghost fact the step proofs need into one `structure Inv`
+  (fields = named facts), prove `Inductive`, then each requirement is a field projection.
+- Code↔model link: prove an implementation invariant (well-formed buffers, fixed config) by
+  `Inductive`, then `Refines` step by step: refused operations (full queue) are stutters.
+  Transfer with `LTS.Refines.invariant`. Pair with a no-crash invariant (`eq_ok_of_spec`).

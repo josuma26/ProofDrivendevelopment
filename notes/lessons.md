@@ -213,3 +213,15 @@ precise went from >90 min to 87 s, and fixmat runs 18 obligations in 20 s.
 - **A dishonest check is worse than none**: the vacuity check silently tested the real code when
   the result type had no `Inhabited` instance, and flagged every spec as vacuous. It now says
   "unavailable".
+- **Delegated review paid off**: an adversarial pass over the *elaborated* statements found a too-weak
+  attacker (refused messages not replayable), a missing code↔model link, and, in my own fix, that a
+  refinement over `= ok` results hides crashes. All three are now in the self-review checklist.
+- **Proof shape (643 lines)**: the code level is a set of refinement lemmas (ring buffer ↔ list via
+  `(head + k) mod cap`; gate ↔ `gateStep` by case analysis); the system level is one inductive
+  invariant with ghost history (`queued operator messages ∈ sent`, `applied` seqs strictly
+  increasing and ≤ `lastSeq`); the link is `Refines implSystem system absSys` from those lemmas,
+  after which every model invariant transfers to the Rust code (`Refines.invariant`).
+- **Aeneas tuple results**: `step with lemma as ⟨a, b, …⟩` destructures; `WP.spec_bind` + `rintro`
+  leaves an irreducible `let (a, b) := (a, b)` that neither `simp` nor `split` removes (also seen in
+  dijkstra). Wrap pure `if`s that compute an index (`free_slot_spec`) as their own spec lemma, then
+  `WP.spec_bind` past them.

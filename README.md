@@ -42,9 +42,10 @@ flowchart LR
 | **binary_search** | loops, invariants, panic freedom, ambiguity ("which index if duplicates?") | R2, R4 proven; R3 open question; R5 (log-time) deferred until there is a cost model |
 | **dijkstra** (vague / medium / precise docs) | elicitation: the same code with three levels of doc precision | questions shrank 6 → 4 → 2 as the doc got more precise; the precise doc's questions were real defects, including a contradiction ([results](notes/m3-elicitation-results.md)). All **12** obligations of the precise version are proven: shortest distances, unreachable nodes, no panics, plus 5 brute-force oracles |
 | **fixmat** (Q47.16 fixed-point matrices) | linear-algebra theorems over Mathlib `Matrix`, overflow, rounding | **16/16** proven: add/transpose/identity/mul correct, commutativity, associativity of +, identity laws, `(AB)ᵀ = BᵀAᵀ`, 1-ulp error bound, overflow never unnoticed. Falsify showed the doc's claim "multiplication is associative" was **false** under rounding (counterexample), and the claim was dropped |
+| **cmdlink** (robot command link: queue, gate, E-stop) | security against an attacker who injects and replays messages; code ↔ model refinement | **20/20** proven: the Rust ring buffer, gate and controller step compute exactly their models and never panic on any input; against every attacker behaviour, for every capacity and speed limit, the queue stays bounded, only operator commands move the robot, no command runs twice, speed stays within limits, stopped means still, and the E-stop always works; the implementation refines the model and never crashes. Falsify caught a planted one-message DoS (`-i64::MIN`); a delegated spec review rejected a too-weak attacker model |
 | **philosophers** (dining philosophers) | concurrency at the protocol level: transition systems, deadlock | mutual exclusion and deadlock freedom proven **for every table size n ≥ 2**; the naive "left fork first" mutant is caught with a 2-step deadlock trace; starvation freedom deferred (needs fairness) |
 
-`tools/pdd report` currently shows 53 proven statements and 0 errors (about 2,800 lines of
+`tools/pdd report` currently shows 78 proven statements and 0 errors (about 3,400 lines of
 proof). See [TASKS.md](TASKS.md) for milestones M0–M6 and [PLAN.md](PLAN.md) for the design
 decisions (D1–D9).
 
