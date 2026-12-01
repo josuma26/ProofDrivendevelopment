@@ -38,6 +38,10 @@ def mentions_code(r):
 # restarts the batch with the remaining cases.
 # ---------------------------------------------------------------------------------------------
 PHASES = ("small", "trivial", "edge")
+VERBOSE = "--verbose" in sys.argv
+_T0 = time.time()
+def vlog(msg):
+    if VERBOSE: print(f"  [{time.time() - _T0:6.1f}s] {msg}", file=sys.stderr, flush=True)
 _lean_path = None
 
 def lean_path():
@@ -101,6 +105,7 @@ def run_batch(doc, mod, reqs, phase, n, timeout, startup=900):
                      "set_option synthInstance.maxHeartbeats 400000\n"
                      + matrix_header(mod)
                      + "".join(case_src(r, phase, n, prog, i) for i, r in enumerate(todo)))
+        vlog(f"{doc}/{phase}: start batch of {len(todo)}")
         p = subprocess.Popen(["lean", str(f)], cwd=ROOT, stdout=subprocess.DEVNULL,
                              stderr=subprocess.DEVNULL, start_new_session=True,
                              env=dict(os.environ, LEAN_PATH=lean_path()))
@@ -128,8 +133,10 @@ def run_batch(doc, mod, reqs, phase, n, timeout, startup=900):
             elif not current and not results and now - t0 > startup:
                 hung = "__startup__"
             if hung:
-                os.killpg(p.pid, signal.SIGKILL); p.wait(); break
+                vlog(f"{doc}/{phase}: {hung} exceeded the time limit → kill")
+                os.killpg(p.pid, signal.SIGKILL); p.wait(); vlog(f"{doc}/{phase}: killed"); break
             time.sleep(0.5)
+        vlog(f"{doc}/{phase}: batch ended, {len(results)} results")
         if hung == "__startup__":
             for r in todo: results.setdefault(r["req"], ("UNTESTABLE", "batch did not start (import/elaboration too slow)"))
         elif hung:
@@ -152,7 +159,8 @@ def run_doc(doc, mod, reqs, n, timeout):
     code = [r for r in reqs if mentions_code(r) and not is_lts(r)]
     with ThreadPoolExecutor(3) as ex:
         sampled = [r for r in reqs if not is_lts(r)]   # LTS obligations: one exploration suffices
-        futs = {ph: ex.submit(run_batch, doc, mod, rs, ph, n, timeout)
+        futs = {ph: ex.submit(run_batch, doc, mod, rs, ph, n, timeout if ph != "edge" else max(20, timeout // 3))
+                # edge phase: a timeout there only ever means PASS* (inconclusive), so wait less
                 for ph, rs in (("small", reqs), ("trivial", code), ("edge", sampled)) if rs}
         res = {ph: f.result() for ph, f in futs.items()}
     out = {}

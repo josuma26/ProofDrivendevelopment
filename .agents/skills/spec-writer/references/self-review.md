@@ -25,8 +25,8 @@ reviewer (human or delegated agent) uses the same list. Each item came from a re
    back-translation, and must not weaken the claims (state them for all K).
 7. **Edge values in no-crash requirements.** Do the generators reach the values that break
    arithmetic (`MIN`, `MAX`, 0, maximal lengths)? (cmdlink: `-x` on `i64::MIN`.)
-8. **Transitive meaning.** Approval hashes cover only a statement's own text. If you change a
-   definition that approved statements use (`system`, `Step`), tell the user which approvals it
-   affects; they are *not* invalidated automatically (tooling gap TR.1).
+8. **Transitive meaning.** Approval hashes cover the statement, its docstring and every `Spec.*`
+   definition it depends on (TR.1), so changing a step relation marks the invariants about it
+   CHANGED. Mention in your summary which approvals a definition change will reopen.
 9. **Mutants.** For every safety or security invariant, is there a known-bad variant (drop the
    check) that exploration rejects with a trace? If not, the property or the sample may be too weak.
