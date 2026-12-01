@@ -593,4 +593,615 @@ theorem O4_proof : O4 := by
     exact hb p.reverse L ((H _ _).2 ⟨p.length - 1, by simp; omega,
       s, t, p, h, hnd, by omega, rfl⟩)
 
+/-! ## The algorithm -/
+
+section Algo
+open dijkstra
+
+local notation "INFN" => (2 ^ 64 - 1 : ℕ)
+
+/-- `dist[x]` as a natural number -/
+def dv (d : List U64) (x : ℕ) : ℕ := (d.getD x 0#u64).val
+/-- `done[x]` -/
+def dn (b : List Bool) (x : ℕ) : Bool := b.getD x false
+
+theorem inf_val : dijkstra.INF.val = INFN := R4_proof
+
+theorem u64_le (x : U64) : x.val ≤ INFN := by
+  have := x.hBounds; simp [UScalarTy.numBits] at this; omega
+
+theorem dv_le (d : List U64) (x : ℕ) : dv d x ≤ INFN := u64_le _
+
+theorem dv_eq {d : List U64} {i : ℕ} (h : i < d.length) : dv d i = d[i].val := by
+  simp [dv, List.getD_eq_getElem?_getD, h]
+
+theorem dn_eq {b : List Bool} {i : ℕ} (h : i < b.length) : dn b i = b[i] := by
+  simp [dn, List.getD_eq_getElem?_getD, h]
+
+theorem dv_set {d : List U64} {i : ℕ} (x : U64) (h : i < d.length) (j : ℕ) :
+    dv (d.set i x) j = if i = j then x.val else dv d j := by
+  simp only [dv, List.getD_eq_getElem?_getD, List.getElem?_set]
+  split <;> simp_all
+
+theorem dn_set {b : List Bool} {i : ℕ} (x : Bool) (h : i < b.length) (j : ℕ) :
+    dn (b.set i x) j = if i = j then x else dn b j := by
+  simp only [dn, List.getD_eq_getElem?_getD, List.getElem?_set]
+  split <;> simp_all
+
+/-- initialisation loop -/
+theorem init_spec (n : Usize) (dist : alloc.vec.Vec U64) (done : alloc.vec.Vec Bool) (k : Usize)
+    (hk : k.val ≤ n.val) (hd : dist.val = List.replicate k.val INF)
+    (hb : done.val = List.replicate k.val false) :
+    dijkstra_loop0 n dist done k ⦃ d b =>
+      d.val = List.replicate n.val INF ∧ b.val = List.replicate n.val false ⦄ := by
+  unfold dijkstra_loop0
+  apply loop.spec_decr_nat
+    (measure := fun (s : alloc.vec.Vec U64 × alloc.vec.Vec Bool × Usize) => n.val - s.2.2.val)
+    (inv := fun s => s.2.2.val ≤ n.val ∧ s.1.val = List.replicate s.2.2.val INF ∧
+      s.2.1.val = List.replicate s.2.2.val false)
+  · rintro ⟨d, b, k⟩ ⟨h1, h2, h3⟩
+    simp only at h1 h2 h3
+    simp only [dijkstra_loop0.body]
+    split
+    · have : d.val.length < Usize.max := by simp [h2]; scalar_tac
+      step as ⟨ d1, hd1 ⟩
+      have : b.val.length < Usize.max := by simp [h3]; scalar_tac
+      step as ⟨ b1, hb1 ⟩
+      step as ⟨ k1, hk1 ⟩
+      refine ⟨by scalar_tac, ?_, ?_, by scalar_tac⟩
+      · simp [hd1, h2, hk1, List.replicate_succ']
+      · simp [hb1, h3, hk1, List.replicate_succ']
+    · have : k.val = n.val := by scalar_tac
+      simp [h2, h3, this]
+  · exact ⟨hk, hd, hb⟩
+
+/-- selection loop: find a not-done node of minimal (finite) distance -/
+theorem select_spec (n : Usize) (dist : alloc.vec.Vec U64) (done : alloc.vec.Vec Bool)
+    (u : Usize) (best : U64) (i : Usize)
+    (hd : dist.val.length = n.val) (hb : done.val.length = n.val) (hi : i.val ≤ n.val)
+    (hub : (u = n ∧ best.val = INFN) ∨ (u.val < n.val ∧ dn done.val u.val = false ∧
+      best.val = dv dist.val u.val ∧ best.val < INFN))
+    (hmin : ∀ x < i.val, dn done.val x = false → best.val ≤ dv dist.val x) :
+    dijkstra_loop1_loop0 n dist done u best i ⦃ u' best' =>
+      ((u' = n ∧ best'.val = INFN) ∨ (u'.val < n.val ∧ dn done.val u'.val = false ∧
+        best'.val = dv dist.val u'.val ∧ best'.val < INFN)) ∧
+      ∀ x < n.val, dn done.val x = false → best'.val ≤ dv dist.val x ⦄ := by
+  unfold dijkstra_loop1_loop0
+  apply loop.spec_decr_nat
+    (measure := fun (s : Usize × U64 × Usize) => n.val - s.2.2.val)
+    (inv := fun s => s.2.2.val ≤ n.val ∧
+      ((s.1 = n ∧ s.2.1.val = INFN) ∨ (s.1.val < n.val ∧ dn done.val s.1.val = false ∧
+        s.2.1.val = dv dist.val s.1.val ∧ s.2.1.val < INFN)) ∧
+      ∀ x < s.2.2.val, dn done.val x = false → s.2.1.val ≤ dv dist.val x)
+  · rintro ⟨u, best, i⟩ ⟨h1, h2, h3⟩
+    simp only at h1 h2 h3
+    simp only [dijkstra_loop1_loop0.body]
+    split
+    · rename_i hin
+      step as ⟨ b, hbv ⟩
+      have hbi : dn done.val i.val = b := by rw [dn_eq (by scalar_tac), hbv]
+      split
+      · rename_i hbt
+        step as ⟨ i1, hi1 ⟩
+        refine ⟨by scalar_tac, h2, ?_, by scalar_tac⟩
+        intro x hx hdx
+        rcases Nat.lt_or_eq_of_le (show x ≤ i.val by scalar_tac) with hx | rfl
+        · exact h3 x hx hdx
+        · rw [hbi, hbt] at hdx; simp at hdx
+      · rename_i hbf
+        step as ⟨ di, hdi ⟩
+        have hdi' : dv dist.val i.val = di.val := by rw [dv_eq (by scalar_tac), hdi]
+        split
+        · rename_i hlt
+          step as ⟨ i1, hi1 ⟩
+          refine ⟨by scalar_tac, Or.inr ⟨by scalar_tac, by rw [hbi]; simpa using hbf,
+            hdi'.symm, ?_⟩, ?_, by scalar_tac⟩
+          · have := u64_le best; scalar_tac
+          · intro x hx hdx
+            rcases Nat.lt_or_eq_of_le (show x ≤ i.val by scalar_tac) with hx | rfl
+            · have := h3 x hx hdx; scalar_tac
+            · rw [hdi']
+        · rename_i hge
+          step as ⟨ i1, hi1 ⟩
+          refine ⟨by scalar_tac, h2, ?_, by scalar_tac⟩
+          intro x hx hdx
+          rcases Nat.lt_or_eq_of_le (show x ≤ i.val by scalar_tac) with hx | rfl
+          · exact h3 x hx hdx
+          · rw [hdi']; scalar_tac
+    · rename_i hge
+      simp only [WP.spec_ok]
+      refine ⟨h2, fun x hx hdx => h3 x (by scalar_tac) hdx⟩
+  · exact ⟨hi, hub, hmin⟩
+
+/-- what one relaxation pass does to node `x` -/
+def RelaxPost (w : Slice U64) (n u best : ℕ) (b : List Bool) (d d' : List U64) (x : ℕ) : Prop :=
+  (dn b x = true → dv d' x = dv d x) ∧
+  (dn b x = false →
+    (dv d' x = dv d x ∧ ∀ c, edgeW w n u x = some c → dv d x ≤ best + c) ∨
+    (∃ c, edgeW w n u x = some c ∧ dv d' x = best + c ∧ best + c < dv d x))
+
+theorem edgeW_eq {w : Slice U64} {n u v : ℕ} {x : U64} (hu : u < n) (hv : v < n)
+    (hx : w.val[u * n + v]? = some x) :
+    edgeW w n u v = if x.val = 2 ^ 64 - 1 then none else some x.val := by
+  simp [edgeW, hu, hv, hx]
+
+theorem relax_step_inv {w : Slice U64} {n u best : ℕ} {b : List Bool} {d0 d d1 : List U64} {v : ℕ}
+    (hpost : RelaxPost w n u best b d0 d1 v) (hsame : ∀ x, x ≠ v → dv d1 x = dv d x)
+    (hpre : ∀ x < v, RelaxPost w n u best b d0 d x)
+    (hrest : ∀ x, v ≤ x → dv d x = dv d0 x) :
+    (∀ x < v + 1, RelaxPost w n u best b d0 d1 x) ∧ (∀ x, v + 1 ≤ x → dv d1 x = dv d0 x) := by
+  refine ⟨fun x hx => ?_, fun x hx => by rw [hsame x (by omega), hrest x (by omega)]⟩
+  rcases Nat.lt_or_eq_of_le (show x ≤ v by omega) with hx | rfl
+  · have h := hpre x hx
+    unfold RelaxPost at h ⊢
+    rw [hsame x (by omega)]; exact h
+  · exact hpost
+
+/-- relaxation loop over all `v` -/
+theorem relax_spec (w : Slice U64) (n : Usize) (done : alloc.vec.Vec Bool) (u : Usize) (best : U64)
+    (dist0 dist : alloc.vec.Vec U64) (v : Usize)
+    (hw : w.val.length = n.val * n.val) (hu : u.val < n.val)
+    (hd : dist.val.length = n.val) (hb : done.val.length = n.val) (hv : v.val ≤ n.val)
+    (hof : ∀ x c, dn done.val x = false → edgeW w n.val u.val x = some c → best.val + c < INFN)
+    (hpre : ∀ x < v.val, RelaxPost w n.val u.val best.val done.val dist0.val dist.val x)
+    (hrest : ∀ x, v.val ≤ x → dv dist.val x = dv dist0.val x) :
+    dijkstra_loop1_loop1 w n dist done u best v ⦃ d' =>
+      d'.val.length = n.val ∧
+      ∀ x < n.val, RelaxPost w n.val u.val best.val done.val dist0.val d'.val x ⦄ := by
+  have hwmax : w.val.length ≤ Usize.max := w.property
+  unfold dijkstra_loop1_loop1
+  apply loop.spec_decr_nat
+    (measure := fun (s : alloc.vec.Vec U64 × Usize) => n.val - s.2.val)
+    (inv := fun s => s.2.val ≤ n.val ∧ s.1.val.length = n.val ∧
+      (∀ x < s.2.val, RelaxPost w n.val u.val best.val done.val dist0.val s.1.val x) ∧
+      (∀ x, s.2.val ≤ x → dv s.1.val x = dv dist0.val x))
+  · rintro ⟨dist, v⟩ ⟨h1, h2, h3, h4⟩
+    simp only at h1 h2 h3 h4
+    simp only [dijkstra_loop1_loop1.body]
+    split
+    · rename_i hvn
+      have hidx : u.val * n.val + v.val < n.val * n.val := by
+        have : (u.val + 1) * n.val ≤ n.val * n.val := Nat.mul_le_mul_right _ (by scalar_tac)
+        rw [Nat.add_mul] at this; scalar_tac
+      have hun : u.val * n.val ≤ n.val * n.val := by omega
+      step as ⟨ i, hi ⟩
+      step as ⟨ i1, hi1 ⟩
+      step as ⟨ wuv, hwuv ⟩
+      have hx : w.val[u.val * n.val + v.val]? = some wuv := by
+        rw [List.getElem?_eq_getElem (by scalar_tac)]; simp [hwuv, hi1, hi]
+      have hE := edgeW_eq (by scalar_tac) (by scalar_tac) hx
+      have hrv := h4 v.val le_rfl
+      split
+      · rename_i hne
+        have hne' : wuv.val ≠ 2 ^ 64 - 1 := by
+          intro h; simp only [bne_iff_ne, ne_eq] at hne; apply hne
+          exact UScalar.eq_of_val_eq (by rw [inf_val]; exact h)
+        rw [if_neg hne'] at hE
+        step as ⟨ b, hbv ⟩
+        have hbi : dn done.val v.val = b := by rw [dn_eq (by scalar_tac), hbv]
+        split
+        · rename_i hbt
+          step as ⟨ v1, hv1 ⟩
+          obtain ⟨hA, hB⟩ := relax_step_inv (d1 := dist.val) (v := v.val)
+            ⟨fun _ => hrv, fun h => by rw [hbi, hbt] at h; simp at h⟩ (fun _ _ => rfl) h3 h4
+          refine ⟨by scalar_tac, h2, by rw [hv1]; exact hA, by rw [hv1]; exact hB, by scalar_tac⟩
+        · rename_i hbf
+          have hdnf : dn done.val v.val = false := by rw [hbi]; simpa using hbf
+          have hlt := hof v.val wuv.val hdnf hE
+          step as ⟨ nd, hnd ⟩
+          step as ⟨ dvv, hdvv ⟩
+          have hdvv' : dv dist.val v.val = dvv.val := by rw [dv_eq (by scalar_tac), hdvv]
+          split
+          · rename_i hlt2
+            step as ⟨ res, hres, hback ⟩
+            obtain ⟨o, back⟩ := res
+            simp only at hback
+            subst hback
+            step as ⟨ v1, hv1 ⟩
+            have hset : ∀ x, dv (dist.set v nd).val x =
+                if v.val = x then nd.val else dv dist.val x := by
+              intro x; rw [alloc.vec.Vec.set_val_eq]; exact dv_set nd (by scalar_tac) x
+            obtain ⟨hA, hB⟩ := relax_step_inv (d1 := (dist.set v nd).val) (v := v.val)
+              ⟨fun h => by rw [hdnf] at h; simp at h,
+               fun _ => Or.inr ⟨wuv.val, hE, by rw [hset]; simp [hnd],
+                 by rw [← hrv, hdvv']; scalar_tac⟩⟩
+              (fun x hx => by rw [hset]; simp [Ne.symm hx]) h3 h4
+            refine ⟨by scalar_tac, by simp [h2], by rw [hv1]; exact hA, by rw [hv1]; exact hB,
+              by scalar_tac⟩
+          · rename_i hge
+            step as ⟨ v1, hv1 ⟩
+            obtain ⟨hA, hB⟩ := relax_step_inv (d1 := dist.val) (v := v.val)
+              ⟨fun _ => hrv, fun _ => Or.inl ⟨hrv, fun c hc => by
+                rw [hE] at hc; simp at hc; subst hc; rw [← hrv, hdvv']; scalar_tac⟩⟩
+              (fun _ _ => rfl) h3 h4
+            refine ⟨by scalar_tac, h2, by rw [hv1]; exact hA, by rw [hv1]; exact hB, by scalar_tac⟩
+      · rename_i heq
+        have : wuv.val = 2 ^ 64 - 1 := by
+          simp only [bne_iff_ne, ne_eq, Decidable.not_not] at heq; rw [heq, inf_val]
+        simp only [this, ↓reduceIte] at hE
+        step as ⟨ v1, hv1 ⟩
+        obtain ⟨hA, hB⟩ := relax_step_inv (d1 := dist.val) (v := v.val)
+          ⟨fun _ => hrv, fun _ => Or.inl ⟨hrv, fun c hc => by rw [hE] at hc; simp at hc⟩⟩
+          (fun _ _ => rfl) h3 h4
+        refine ⟨by scalar_tac, h2, by rw [hv1]; exact hA, by rw [hv1]; exact hB, by scalar_tac⟩
+    · simp only [WP.spec_ok]
+      refine ⟨h2, fun x hx => h3 x (by scalar_tac)⟩
+  · exact ⟨hv, hd, hpre, hrest⟩
+
+/-! ### Outer loop: invariant and its (pure) maintenance -/
+
+section Outer
+variable {w : Slice U64} {n src : ℕ}
+
+/-- outer-loop invariant (`n`, `src` as naturals) -/
+structure OInv (w : Slice U64) (n src : ℕ) (d : List U64) (b : List Bool) (round : ℕ) : Prop where
+  len_d : d.length = n
+  len_b : b.length = n
+  round_le : round ≤ n
+  src0 : dv d src = 0
+  wit : ∀ x < n, dv d x ≠ INFN →
+    ∃ p, Walk w n src x p (dv d x) ∧ p.Nodup ∧ ∀ y ∈ p, y ≠ x → dn b y = true
+  minimal : ∀ x < n, dn b x = true → dv d x ≠ INFN ∧ ∀ p L, Walk w n src x p L → dv d x ≤ L
+  relaxed : ∀ z < n, dn b z = true → ∀ x c, dn b x = false → edgeW w n z x = some c →
+    dv d x ≤ dv d z + c
+  count : b.count true = round ∨ (round = n ∧ ∀ x < n, dn b x = false → dv d x = INFN)
+
+/-- first not-done node on a walk ending in a not-done node -/
+theorem walk_cut {b : List Bool} {s t : ℕ} {p : List ℕ} {L : ℕ} (h : Walk w n s t p L)
+    (ht : dn b t = false) :
+    ∃ y, dn b y = false ∧ y < n ∧ (y = s ∨ ∃ z c Lz pz, dn b z = true ∧
+      Walk w n s z pz Lz ∧ edgeW w n z y = some c ∧ Lz + c ≤ L) := by
+  induction h with
+  | single hs => exact ⟨s, ht, hs, Or.inl rfl⟩
+  | @snoc u v p L c hw he ih =>
+    cases hu : dn b u with
+    | false =>
+      obtain ⟨y, h1, h2, h3⟩ := ih hu
+      refine ⟨y, h1, h2, h3.imp_right ?_⟩
+      rintro ⟨z, c', Lz, pz, h4, h5, h6, h7⟩
+      exact ⟨z, c', Lz, pz, h4, h5, h6, by omega⟩
+    | true =>
+      exact ⟨v, ht, (edgeW_lt he).2, Or.inr ⟨u, c, L, p, hu, hw, he, le_rfl⟩⟩
+
+/-- extending a witness walk (all inner nodes done) by an edge to a not-done node keeps it simple -/
+theorem wit_extend {b : List Bool} {s z x c : ℕ} {p : List ℕ} {L : ℕ} (hw : Walk w n s z p L)
+    (hnd : p.Nodup) (hdone : ∀ y ∈ p, y ≠ z → dn b y = true) (hz : dn b z = true)
+    (hx : dn b x = false) (he : edgeW w n z x = some c) :
+    Walk w n s x (p ++ [x]) (L + c) ∧ (p ++ [x]).Nodup := by
+  refine ⟨Walk.snoc hw he, ?_⟩
+  rw [List.nodup_append]; refine ⟨hnd, by simp, ?_⟩
+  intro a ha b' hb; simp at hb; subst hb; rintro rfl
+  by_cases haz : a = z
+  · subst haz; rw [hz] at hx; simp at hx
+  · rw [hdone a ha haz] at hx; simp at hx
+
+theorem OInv.allinf {d : List U64} {b : List Bool} {r : ℕ} (I : OInv w n src d b r) (hr : n ≤ r) :
+    ∀ x < n, dn b x = false → dv d x = INFN := by
+  rcases I.count with hc | ⟨-, h⟩
+  · intro x hx hdx
+    have hall : b.count true = b.length := by rw [hc, I.len_b]; have := I.round_le; omega
+    rw [List.count_eq_length] at hall
+    have : b[x]'(by rw [I.len_b]; exact hx) ∈ b := List.getElem_mem _
+    have := hall _ this
+    rw [dn_eq (by rw [I.len_b]; exact hx)] at hdx
+    simp_all
+  · exact h
+
+theorem OInv.final {d : List U64} {b : List Bool} {r : ℕ} (I : OInv w n src d b r) (hr : n ≤ r)
+    (hspb : SimplePathsBounded w n) (t : ℕ) (ht : t < n) :
+    (Reachable w n src t → MinPathLength w n src t (dv d t)) ∧
+    (¬ Reachable w n src t → dv d t = INFN) := by
+  rw [spb_iff] at hspb
+  have allinf := I.allinf hr
+  constructor
+  · intro hreach
+    obtain ⟨p, L, hp⟩ := reachable_iff.1 hreach
+    have hdt : dn b t = true := by
+      by_contra hdt
+      simp only [Bool.not_eq_true] at hdt
+      obtain ⟨y, hy1, hy2, hy3⟩ := walk_cut hp hdt
+      have hyinf := allinf y hy2 hy1
+      rcases hy3 with rfl | ⟨z, c, Lz, pz, hz, hwz, he, -⟩
+      · rw [I.src0] at hyinf; simp at hyinf
+      · have hzn := (edgeW_lt he).1
+        obtain ⟨q, hq, hqnd, hqd⟩ := I.wit z hzn (I.minimal z hzn hz).1
+        obtain ⟨hq', hqnd'⟩ := wit_extend hq hqnd hqd hz hy1 he
+        have h1 := hspb _ _ _ _ hq' hqnd'
+        have h2 := I.relaxed z hzn hz y c hy1 he
+        omega
+    obtain ⟨hne, hmin⟩ := I.minimal t ht hdt
+    obtain ⟨q, hq, -, -⟩ := I.wit t ht hne
+    exact minPath_iff.2 ⟨⟨q, hq⟩, hmin⟩
+  · intro hnr
+    by_contra hne
+    obtain ⟨q, hq, -, -⟩ := I.wit t ht hne
+    exact hnr (reachable_iff.2 ⟨q, _, hq⟩)
+
+theorem OInv.init (hsrc : src < n) :
+    OInv w n src ((List.replicate n INF).set src 0#u64) (List.replicate n false) 0 := by
+  have hset := fun j => dv_set (d := List.replicate n INF) 0#u64 (by simpa using hsrc) j
+  have hrep : ∀ j, j < n → dv (List.replicate n INF) j = INFN := by
+    intro j hj; rw [dv_eq (by simpa using hj)]; simp [inf_val]
+  have hdn : ∀ j, dn (List.replicate n false) j = false := by
+    intro j; simp [dn, List.getD_eq_getElem?_getD, List.getElem?_replicate]; split <;> rfl
+  refine ⟨by simp, by simp, by omega, by rw [hset]; simp, ?_, ?_, ?_, ?_⟩
+  · intro x hx hne
+    rw [hset] at hne ⊢
+    by_cases hxs : src = x
+    · subst hxs; simp only [↓reduceIte]
+      refine ⟨[src], ?_, by simp, by simp⟩
+      simpa using Walk.single (w := w) (n := n) hsrc
+    · simp only [hxs, ↓reduceIte] at hne; exact (hne (hrep x hx)).elim
+  · intro x _ h; simp [hdn] at h
+  · intro z _ h; simp [hdn] at h
+  · left; rw [List.count_replicate]; simp
+
+theorem OInv.no_cand {d : List U64} {b : List Bool} {r : ℕ} (I : OInv w n src d b r)
+    (h : ∀ x < n, dn b x = false → INFN ≤ dv d x) : OInv w n src d b n :=
+  { I with
+    round_le := le_rfl
+    count := Or.inr ⟨rfl, fun x hx hdx => le_antisymm (dv_le _ _) (h x hx hdx)⟩ }
+
+/-- the candidate `u` together with the marked `done` -/
+theorem OInv.no_overflow {d : List U64} {b : List Bool} {r u : ℕ} (I : OInv w n src d b r)
+    (hspb : SimplePathsBounded w n) (hu : u < n) (hbest : dv d u < INFN) :
+    ∀ x c, dn (b.set u true) x = false → edgeW w n u x = some c → dv d u + c < INFN := by
+  intro x c hx he
+  rw [spb_iff] at hspb
+  have hub : u < b.length := by rw [I.len_b]; exact hu
+  obtain ⟨q, hq, hqnd, hqd⟩ := I.wit u hu (by omega)
+  have hqd' : ∀ y ∈ q, y ≠ u → dn (b.set u true) y = true := by
+    intro y hy hyu; rw [dn_set _ hub, if_neg (Ne.symm hyu)]; exact hqd y hy hyu
+  have hz : dn (b.set u true) u = true := by rw [dn_set _ hub]; simp
+  obtain ⟨hq', hqnd'⟩ := wit_extend hq hqnd hqd' hz hx he
+  exact hspb _ _ _ _ hq' hqnd'
+
+theorem OInv.step {d d' : List U64} {b : List Bool} {r u : ℕ} (I : OInv w n src d b r)
+    (hsrc : src < n) (hr : r < n) (hu : u < n) (hud : dn b u = false) (hbest : dv d u < INFN)
+    (hmin : ∀ x < n, dn b x = false → dv d u ≤ dv d x)
+    (hlen : d'.length = n)
+    (hrel : ∀ x < n, RelaxPost w n u (dv d u) (b.set u true) d d' x) :
+    OInv w n src d' (b.set u true) (r + 1) := by
+  have hub : u < b.length := by rw [I.len_b]; exact hu
+  have hdn := fun j => dn_set (b := b) true hub j
+  have hmono : ∀ y, dn b y = true → dn (b.set u true) y = true := by
+    intro y hy; rw [hdn]; split <;> simp_all
+  have hle : ∀ x < n, dv d' x ≤ dv d x := by
+    intro x hx
+    obtain ⟨h1, h2⟩ := hrel x hx
+    cases hbx : dn (b.set u true) x with
+    | true => rw [h1 hbx]
+    | false =>
+      rcases h2 hbx with ⟨h, -⟩ | ⟨c, -, h, h'⟩
+      · rw [h]
+      · omega
+  have hsame : ∀ x < n, dn (b.set u true) x = true → dv d' x = dv d x :=
+    fun x hx h => (hrel x hx).1 h
+  refine ⟨hlen, by simp [I.len_b], by omega, ?_, ?_, ?_, ?_, ?_⟩
+  · have := hle src hsrc; rw [I.src0] at this; omega
+  · -- witnesses
+    intro x hx hne
+    cases hbx : dn (b.set u true) x with
+    | true =>
+      rw [hsame x hx hbx] at hne ⊢
+      obtain ⟨q, hq, hqnd, hqd⟩ := I.wit x hx hne
+      exact ⟨q, hq, hqnd, fun y hy hyx => hmono y (hqd y hy hyx)⟩
+    | false =>
+      rcases (hrel x hx).2 hbx with ⟨h, -⟩ | ⟨c, he, h, -⟩
+      · rw [h] at hne ⊢
+        obtain ⟨q, hq, hqnd, hqd⟩ := I.wit x hx hne
+        exact ⟨q, hq, hqnd, fun y hy hyx => hmono y (hqd y hy hyx)⟩
+      · rw [h]
+        obtain ⟨q, hq, hqnd, hqd⟩ := I.wit u hu (by omega)
+        have hqd' : ∀ y ∈ q, y ≠ u → dn (b.set u true) y = true :=
+          fun y hy hyu => hmono y (hqd y hy hyu)
+        have hz : dn (b.set u true) u = true := by rw [hdn]; simp
+        obtain ⟨hq', hqnd'⟩ := wit_extend hq hqnd hqd' hz hbx he
+        refine ⟨_, hq', hqnd', fun y hy hyx => ?_⟩
+        simp at hy
+        rcases hy with hy | rfl
+        · by_cases hyu : y = u
+          · subst hyu; exact hz
+          · exact hqd' y hy hyu
+        · exact (hyx rfl).elim
+  · -- minimality of done nodes
+    intro x hx hbx
+    rw [hsame x hx hbx]
+    by_cases hxu : x = u
+    · subst hxu
+      refine ⟨by omega, fun p L hp => ?_⟩
+      obtain ⟨y, hy1, hy2, hy3⟩ := walk_cut hp hud
+      have := hmin y hy2 hy1
+      rcases hy3 with rfl | ⟨z, c, Lz, pz, hz, hwz, he, hL⟩
+      · rw [I.src0] at this; omega
+      · have hzn := (edgeW_lt he).1
+        have h1 := I.relaxed z hzn hz y c hy1 he
+        have h2 := (I.minimal z hzn hz).2 pz Lz hwz
+        omega
+    · have hbx' : dn b x = true := by rw [hdn, if_neg (Ne.symm hxu)] at hbx; exact hbx
+      exact I.minimal x hx hbx'
+  · -- relaxed edges
+    intro z hz hbz x c hbx he
+    rw [hsame z hz hbz]
+    have hxu : x ≠ u := by rintro rfl; rw [hdn] at hbx; simp at hbx
+    have hbx' : dn b x = false := by rw [hdn, if_neg (Ne.symm hxu)] at hbx; exact hbx
+    have hxn := (edgeW_lt he).2
+    by_cases hzu : z = u
+    · subst hzu
+      rcases (hrel x hxn).2 hbx with ⟨h, h'⟩ | ⟨c', he', h, -⟩
+      · rw [h]; exact h' c he
+      · rw [he] at he'; simp at he'; subst he'; omega
+    · have hbz' : dn b z = true := by rw [hdn, if_neg (Ne.symm hzu)] at hbz; exact hbz
+      have := I.relaxed z hz hbz' x c hbx' he
+      have := hle x hxn
+      omega
+  · -- count
+    left
+    rcases I.count with hc | ⟨hc, -⟩
+    · rw [List.count_set hub]
+      have : b[u] = false := by rw [← dn_eq hub]; exact hud
+      simp [this, hc]
+    · omega
+
+end Outer
+
+/-- the full post-condition of `dijkstra` -/
+def DPost (w : Slice U64) (n src : ℕ) (d : List U64) : Prop :=
+  d.length = n ∧ ∀ t < n,
+    (Reachable w n src t → MinPathLength w n src t (dv d t)) ∧
+    (¬ Reachable w n src t → dv d t = 2 ^ 64 - 1)
+
+theorem outer_spec (w : Slice U64) (n src : Usize) (dist : alloc.vec.Vec U64)
+    (done : alloc.vec.Vec Bool) (round : Usize)
+    (hw : w.val.length = n.val * n.val) (hsrc : src.val < n.val)
+    (hspb : SimplePathsBounded w n.val)
+    (I : OInv w n.val src.val dist.val done.val round.val) :
+    dijkstra_loop1 w n dist done round ⦃ d => DPost w n.val src.val d.val ⦄ := by
+  unfold dijkstra_loop1
+  apply loop.spec_decr_nat
+    (measure := fun (s : alloc.vec.Vec U64 × alloc.vec.Vec Bool × Usize) => n.val - s.2.2.val)
+    (inv := fun s => OInv w n.val src.val s.1.val s.2.1.val s.2.2.val)
+  · rintro ⟨dist, done, round⟩ I
+    simp only at I
+    simp only [dijkstra_loop1.body]
+    split
+    · rename_i hr
+      step with select_spec n dist done n INF 0#usize I.len_d I.len_b (by simp)
+        (Or.inl ⟨rfl, inf_val⟩) (by simp) as ⟨ u, best, hsel, hmin ⟩
+      split
+      · rename_i hun
+        simp only [WP.spec_ok]
+        refine ⟨I.no_cand (fun x hx hdx => ?_), by scalar_tac⟩
+        rcases hsel with ⟨_, hb⟩ | ⟨hu, -⟩
+        · have := hmin x hx hdx; omega
+        · rw [hun] at hu; omega
+      · rename_i hun
+        obtain ⟨hu, hud, hbest, hblt⟩ := hsel.resolve_left (fun h => hun h.1)
+        have : u.val < done.val.length := by rw [I.len_b]; exact hu
+        step as ⟨ o, back, hold, hback ⟩
+        subst hback
+        have hbl : (done.set u true).val = done.val.set u.val true := alloc.vec.Vec.set_val_eq _ _ _
+        refine WP.spec_bind (relax_spec w n (done.set u true) u best dist dist 0#usize hw hu
+          I.len_d (by simp [I.len_b]) (by simp) ?_ (by simp) (fun _ _ => rfl)) ?_
+        · intro x c hx he
+          rw [hbest]
+          exact I.no_overflow hspb hu (by omega) x c (by rw [← hbl]; exact hx) he
+        · rintro d' ⟨hlen, hrel⟩
+          step as ⟨ round1, hr1 ⟩
+          refine ⟨?_, by scalar_tac⟩
+          rw [hr1, hbl]
+          refine I.step hsrc (by scalar_tac) hu hud (by omega)
+            (fun x hx hdx => by rw [← hbest]; exact hmin x hx hdx) hlen ?_
+          rw [← hbest, ← hbl]; exact hrel
+    · simp only [WP.spec_ok]
+      exact ⟨I.len_d, fun t ht => I.final (by scalar_tac) hspb t ht⟩
+  · exact I
+
+theorem dijkstra_spec (w : Slice U64) (n src : Usize) (hlen : LenOk w n) (hsrc : SrcOk n src)
+    (hspb : SimplePathsBounded w n.val) :
+    dijkstra.dijkstra w n src ⦃ d => DPost w n.val src.val d.val ⦄ := by
+  unfold dijkstra.dijkstra
+  apply WP.spec_bind (init_spec n (alloc.vec.Vec.new U64) (alloc.vec.Vec.new Bool) 0#usize
+    (by simp) (by simp) (by simp))
+  rintro ⟨dist, done⟩ ⟨hd, hb⟩
+  have hs : src.val < dist.val.length := by rw [hd]; simpa [SrcOk] using hsrc
+  step as ⟨ o, back, hold, hback ⟩
+  subst hback
+  apply outer_spec w n src _ _ _ hlen hsrc hspb
+  have := OInv.init (w := w) (n := n.val) hsrc
+  rw [alloc.vec.Vec.set_val_eq, hd, hb]
+  simpa using this
+
+end Algo
+
+/-! ## Main obligations -/
+
+theorem dv_of_getElem? {d : List U64} {t : ℕ} {x : U64} (h : d[t]? = some x) : dv d t = x.val := by
+  simp [dv, List.getD_eq_getElem?_getD, h]
+
+theorem R14_proof : R14 := fun w n src hl hs hb =>
+  WP.spec_mono (dijkstra_spec w n src hl hs hb) (fun _ h => h.1)
+
+theorem R18_proof : R18 := fun w n src hl hs hb =>
+  WP.spec_mono (dijkstra_spec w n src hl hs hb) (fun _ _ => trivial)
+
+theorem R16_proof : R16 := fun w n src hl hs hb =>
+  WP.spec_mono (dijkstra_spec w n src hl hs hb) (fun _ h t x ht hx hr => by
+    have := (h.2 t ht).1 hr; rwa [dv_of_getElem? hx] at this)
+
+theorem R17_proof : R17 := fun w n src hl hs hb =>
+  WP.spec_mono (dijkstra_spec w n src hl hs hb) (fun _ h t x ht hx hr => by
+    have := (h.2 t ht).2 hr; rwa [dv_of_getElem? hx] at this)
+
+/-! ### R6: self-loops do not matter -/
+
+section SelfLoops
+variable {w w' : Slice U64} {n : ℕ}
+
+theorem edgeW_same (h : SameExceptSelfLoops w w' n) {i j : ℕ} (hij : i ≠ j) :
+    edgeW w n i j = edgeW w' n i j := by
+  unfold edgeW
+  by_cases hin : i < n ∧ j < n
+  · simp only [hin, and_self, ↓reduceIte, h i hin.1 j hin.2 hij]
+  · simp only [hin, ↓reduceIte]
+
+theorem Walk.transfer (h : SameExceptSelfLoops w w' n) {s t : ℕ} {p : List ℕ} {L : ℕ}
+    (hw : Walk w n s t p L) (hnd : p.Nodup) : Walk w' n s t p L := by
+  induction hw with
+  | single hs => exact Walk.single hs
+  | @snoc u v p L c hw he ih =>
+    rw [List.nodup_append] at hnd
+    have hu : u ∈ p := List.mem_of_getLast? hw.props.2.1
+    have huv : u ≠ v := hnd.2.2 u hu v (by simp)
+    exact Walk.snoc (ih hnd.1) (by rw [← edgeW_same h huv]; exact he)
+
+theorem same_symm (h : SameExceptSelfLoops w w' n) : SameExceptSelfLoops w' w n :=
+  fun i hi j hj hij => (h i hi j hj hij).symm
+
+theorem reachable_transfer (h : SameExceptSelfLoops w w' n) {s t : ℕ}
+    (hr : Reachable w n s t) : Reachable w' n s t := by
+  obtain ⟨p, L, hp⟩ := reachable_iff.1 hr
+  obtain ⟨q, L', hq, hnd, -⟩ := hp.simple
+  exact reachable_iff.2 ⟨q, L', hq.transfer h hnd⟩
+
+theorem minPath_transfer (h : SameExceptSelfLoops w w' n) {s t L : ℕ}
+    (hm : MinPathLength w n s t L) : MinPathLength w' n s t L := by
+  rw [minPath_iff] at hm ⊢
+  obtain ⟨⟨p, hp⟩, hmin⟩ := hm
+  obtain ⟨q, L', hq, hnd, hle⟩ := hp.simple
+  have : L' = L := le_antisymm hle (hmin q L' hq)
+  subst this
+  refine ⟨⟨q, hq.transfer h hnd⟩, fun p' L'' hp' => ?_⟩
+  obtain ⟨q', L3, hq', hnd', hle'⟩ := hp'.simple
+  have := hmin q' L3 (hq'.transfer (same_symm h) hnd')
+  omega
+
+theorem minPath_unique {s t L1 L2 : ℕ} (h1 : MinPathLength w n s t L1)
+    (h2 : MinPathLength w n s t L2) : L1 = L2 := by
+  rw [minPath_iff] at h1 h2
+  obtain ⟨⟨p1, hp1⟩, hm1⟩ := h1
+  obtain ⟨⟨p2, hp2⟩, hm2⟩ := h2
+  exact le_antisymm (hm1 p2 L2 hp2) (hm2 p1 L1 hp1)
+
+end SelfLoops
+
+theorem R6_proof : R6 := by
+  intro w w' n src hl hl' hs hb hb' hsame
+  refine WP.spec_mono (dijkstra_spec w n src hl hs hb) (fun d hd => ?_)
+  refine WP.spec_mono (dijkstra_spec w' n src hl' hs hb') (fun d' hd' => ?_)
+  have hdv : ∀ t < n.val, dv d.val t = dv d'.val t := by
+    intro t ht
+    by_cases hr : Reachable w n.val src.val t
+    · have h1 := minPath_transfer hsame ((hd.2 t ht).1 hr)
+      have h2 := (hd'.2 t ht).1 (reachable_transfer hsame hr)
+      exact minPath_unique h1 h2
+    · have hr' : ¬ Reachable w' n.val src.val t :=
+        fun h => hr (reachable_transfer (same_symm hsame) h)
+      rw [(hd.2 t ht).2 hr, (hd'.2 t ht).2 hr']
+  apply List.ext_getElem (by rw [hd.1, hd'.1])
+  intro i h1 h2
+  apply UScalar.eq_of_val_eq
+  rw [← dv_eq h1, ← dv_eq h2]
+  exact hdv i (by rw [← hd.1]; exact h1)
+
 end Spec.DijkstraPrecise
