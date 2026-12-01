@@ -22,6 +22,9 @@ flowchart LR
 - Anybody else on the network (the **attacker**) can send as many messages as they like, with
   any contents, and can record the operator's messages and send copies of them again later.
 - The robot's own code, configuration and the E-stop button are trusted.
+- Out of scope: **availability** of normal commands. An attacker who keeps the queue full can make
+  the operator's commands be refused; the link does not prevent this (the E-stop is not
+  affected).
 
 ## Messages
 A message has a sender id, a sequence number, a kind and a value. The kinds are **move** (set

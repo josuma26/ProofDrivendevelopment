@@ -216,17 +216,20 @@ def SysInit (V : ℕ) (s : Sys) : Prop :=
 
 /-- R3 (definition): the moves of the system with queue capacity `C`, where the operator sends at
 most `K` messages:
-* `send m`: the operator adds its next message (sender `OP`, sequence number one more than it
-  sent before, at most `K`; any kind and value) if the queue is not full;
+* `send m`: the operator transmits its next message (sender `OP`, sequence number one more than it
+  transmitted before, at most `K`; any kind and value). Every transmission is recorded in `sent`
+  (so the attacker can replay it); it is added to the queue only if the queue is not full,
+  otherwise it is refused and the queue is unchanged;
 * `inject m`: the attacker adds any message not carrying the operator's id, if not full;
-* `replay m`: the attacker adds a copy of any message the operator sent, if not full;
+* `replay m`: the attacker adds a copy of any message the operator transmitted, if not full;
 * `estop`: the E-stop button sets the pending request (always possible);
 * `control`: one controller step (`ctlStep`), recording an accepted message in `applied`. -/
 @[req "cmdlink#R3"]
 def SysStep (C K : ℕ) (s : Sys) (a : Act) (t : Sys) : Prop :=
   match a with
-  | .send m => s.queue.length < C ∧ m.sender = OP ∧ m.seq = s.sent.length + 1 ∧ m.seq ≤ K ∧
-      t = { s with queue := s.queue ++ [m], sent := s.sent ++ [m] }
+  | .send m => m.sender = OP ∧ m.seq = s.sent.length + 1 ∧ m.seq ≤ K ∧
+      t = { s with queue := if s.queue.length < C then s.queue ++ [m] else s.queue,
+                   sent := s.sent ++ [m] }
   | .inject m => s.queue.length < C ∧ m.sender ≠ OP ∧ t = { s with queue := s.queue ++ [m] }
   | .replay m => s.queue.length < C ∧ m ∈ s.sent ∧ t = { s with queue := s.queue ++ [m] }
   | .estop => t = { s with pending := true }
@@ -284,6 +287,74 @@ def R23 : Prop :=
   ∀ c : Ctl, c.pending = true →
     (ctlStep c).gate.stopped = true ∧ (ctlStep c).vel = 0 ∧ (ctlStep c).queue = c.queue
 
+/-! ## The Rust implementation as a system (closes the gap between code and R17–R23) -/
+
+/-- System state with the real Rust queue, gate, E-stop flag and velocity (plus the same history
+as `Sys`). -/
+structure RSys where
+  q : cmdlink.Queue
+  g : cmdlink.Gate
+  sp : Bool
+  vel : I64
+  sent : List M
+  applied : List M
+
+/-- What a Rust system state means in the model. -/
+def absSys (r : RSys) : Sys := ⟨contents r.q, absGate r.g, r.sp, r.vel.val, r.sent, r.applied⟩
+
+/-- The system running the Rust code: the queue is created by `queue_new C`; the gate belongs to
+the operator with maximum speed `V`, nothing accepted, not stopped; senders call `push` (a refused
+push changes nothing in the queue); the E-stop button sets the flag; the controller runs `step`. -/
+def implSystem (C V K : ℕ) : LTS RSys Act where
+  init r := (∃ cu : Usize, cu.val = C ∧ cmdlink.queue_new cu = .ok r.q) ∧
+    r.g.operator.val = OP ∧ r.g.max_speed.val = V ∧ r.g.last_seq.val = 0 ∧ r.g.stopped = false ∧
+    r.sp = false ∧ r.vel.val = 0 ∧ r.sent = [] ∧ r.applied = []
+  step r a t := match a with
+    | .send m => m.sender = OP ∧ m.seq = r.sent.length + 1 ∧ m.seq ≤ K ∧
+        ∃ rm b q', absMsg rm = m ∧ cmdlink.push r.q rm = .ok (b, q') ∧
+          t = { r with q := q', sent := r.sent ++ [m] }
+    | .inject m => m.sender ≠ OP ∧
+        ∃ rm b q', absMsg rm = m ∧ cmdlink.push r.q rm = .ok (b, q') ∧ t = { r with q := q' }
+    | .replay m => m ∈ r.sent ∧
+        ∃ rm b q', absMsg rm = m ∧ cmdlink.push r.q rm = .ok (b, q') ∧ t = { r with q := q' }
+    | .estop => t = { r with sp := true }
+    | .control => ∃ res, cmdlink.step r.q r.g r.sp r.vel = .ok res ∧
+        t = { r with q := res.1, g := res.2.1, sp := res.2.2.1, vel := res.2.2.2,
+                     applied := r.applied ++ (acceptedNext (absSys r)).toList }
+
+/-- R25: for any capacity `1 ≤ C` (fitting in `usize`) and maximum speed `V` (fitting in
+`i64`), the system running the Rust code refines the model: every step of the implementation is
+either invisible in the model or a model step. Hence every model invariant (R17–R23) holds for the
+Rust implementation. -/
+@[req "cmdlink#R25"]
+def R25 : Prop :=
+  ∀ (C V K : ℕ), 1 ≤ C → C ≤ Usize.max → (V : ℤ) ≤ I64.max →
+    LTS.Refines (implSystem C V K) (system C V K) absSys
+
+/-- R26: the security requirements hold for the Rust implementation itself: in every reachable
+state of `implSystem`, the queue holds at most `C` messages, a moving motor runs at the value of a
+move the operator sent, everything accepted was sent by the operator, nothing was accepted twice,
+the velocity is within `[-V, V]`, and stopped means velocity 0. -/
+@[req "cmdlink#R26"]
+def R26 : Prop :=
+  ∀ (C V K : ℕ), 1 ≤ C → C ≤ Usize.max → (V : ℤ) ≤ I64.max →
+    (implSystem C V K).Invariant fun r =>
+      let s := absSys r
+      s.queue.length ≤ C ∧
+      (s.vel ≠ 0 → ∃ m ∈ s.sent, m.kind = 0 ∧ m.value = s.vel) ∧
+      (∀ m ∈ s.applied, m ∈ s.sent) ∧ s.applied.Nodup ∧
+      (-(V : ℤ) ≤ s.vel ∧ s.vel ≤ V) ∧ (s.gate.stopped = true → s.vel = 0)
+
+/-- R27: the Rust implementation never crashes: in every reachable state of `implSystem`, pushing
+any message and running the controller step both return normally. (R25 alone would not show this:
+a step that panics simply has no transition, which a refinement cannot see.) -/
+@[req "cmdlink#R27"]
+def R27 : Prop :=
+  ∀ (C V K : ℕ), 1 ≤ C → C ≤ Usize.max → (V : ℤ) ≤ I64.max →
+    (implSystem C V K).Invariant fun r =>
+      (∀ rm, ∃ res, cmdlink.push r.q rm = .ok res) ∧
+      ∃ res, cmdlink.step r.q r.g r.sp r.vel = .ok res
+
 /-! ## Finite sample for exploration -/
 
 /-- Operator messages the sample tries: every kind 0‥3 (3 is invalid), move values in
@@ -302,9 +373,10 @@ def sampleNext (C V K : ℕ) (s : Sys) : List (Act × Sys) :=
   let c := ctlStep (toCtl s)
   let ctl : Sys := { s with queue := c.queue, gate := c.gate, pending := c.pending, vel := c.vel,
                             applied := s.applied ++ (acceptedNext s).toList }
-  (if room && decide (s.sent.length + 1 ≤ K) then
+  (if decide (s.sent.length + 1 ≤ K) then
       (opChoices V (s.sent.length + 1)).map fun m =>
-        (Act.send m, { s with queue := s.queue ++ [m], sent := s.sent ++ [m] })
+        (Act.send m, { s with queue := if room then s.queue ++ [m] else s.queue,
+                              sent := s.sent ++ [m] })
     else []) ++
   (if room then (attackerChoices V K).map fun m => (Act.inject m, { s with queue := s.queue ++ [m] })
     else []) ++

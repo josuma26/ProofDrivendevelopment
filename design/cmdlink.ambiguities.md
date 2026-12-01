@@ -2,7 +2,7 @@
      writing your choice under "Answer:"; the spec-writer will fold it into the design doc. -->
 # Ambiguities: cmdlink
 
-## A1 — can an attacker starve the operator by flooding the queue? (availability; not blocking)
+## A1 — can an attacker starve the operator by flooding the queue? — RESOLVED
 source: "Anybody else on the network (the **attacker**) can send as many messages as they like"
 The doc protects the **E-stop** against flooding (security requirement 7) but says nothing about
 the operator's normal commands. With one shared queue the attacker can keep it full: exploration
@@ -19,7 +19,7 @@ Options:
    `Invariant (fun s => operator-has-room s)` (code change: per-sender counters).
 3. **Separate operator queue** (priority channel, like the E-stop): attacker traffic can never
    delay operator commands (code change: two queues; the controller serves the operator first).
-Answer:
+Answer: option 1 (accepted as a known limitation; added to the threat model, R24).
 
 ## Notes (no answer needed)
 - **Stale commands after an E-stop** are discarded: moves queued before the stop are rejected while

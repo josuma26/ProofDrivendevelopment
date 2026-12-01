@@ -14,6 +14,8 @@ Exit code: 0 all good · 1 errors · 2 only open items (ambiguous / unapproved /
 Subcommands:
   pdd_reqs.py                      validate + coverage (default)
   pdd_reqs.py review [doc] [--list] show specs awaiting approval; interactive approve/reject
+  pdd_reqs.py approve doc[#Rn] [--by WHO] [--note TEXT]
+  pdd_reqs.py reject doc#Rn "what's wrong" [--by WHO]
   pdd_reqs.py approve <doc#Rn|doc> approve non-interactively (all pending in doc if no #Rn)
   pdd_reqs.py pending [doc]        machine-readable list of approved-but-unproven reqs (for lean-prover)
   pdd_reqs.py hash <file>          design-doc hash for reqs.md
@@ -82,10 +84,10 @@ def show(r, req):
     print(f"  spec says   : {r['doc']}")
     print("  Lean        : " + r["statement"].replace("\n", "\n                "))
 
-def record(r, decision, note=""):
+def record(r, decision, note="", by=None):
     doc, rid = r["req"].split("#")
     a = load_approvals(doc)
-    a[rid] = {"hash": spec_hash(r), "decision": decision, "by": getpass.getuser(),
+    a[rid] = {"hash": spec_hash(r), "decision": decision, "by": by or getpass.getuser(),
               "at": datetime.datetime.now().isoformat(timespec="seconds"), "note": note}
     save_approvals(doc, a)
 
@@ -107,13 +109,30 @@ def review(args) -> int:
             record(r, "rejected", input("  what's wrong? ")); print("  ✖ rejected — spec-writer will revise")
     return 0
 
+def _opt(args, name):
+    """Value of `--name VALUE` in args (None if absent)."""
+    return args[args.index(name) + 1] if name in args and args.index(name) + 1 < len(args) else None
+
 def approve(args) -> int:
+    """approve doc[#Rn] [--by WHO] [--note TEXT]. `--by` records a delegated reviewer
+    (e.g. "claude (delegated by <user>)") instead of the OS user."""
     report = load_report()
     tgt = args[0]
     hits = [r for k, r in report.items() if k == tgt or k.split("#")[0] == tgt]
     hits = [r for r in hits if approval_state(r) != "approved"]
-    for r in hits: record(r, "approved"); print(f"✔ approved {r['req']}")
+    for r in hits:
+        record(r, "approved", _opt(args, "--note") or "", _opt(args, "--by")); print(f"✔ approved {r['req']}")
     if not hits: print("nothing to approve")
+    return 0
+
+def reject(args) -> int:
+    """reject doc#Rn "what's wrong" [--by WHO]: the spec-writer must revise it."""
+    report = load_report()
+    tgt, note = args[0], args[1] if len(args) > 1 else ""
+    hits = [r for k, r in report.items() if k == tgt]
+    for r in hits:
+        record(r, "rejected", note, _opt(args, "--by")); print(f"✖ rejected {r['req']}: {note}")
+    if not hits: print("no such spec")
     return 0
 
 def pending(args) -> int:
@@ -173,4 +192,4 @@ def main() -> int:
 if __name__ == "__main__":
     cmd, rest = (sys.argv[1], sys.argv[2:]) if len(sys.argv) > 1 else ("check", [])
     if cmd == "hash": print(doc_hash(pathlib.Path(rest[0]))); sys.exit(0)
-    sys.exit({"review": review, "approve": approve, "pending": pending}.get(cmd, lambda _: main())(rest))
+    sys.exit({"review": review, "approve": approve, "reject": reject, "pending": pending}.get(cmd, lambda _: main())(rest))

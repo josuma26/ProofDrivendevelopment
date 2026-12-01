@@ -58,7 +58,7 @@ case $cmd in
     python3 "$ROOT/tools/pdd_falsify.py" ${crates[@]+"${crates[@]}"} ;;
   panics)
     "$0" report >/dev/null 2>&1 || true; python3 "$ROOT/tools/pdd_panics.py" ;;
-  review|approve|pending)
+  review|approve|reject|pending)
     (cd "$ROOT" && lake build PDD Gen Spec Proofs >/dev/null 2>&1; lake env lean Report.lean >/dev/null 2>&1)
     python3 "$ROOT/tools/pdd_reqs.py" "$cmd" ${crates[@]+"${crates[@]}"} ;;
   *) cat <<USAGE; exit 64 ;;
@@ -67,7 +67,8 @@ usage: pdd <cmd>
   extract [crate...]   Charon+Aeneas only
   report               coverage report (requirements ↔ approved specs ↔ proofs)
   review  [doc] [--list]  show specs awaiting approval; approve/reject interactively
-  approve doc[#Rn]     approve spec(s) non-interactively
+  approve doc[#Rn] [--by WHO] [--note TEXT]   approve spec(s) non-interactively
+  reject doc#Rn "why" [--by WHO]              reject a spec (spec-writer revises)
   pending [doc]        approved-but-unproven specs (lean-prover work queue)
   panics               panic paths in extracted code vs requirements (coverage gaps)
   falsify [doc] [--all]  search counterexamples by running extracted code (before proving)

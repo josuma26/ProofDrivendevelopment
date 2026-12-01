@@ -2,7 +2,7 @@
      IDs are stable: a requirement keeps its ID while its source quote still matches. -->
 # Requirements: cmdlink
 source: design/cmdlink.md
-source-hash: 933e256e38777abe
+source-hash: 2af8c133a55f6882
 
 ## R1
 - kind: assumption
@@ -22,7 +22,7 @@ source-hash: 933e256e38777abe
 - kind: definition
 - source: "Anybody else on the network (the **attacker**) can send as many messages as they like, with any contents, and can record the operator's messages and send copies of them again later."
 - provenance: prose+diagram
-- statement: The system's moves: the operator sends its next message (increasing sequence numbers, any kind/value, at most K messages); the attacker injects any message without the operator's id, or replays any message the operator sent; the E-stop button sets a pending request; the controller takes one step. Adding to the queue requires room (capacity C). Matches the flowchart (operator, attacker, E-stop → controller → gate → motor).
+- statement: The system's moves: the operator transmits its next message (increasing sequence numbers, any kind/value, at most K messages); every transmission is recorded (the attacker can replay it) but only enqueued if the queue has room (otherwise refused); the attacker injects any message without the operator's id, or replays any message the operator transmitted, if there is room; the E-stop button sets a pending request; the controller takes one step. Matches the flowchart (operator, attacker, E-stop → controller → gate → motor). Revised after review F1 (refused transmissions were invisible to the attacker).
 - lean: Spec.Cmdlink.SysStep
 - status: formalized
 
@@ -173,4 +173,32 @@ source-hash: 933e256e38777abe
 - source: ""
 - statement: The finite exploration sample (operator: every kind, values in [−(V+1), V+1]; attacker: forged move/stop/reset and replays) is a subsystem of the real system, so exploration counterexamples are real.
 - lean: Spec.Cmdlink.C1
+- status: formalized
+
+## R24
+- kind: informative
+- source: "Out of scope: **availability** of normal commands."
+- statement: Known limitation (A1, accepted): an attacker who keeps the queue full can make the operator's commands be refused. Not an obligation; the E-stop path is unaffected (R23).
+- lean: —
+- status: informative
+
+## R25
+- kind: behavior
+- source: "The command link sits between the network and the motors."
+- statement: The system running the actual Rust code (`queue_new`, `push`, `step`, the E-stop flag) refines the model system: every implementation step is a model step or invisible. Added after review F2 so the security invariants (R17–R23) apply to the code, not just the model.
+- lean: Spec.Cmdlink.R25
+- status: formalized
+
+## R26
+- kind: behavior
+- source: "## Security requirements"
+- statement: The security requirements (bounded queue, operator origin, operator authority, no replay, speed limit, stop latch) hold in every reachable state of the Rust implementation (consequence of R17–R22 and R25).
+- lean: Spec.Cmdlink.R26
+- status: formalized
+
+## R27
+- kind: behavior
+- source: "No message, whatever its contents, can crash the link."
+- statement: In every reachable state of the Rust implementation, pushing any message and running the controller step return normally (no panic). Added in review (F6): R25 is stated over successful calls, so a crash would be invisible to it.
+- lean: Spec.Cmdlink.R27
 - status: formalized

@@ -81,9 +81,14 @@ Read `references/formats.md` before writing any output file.
 7. **Validate**: `lake build Spec` must succeed, then `tools/pdd report`. Fix any ✖ errors.
    Run `tools/pdd falsify <doc> --all`: `COUNTER` on an unapproved spec means the spec (or the
    code) is wrong — investigate before surfacing; report `UNTESTABLE`/`VACUOUS?` items to the user.
+7b. **Self-review** with `references/self-review.md` before surfacing: fix what you can, and
+   report the rest as notes with the specs.
 8. **Surface specs for approval**: run `tools/pdd review --list` and show the user its output
    (design quote ↔ requirement ↔ back-translation ↔ Lean). Tell them to run `tools/pdd review`
-   (interactive) or `tools/pdd approve <doc>[#Rn]`. **Never approve on the user's behalf.**
+   (interactive) or `tools/pdd approve <doc>[#Rn]`. **Never approve on the user's behalf** unless
+   the user explicitly delegates review; then review adversarially with `references/self-review.md`,
+   record decisions with `tools/pdd approve|reject … --by "claude (delegated by <user>)" --note …`,
+   and report every finding.
    Also report new/changed/deleted requirements and open ambiguities (with options).
 9. **Rejected specs**: `design/<x>.approvals.json` entries with `"decision": "rejected"` carry the
    user's note — revise the spec (or the requirement / ask a new ambiguity question) accordingly.
