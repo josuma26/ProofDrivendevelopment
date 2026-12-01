@@ -106,3 +106,16 @@ see `proofs/Proofs/Fixmat.lean`:
   (`∀ n`) requirements need the inductive argument.
 - Refinement: `LTS.Refines.invariant` transfers safety from an abstract model to an
   implementation. Deadlock freedom does **not** transfer along a forward simulation.
+
+## Lessons from dijkstra_precise (graph / multi-loop proofs)
+- Own loop lemma whose result is a tuple: `step with my_loop_spec args as ⟨ a, b, h1, h2 ⟩`
+  (plain `apply WP.spec_bind` leaves an irreducible `let (a, b) := (a, b)`).
+- `Vec.index_mut`: prove the bound with a `have` first, then `step as ⟨ old, back, hold, hback ⟩; subst hback`.
+- Post after `step` in a loop body is flattened: `refine ⟨h1, h2, h3, by scalar_tac⟩`.
+- Abstract `Vec` contents as `ℕ`-valued functions (`dv d x := (d.getD x 0#u64).val`) with
+  `dv_eq`/`dv_set` lemmas; keep the invariant a `structure` and prove its maintenance as a pure
+  lemma, separate from the monadic code.
+- Constants: use `local notation "INFN" => (2 ^ 64 - 1 : ℕ)`, not `abbrev` (omega can't see through).
+- Index-based path specs: prove a single bridge to an inductive relation (snoc-built `Walk`), then
+  prove prefix / cycle-removal (`Walk.simple`) / bound-by-`n` lemmas once and reuse them for all
+  oracles (BFS, Bellman–Ford, enumeration) and for the algorithm.
