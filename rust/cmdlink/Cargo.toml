@@ -1,0 +1,11 @@
+[package]
+name = "cmdlink"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+path = "src/lib.rs"
+
+[profile.release]
+# Aeneas models integer overflow as a panic; keep release builds faithful to the proofs.
+overflow-checks = true

@@ -194,3 +194,22 @@ precise went from >90 min to 87 s, and fixmat runs 18 obligations in 20 s.
   second fork free. Deriving `Holds` from phases (not storing owners) made both arguments local.
 - Proving the executable model equal to the readable relation (E1) was easiest after naming the
   per-component branch (`branch n s i`) and connecting it to `next` by `rfl`.
+
+## 9. Security properties (cmdlink)
+- **Threat model as a transition system**: the attacker is just another actor (inject anything
+  without the operator's id, replay anything recorded). Security requirements become invariants
+  with ghost history (`sent`, `applied`): "every accepted message was sent by the operator",
+  "no message accepted twice", "stopped → velocity 0".
+- **Falsify found a one-message DoS** without targeting: a planted `-m.value > max` check panics on
+  `i64::MIN`. R14/R16 ("never panics, whatever the contents") got a counterexample on the first run
+  because the generator biases values to attacker-style edges.
+- **Unmodelled library calls are a silent trust gap**: `i64::abs` was extracted as an axiom and
+  made the whole module noncomputable. `tools/pdd report` now lists axioms in `gen/`.
+- **Infinite attacker alphabets**: explore a registered finite sample (`@[pdd_explore_model]`) whose
+  soundness (`SubsystemOf`) is a proof obligation; counterexamples in the sample are real.
+- **Mutants again**: dropping the replay check or the sender check each produced a 1–4 step attack
+  trace. Exploration also turned a vague worry into a concrete design question: flooding the
+  shared queue starves the operator (A1), a classic availability trade-off.
+- **A dishonest check is worse than none**: the vacuity check silently tested the real code when
+  the result type had no `Inhabited` instance, and flagged every spec as vacuous. It now says
+  "unavailable".

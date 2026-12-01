@@ -66,10 +66,13 @@ private def replaceOracles (orc : Std.HashMap Name Name) (e : Expr) : MetaM Expr
           return .done (← mkEq b (toExpr true))
     return .continue)
 
-/-- Replace applications of extracted Rust functions (`Gen.*` modules) by `ok default`. -/
+/-- Replace applications of extracted Rust functions (`Gen.*` modules) by `ok default`. Fails
+when some call cannot be replaced (no `Inhabited` result type): otherwise the "trivial" variant
+would silently test the real code and every spec would look vacuous. -/
 private def trivialize (e : Expr) : MetaM Expr := do
   let env ← getEnv
-  Meta.transform e (post := fun e => do
+  let missing ← IO.mkRef (none : Option Name)
+  let r ← Meta.transform e (post := fun e => do
     if let .const c _ := e.getAppFn then
       if let some idx := env.getModuleIdxFor? c then
         if (env.header.moduleNames[idx.toNat]!).getRoot == `Gen then
@@ -78,7 +81,11 @@ private def trivialize (e : Expr) : MetaM Expr := do
             let t := ty.appArg!
             if let some d ← (try some <$> mkAppOptM ``Inhabited.default #[t, none] catch _ => pure none) then
               return .done (← mkAppOptM ``Aeneas.Std.Result.ok #[t, d])
+            else missing.set (some c)
     return .continue)
+  if let some c ← missing.get then
+    throwError "vacuity check unavailable: cannot replace `{c}` by a trivial result (no `Inhabited` instance for its result type)"
+  return r
 
 /-- Tuple projections `s.1, s.2.1, …, s.2…2` for a value of type `T₁ × … × Tₖ`. -/
 private partial def projections (s : Expr) (k : Nat) : MetaM (Array Expr) := do

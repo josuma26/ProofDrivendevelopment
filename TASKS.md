@@ -56,12 +56,14 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · 🔒 blocked on approva
 - [ ] T5.2c Liveness: leads-to under weak/strong fairness (philosophers R9/R10, A1)
 - [ ] T5.2d Actor refinement: Rust step function (Aeneas) implements an LTS action; loom/shuttle tests for the runtime
 - [x] T5.3a Dining philosophers: design → 10 reqs → specs, falsify exhaustive n=2..6 (mutant deadlock caught), E1/R2/R7/R8 proven for all n ≥ 2 (R7 inductive invariant, R8 highest-held-fork argument); R9/R10 liveness deferred (A1 fairness)
-- [ ] T5.3b Bounded producer/consumer with a Rust actor (T5.2d)
+- [~] T5.3b cmdlink (producer/consumer + security, for M6): bounded ring-buffer queue, gate (auth, replay, validation, E-stop latch), controller step in Rust; 25 reqs: code-level refinement (R11–R16) + system invariants vs an attacker (R17–R23); falsify caught a planted i64::MIN DoS, exploration exhaustive for 27 parameter combos (≤ 28k states), replay/auth mutants caught with attack traces; A1 (flooding starves operator) open — awaiting approval, then proofs
+- [ ] T5.3c Actor runtime (threads/channels) around `step`, tested with loom/shuttle (trusted base)
+- [x] T5.2e Framework: `SubsystemOf` + `@[pdd_explore_model]` (finite samples of infinite systems), multi-parameter small scope, honest vacuity check (no `Inhabited` → unavailable instead of false VACUOUS?), `pdd report` lists axioms in extracted code
 
 ## M6 — Robot simulator & change propagation
 - [ ] T6.1 Robot sim design doc with deliberately ambiguous safety requirements
 - [ ] T6.2 Elicitation → precise spec ("never moves when E-stop" → velocity = 0 in all states with estop)
-- [ ] T6.3 Implement on matrix lib; prove safety invariants
+- [ ] T6.3 Implement on matrix lib (kinematics) + cmdlink (command interface); prove safety invariants
 - [ ] T6.4 Watch mode: design edit → diff clauses → re-derive affected specs → re-prove
 
 ## Follow-ups (post-MVP) — lessons-driven, see notes/lessons.md

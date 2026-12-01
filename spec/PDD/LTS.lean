@@ -93,6 +93,28 @@ theorem not_invariant_of_path {P : S → Prop} {s0 : S} (h0 : M.init s0) (p : Li
     (hp : M.IsPath s0 p) (hbad : ¬ P (pathEnd s0 p)) : ¬ M.Invariant P :=
   fun h => hbad (h _ (M.reachable_pathEnd (Reachable.init h0) p hp))
 
+/-! ## Subsystems (finite samples of infinite systems) -/
+
+/-- `small` is a subsystem of `big`: fewer initial states and fewer steps. Used to explore a finite
+sample of a system with infinitely many inputs (e.g. an attacker who may send any message):
+every behaviour of the sample is a behaviour of the real system, so a counterexample found in the
+sample is a real counterexample. -/
+def SubsystemOf (small big : LTS S A) : Prop :=
+  (∀ s, small.init s → big.init s) ∧ ∀ s a t, small.step s a t → big.step s a t
+
+theorem SubsystemOf.reachable {small big : LTS S A} (h : SubsystemOf small big) :
+    ∀ s, small.Reachable s → big.Reachable s := by
+  intro s hs
+  induction hs with
+  | init h0 => exact Reachable.init (h.1 _ h0)
+  | step _ hst ih => exact Reachable.step ih (h.2 _ _ _ hst)
+
+/-- Invariants of the big system hold in the sample (contrapositive: sample counterexamples are
+real). -/
+theorem SubsystemOf.invariant {small big : LTS S A} (h : SubsystemOf small big) {P : S → Prop}
+    (hP : big.Invariant P) : small.Invariant P :=
+  fun s hs => hP s (h.reachable s hs)
+
 /-! ## Refinement -/
 
 /-- `impl` refines `spec` through the abstraction `abs`: initial states map to initial states,

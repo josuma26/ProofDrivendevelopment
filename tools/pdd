@@ -44,7 +44,11 @@ case $cmd in
   report)
     (cd "$ROOT" && lake build PDD Gen Spec Proofs >/dev/null 2>&1) || { echo "✖ lake build failed (run: lake build)"; exit 1; }
     (cd "$ROOT" && lake env lean Report.lean 2>&1 | grep -v "module system") || { echo "✖ report failed"; exit 1; }
-    python3 "$ROOT/tools/pdd_reqs.py" ;;
+    python3 "$ROOT/tools/pdd_reqs.py"
+    # Library calls Aeneas has no model for are extracted as axioms: unverified trust, and the
+    # module becomes noncomputable (falsify cannot run it).
+    ax=$(grep -n "^axiom " "$ROOT"/gen/Gen/*.lean 2>/dev/null | sed "s|$ROOT/||" || true)
+    if [ -n "$ax" ]; then echo "⚠ unmodelled library functions (axioms in extracted code):"; echo "$ax" | sed 's/^/    /'; fi ;;
   falsify)
     # Needs only specs + code (proofs may be broken by the very change we are testing).
     (cd "$ROOT" && lake build PDD Gen Spec >/dev/null 2>&1) || { echo "✖ lake build PDD Gen Spec failed"; exit 1; }
