@@ -2,7 +2,7 @@
      IDs are stable: a requirement keeps its ID while its source quote still matches. -->
 # Requirements: dijkstra_precise
 source: design/dijkstra_precise.md
-source-hash: 72d2c70393ab40f3
+source-hash: 2978e331b61f3c8e
 
 ## R1
 - kind: definition
@@ -42,8 +42,8 @@ source-hash: 72d2c70393ab40f3
 ## R6
 - kind: behavior
 - source: "Self-loops are allowed and irrelevant."
-- statement: "Allowed": no precondition excludes self-loops (R11–R13 do not mention the diagonal). "Irrelevant": for two inputs satisfying the preconditions that agree on all off-diagonal entries w[i·n + j] (i ≠ j), dijkstra produces the same outcome.
-- lean: Spec.DijkstraPrecise.R6
+- statement: "Allowed": no precondition excludes self-loops (R11–R13 do not mention the diagonal). "Irrelevant": for two inputs satisfying the preconditions that agree on all off-diagonal entries w[i·n + j] (i ≠ j), dijkstra succeeds on both and returns the same list.
+- lean: Spec.DijkstraPrecise.R6 (off-diagonal agreement is the named predicate R23)
 - status: formalized
 
 ## R7
@@ -77,50 +77,52 @@ source-hash: 72d2c70393ab40f3
 ## R11
 - kind: assumption
 - source: "`dijkstra(w, n, src)` requires `w.len() = n·n` and `src < n`."
-- statement: Precondition: the slice w has exactly n·n entries. Behaviour when violated is not stated — see R20 / A2.
+- statement: Precondition: the slice w has exactly n·n entries.
 - lean: Spec.DijkstraPrecise.LenOk
 - status: formalized
+- on-violation: unspecified — caller's responsibility ("If any of these preconditions is violated, the behaviour is unspecified."; A2 resolved)
 
 ## R12
 - kind: assumption
 - source: "`dijkstra(w, n, src)` requires `w.len() = n·n` and `src < n`."
-- statement: Precondition: src < n. Behaviour when violated is not stated — see R20 / A2.
+- statement: Precondition: src < n.
 - lean: Spec.DijkstraPrecise.SrcOk
 - status: formalized
+- on-violation: unspecified — caller's responsibility ("If any of these preconditions is violated, the behaviour is unspecified."; A2 resolved)
 
 ## R13
 - kind: assumption
-- source: "Callers must also guarantee that the length of every *simple* path is below `INF`; otherwise the behaviour is unspecified."
+- source: "Callers must also guarantee that the length of every *simple* path is below `INF`."
 - statement: Precondition: every simple path (no repeated node) between any two nodes of the graph has length < 2⁶⁴−1. (Literal "every simple path" reading, not only paths starting at src.) This also rules out u64 overflow in the distance computation.
 - lean: Spec.DijkstraPrecise.SimplePathsBounded
 - status: formalized
-- on-violation: unspecified — caller's responsibility ("otherwise the behaviour is unspecified")
+- on-violation: unspecified — caller's responsibility ("If any of these preconditions is violated, the behaviour is unspecified.")
 
 ## R14
 - kind: behavior
 - source: "Always returns a list `dist` of exactly `n` entries"
-- statement: Under R11–R13, if src has at least one outgoing edge to another node, dijkstra returns (without panicking) a list of exactly n entries. Common core of the conflict with R15: the case "src has no outgoing edges" is excluded here — see A1.
+- statement: Under R11–R13, dijkstra returns (without panicking) a list of exactly n entries — always, including when src has no outgoing edges (A1 resolved: "always n entries").
 - lean: Spec.DijkstraPrecise.R14
 - status: formalized
 
 ## R15
 - kind: behavior
-- source: "If the source has no outgoing edges, the function returns an empty list."
-- statement: Contradicts "Always returns a list `dist` of exactly `n` entries" (and, if a self-loop does not count as an outgoing edge, also "Self-loops are … irrelevant"). The current Rust code returns n entries in this case. See A1.
+- source: ""
+- statement: DELETED (A1 resolved; sentence removed from the doc). Former source: "If the source has no outgoing edges, the function returns an empty list." Superseded by R14 (always n entries).
 - lean: —
-- status: ambiguous
+- status: deleted
 
 ## R16
 - kind: behavior
 - source: "if `t` is reachable from `src`, `dist[t]` is the minimum length over all paths from `src` to `t`;"
-- statement: Under R11–R13, dijkstra does not panic, and for every node t that has an entry dist[t] and is reachable from src, dist[t] is the length of some path from src to t and no path from src to t is shorter. (Stated for "every entry that exists" so it holds under either reading of A1; with R14 it covers every node.)
+- statement: Under R11–R13, dijkstra does not panic, and for every node t reachable from src, dist[t] (which exists by R14) is the minimum length over all paths from src to t (R21).
 - lean: Spec.DijkstraPrecise.R16
 - status: formalized
 
 ## R17
 - kind: behavior
 - source: "otherwise `dist[t] = INF`."
-- statement: Under R11–R13, dijkstra does not panic, and for every node t that has an entry dist[t] and is not reachable from src, dist[t] = 2⁶⁴−1.
+- statement: Under R11–R13, dijkstra does not panic, and for every node t not reachable from src, dist[t] (which exists by R14) = 2⁶⁴−1.
 - lean: Spec.DijkstraPrecise.R17
 - status: formalized
 
@@ -141,6 +143,62 @@ source-hash: 72d2c70393ab40f3
 ## R20
 - kind: behavior
 - source: "`dijkstra(w, n, src)` requires `w.len() = n·n` and `src < n`."
-- statement: What happens when w.len() ≠ n·n or src ≥ n (panic? unspecified?) is not stated; the code panics for src ≥ n but silently accepts w.len() > n·n. See A2.
+- statement: DELETED (A2 resolved): behaviour on w.len() ≠ n·n or src ≥ n is unspecified; recorded as `on-violation` on R11/R12 (see R22). No obligation.
 - lean: —
-- status: ambiguous
+- status: deleted
+
+## R21
+- kind: definition
+- source: "`dist[t]` is the minimum length over all paths from `src` to `t`;"
+- statement: L is the minimum length over all paths from s to t iff some path from s to t has length L and every path from s to t has length ≥ L. (Named predicate so R16 has no inline unbounded quantifier.)
+- lean: Spec.DijkstraPrecise.MinPathLength
+- status: formalized
+
+## R22
+- kind: informative
+- source: "If any of these preconditions is violated, the behaviour is unspecified."
+- statement: No obligation when R11, R12 or R13 is violated; recorded as `on-violation: unspecified` on R11–R13.
+- lean: —
+- status: informative
+
+## R23
+- kind: definition
+- source: "Self-loops are allowed and irrelevant."
+- statement: Two weight slices w, w' "differ only in self-loops" on n nodes iff for all nodes i ≠ j (i, j < n) the entries at position i·n + j are equal (both absent or both present with the same value). Named predicate used by R6 (makes R6 executable).
+- lean: Spec.DijkstraPrecise.SameExceptSelfLoops
+- status: formalized
+
+## O1
+- kind: oracle
+- source: ""
+- statement: The executable pathLengthB decides PathLength (R8): ∀ w n p L, PathLength w n p L ↔ pathLengthB w n p L = true.
+- lean: Spec.DijkstraPrecise.O1
+- status: formalized
+
+## O2
+- kind: oracle
+- source: ""
+- statement: The executable BFS reachableB decides Reachable (R10): ∀ w n s t, Reachable w n s t ↔ reachableB w n s t = true.
+- lean: Spec.DijkstraPrecise.O2
+- status: formalized
+
+## O3
+- kind: oracle
+- source: ""
+- statement: The executable Bellman–Ford minPathLengthB decides MinPathLength (R21): ∀ w n s t L, MinPathLength w n s t L ↔ minPathLengthB w n s t L = true.
+- lean: Spec.DijkstraPrecise.O3
+- status: formalized
+
+## O4
+- kind: oracle
+- source: ""
+- statement: The brute-force simplePathsBoundedB decides SimplePathsBounded (R13): ∀ w n, SimplePathsBounded w n ↔ simplePathsBoundedB w n = true.
+- lean: Spec.DijkstraPrecise.O4
+- status: formalized
+
+## O5
+- kind: oracle
+- source: ""
+- statement: The executable sameExceptSelfLoopsB decides SameExceptSelfLoops (R23): ∀ w w' n, SameExceptSelfLoops w w' n ↔ sameExceptSelfLoopsB w w' n = true.
+- lean: Spec.DijkstraPrecise.O5
+- status: formalized

@@ -128,3 +128,9 @@ unchanged.
 - New risks: **vacuous specs** (`r[i]? = some x → …`), **over-strong preconditions**, and
   **untestable specs** (unbounded quantifiers). Spec-writer should emit executable reference
   oracles + dependent generators so falsification still works.
+
+## 6. Falsification cost at scale
+One Lean process per spec × phase pays ~60 s of import loading each. A 20-spec doc (Dijkstra
+precise) did not finish in 90 min. Batch all specs of a doc into one file and run phases in
+parallel before relying on falsify in the loop. A spec-writer agent did produce oracles and a
+generator from the guidance alone, so the authoring side works; the runner is the bottleneck.
