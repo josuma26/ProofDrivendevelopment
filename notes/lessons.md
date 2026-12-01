@@ -134,3 +134,42 @@ One Lean process per spec × phase pays ~60 s of import loading each. A 20-spec 
 precise) did not finish in 90 min. Batch all specs of a doc into one file and run phases in
 parallel before relying on falsify in the loop. A spec-writer agent did produce oracles and a
 generator from the guidance alone, so the authoring side works; the runner is the bottleneck.
+
+Fixed (TF.1): one Lean process per (doc, phase), phases in parallel. `lean` only prints messages
+when the file is done, so each case is wrapped in `pdd_case`, which streams START and result
+lines to a progress file; a watchdog kills a hung case and restarts with the rest. Dijkstra
+precise went from >90 min to 87 s, and fixmat runs 18 obligations in 20 s.
+
+## 7. Matrix library (M4, fixmat)
+- **Falsify catches contradictions in the design doc itself.** "Multiplication is
+  associative" and "each entry rounded once (down)" cannot both hold. A probe spec for the literal
+  reading got a COUNTER in seconds. The pattern: probe a disputed reading with falsify *before*
+  asking, so the question to the user carries a counterexample.
+- **Random testing misses magnitude edge cases.** A spurious panic in `mul` (an i128 partial sum
+  overflows although the result fits) needs entries near ±2⁶³ that cancel. Falsify PASSed the
+  literal spec; the case was found by reasoning about the code. Generators need *structured*
+  extremes (cancelling MIN/MAX pairs), not only random near-max values.
+- **Debug vs release semantics.** Aeneas assumes checked arithmetic, while release Rust wraps.
+  Proofs say nothing about a release binary unless `overflow-checks = true` (or explicit
+  `checked_*`). The spec-writer should flag this whenever a doc says overflow is detected.
+- **Mathlib `Matrix` is opaque to instance search**: `∀ i j, A i j ≤ x` / `A = B` aren't found
+  `Decidable` for a matrix *variable*, because `Matrix` is a def. Falsify makes `Matrix` locally
+  reducible in the generated test file only. Plausible also prefers its own `∀`/`→` handling over
+  `Decidable`, so the testing variant now wraps decidable hypotheses/conclusions as
+  `decide P = true` (`PDD.Exec.decidify`).
+- **Bit-exact relational guarantees** (commutativity, `(AB)ᵀ = BᵀAᵀ`) are best stated as
+  `SameOutcome` (same result, panics on the same inputs) rather than `Result` equality: the
+  *panic kind* can differ when the iteration order differs.
+- **Proving (M4).** All 16 obligations proven in one session, about 1,100 lines. What worked:
+  - A generic `Filled out len C f` invariant ("out holds the first len entries of the row-major
+    matrix f") served transpose, identity and mul. `Filled.push`/`.row`/`.ent` plus `idx_inj`
+    / `idx_split` (flat index ↔ (i, j)) handled all the index arithmetic.
+  - **Partial correctness was missing from Aeneas** (its `⦃ ⦄` is total). A 30-line layer
+    (`bind_eq_ok`, `of_spec_eq_ok`, `loop_partial` by strong induction on `loop`'s unfolding)
+    covered "if it returns v, then …" (R11, R14, R21, R22) and "same outcome" (R13, R20). In
+    partial proofs, only the risky op (i64/i128 `+`, `massert`) needs `*_equiv`; every other op
+    reuses its total spec via `of_spec_eq_ok`.
+  - Characterising success exactly (`DotOk`: all prefix sums fit ∧ the result fits) made
+    `(AB)ᵀ = BᵀAᵀ` easy. Both sides have the same prefix sums, so one succeeds iff the other does.
+  - The spec-level proofs (Matrix ↔ flat lists) were short once `toMat_apply`/`realMat_apply`
+    were `rfl` lemmas and the matrix product was rewritten as a `Finset.range` sum.

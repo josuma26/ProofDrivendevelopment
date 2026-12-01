@@ -12,6 +12,9 @@ of `2⁻¹⁶` in roughly ±1.4·10¹⁴.
 A matrix with `r` rows and `c` columns is a flat list of `r·c` fixed-point numbers in row-major
 order: the entry in row `i`, column `j` is at position `i·c + j`.
 
+The class diagram below is a conceptual view only: the code passes the flat list and its
+dimensions as separate arguments, and the operations are free functions.
+
 ```mermaid
 classDiagram
   class Matrix {
@@ -30,15 +33,17 @@ classDiagram
 - **transpose**: rows become columns.
 - **identity(n)**: the n×n matrix with 1 on the diagonal and 0 elsewhere.
 - **mul**: the usual matrix product of an m×k and a k×n matrix. Each entry is computed
-  exactly and rounded **once** to the fixed-point grid (rounding down).
+  exactly and rounded **once** to the fixed-point grid (rounding down). The exact sum is
+  accumulated in 128 bits; mul may also report overflow when an intermediate 128-bit sum
+  overflows, even if the final result would fit.
 
 ## Guarantees
 The library behaves like ordinary linear algebra:
 - addition is commutative and associative, and adding the zero matrix changes nothing;
 - multiplying by the identity (on either side) returns the matrix unchanged;
-- multiplication is associative: `(A·B)·C = A·(B·C)`;
 - transposing twice gives back the original, and `(A·B)ᵀ = Bᵀ·Aᵀ`;
 - every entry of a product is within one unit in the last place (2⁻¹⁶) of the exact
   mathematical product of the represented real matrices.
 
-Callers must pass matrices of matching shapes. Overflow must never go unnoticed.
+Callers must pass matrices of matching shapes; if they don't, the behaviour is unspecified.
+Overflow must never go unnoticed.

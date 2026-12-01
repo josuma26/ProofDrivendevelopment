@@ -8,3 +8,4 @@
 | M0 | factorial_iter | Loops become `loop` combinator; `step` doesn't auto-handle them, need `loop.spec_decr_nat` with explicit invariant + measure | Manual loop lemma (candidate for prover skill playbook) |
 | M0 | layout | gen and proofs can't both have module `Factorial` | Namespaced `Gen.*` / `Proofs.*` |
 | M4 | fixmat | Triply nested loop with `panic!` → "Continue to outer loops are not supported yet"; whole function body dropped | Extract inner loop into its own fn (`dot`) — also nicer for specs |
+| M4 | fixmat | Extracted semantics = checked arithmetic (debug). Release builds wrap silently, so proofs don't cover them | `[profile.release] overflow-checks = true` in Cargo.toml |

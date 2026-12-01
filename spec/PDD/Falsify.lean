@@ -45,6 +45,32 @@ instance (ty : UScalarTy) : Repr (UScalar ty) := ⟨fun x _ => repr x.val⟩
 
 instance (ty : UScalarTy) : Arbitrary (UScalar ty) := ⟨genU ty⟩
 
+/-- `∀ v, m = ok v → P v` ("if `m` returns `v`, then …"; partial correctness) only constrains
+the result of running `m`: decidable. Panics/divergence make it vacuously true. -/
+instance decForallResEq {α : Type} (m : Result α) (P : α → Prop) [DecidablePred P] :
+    Decidable (∀ v, m = .ok v → P v) :=
+  match h : m.match with
+  | .ok v => decidable_of_iff (P v) (by rw [Result.match.isOk.mp h]; simp)
+  | .vis e k => isTrue (by rw [Result.match.isVis.mp h]; intro v hv; exact absurd hv.symm ok_not_vis)
+  | .div => isTrue (by rw [Result.match.isDiv.mp h]; intro v hv; exact absurd hv.symm ok_not_div)
+
+/-- Signed scalars: same small bias as `genU`, both signs, sometimes min/max. -/
+def genI (ty : IScalarTy) : Gen (IScalar ty) := do
+  let k ← Gen.chooseNat
+  let z : Int ← match k % 8 with
+    | 0 => pure (if k % 16 == 0 then IScalar.min ty else IScalar.max ty)
+    | _ => do let n ← Gen.choose Nat 0 15 (by omega); pure (if k % 3 == 0 then -(n.1 : Int) else n.1)
+  pure ⟨BitVec.ofInt _ z⟩
+
+instance (ty : IScalarTy) : Shrinkable (IScalar ty) where
+  shrink x := (Shrinkable.shrink x.val).map fun z => ⟨BitVec.ofInt _ z⟩
+
+instance (priority := high) (ty : IScalarTy) : Repr (IScalar ty) := ⟨fun x _ => repr x.val⟩
+
+instance (ty : IScalarTy) : Arbitrary (IScalar ty) := ⟨genI ty⟩
+
+instance {α} [Repr α] : Repr (alloc.vec.Vec α) := ⟨fun v _ => repr v.val⟩
+
 /-- Build a slice from a (short) list. -/
 def sliceOfList {α} (l : List α) : Slice α :=
   if h : l.length ≤ Usize.max then ⟨l.length, ListN.fromList l, h⟩
@@ -64,6 +90,8 @@ expensive precondition (e.g. computing `n!` for huge `n`). -/
 namespace Small
 scoped instance (priority := high) smallU (ty : UScalarTy) : Arbitrary (UScalar ty) :=
   ⟨(Gen.choose Nat 0 15 (by omega)).map fun n => ⟨BitVec.ofNat _ n.1⟩⟩
+scoped instance (priority := high) smallI (ty : IScalarTy) : Arbitrary (IScalar ty) :=
+  ⟨(Gen.choose Nat 0 30 (by omega)).map fun n => ⟨BitVec.ofInt _ ((n.1 : Int) - 15)⟩⟩
 end Small
 
 end PDD.Falsify

@@ -34,3 +34,15 @@ small values and include edge cases (empty-ish, max values, duplicates).
 ## Vacuity
 `VACUOUS?` means every spec about a function still holds when it returns `ok default`. Typical cause:
 `∀ x, r[t]? = some x → P x` with no requirement on the result's length/shape.
+
+## Matrices and partial-correctness statements
+- Mathlib `Matrix (Fin r) (Fin c) α` statements are testable: falsify makes `Matrix` locally
+  reducible in the test file, so `∀ i j, …` and `A = B` are decided by enumeration.
+- "If it returns v, then P v" is written `∀ v, f x = .ok v → P v` (decidable via
+  `PDD.Falsify.decForallResEq`). Use it for *partial* claims ("overflow never unnoticed",
+  error bounds), and `f x ⦃ v => … ⦄` when no panic is promised.
+- Several generators in one namespace: the first one (declaration order) whose tuple type matches
+  the leading binders wins, so declare longer tuples first.
+- Probe disputed readings: write the literal reading as a temporary `@[req]`, run
+  `tools/pdd falsify <doc> --all`, put the counterexample in the ambiguity question, then delete
+  the probe.

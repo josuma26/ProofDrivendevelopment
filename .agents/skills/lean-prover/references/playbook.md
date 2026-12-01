@@ -79,3 +79,16 @@ theorem f_loop_spec (…) (hinv : Inv s0) : f_loop … s0 ⦃ r => Post r ⦄ :=
 - `Slice.length` vs `(↑a).length`: unfold with `simp [Slice.length]` before `omega`.
 - `U32` (in)equalities: `scalar_tac` handles `<`/`≤` hyps on scalars; for `≠` go through `.val`
   (`fun h => hne (by scalar_tac)`).
+
+## Partial correctness ("if it returns v, then …")
+Aeneas triples are total. For specs of the form `∀ v, f x = ok v → P v` (no promise of success),
+see `proofs/Proofs/Fixmat.lean`:
+- `bind_eq_ok'` splits `(m >>= k) = ok y` into `m = ok x ∧ k x = ok y`.
+- `of_spec_eq_ok (total_spec …) h` gets the post of an op that cannot fail here.
+- `IScalar.add_equiv` / `mul_equiv`, `massert_eq_ok` handle ops that may fail.
+- `loop_partial` (measure + invariant) is the loop rule; use `refine loop_partial (post := fun
+  (v : T) => …) _ ?_ init ?_`, annotating the post's binder type.
+- "Same outcome" specs: prove `partial(lhs) → precondition of total(rhs)`, both directions.
+- Own inner-loop lemmas aren't `@[step]`: chain them with `apply WP.spec_bind (lemma …)`;
+  register small constant specs (e.g. `ONE_spec`) with `@[step]` so `step` sees through
+  nested `do` blocks.

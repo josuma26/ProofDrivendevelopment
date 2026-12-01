@@ -152,6 +152,31 @@ private def normalize (e : Expr) : MetaM Expr :=
   Meta.transform e (post := fun e => do
     if e.isForall then return .done (← pushForalls e) else return .continue)
 
+/-- Under the data binders (the inputs Plausible samples), replace every decidable hypothesis
+and the conclusion `P` by `decide P = true`. Plausible otherwise tries its own `∀`/`→` instances
+first (sampling `∀ v : Vec …`, `∀ i : Fin r`) and gives up instead of falling back to
+`Decidable`. -/
+partial def decidify (e : Expr) (afterHyp : Bool := false) : MetaM Expr := do
+  match e with
+  | .forallE n t b bi =>
+    if (← isProp t) && !b.hasLooseBVars then
+      return .forallE n (← wrap t) (← decidify b true) bi
+    else if !(← isProp t) then
+      -- leading binders are the sampled inputs; after a hypothesis, a `∀` is part of the
+      -- property (`∀ v, f x = ok v → …`, `∀ i : Fin r, …`): decide it as a whole if possible
+      if afterHyp then
+        let w ← wrap e
+        if w != e then return w
+      withLocalDecl n bi t fun x => do mkForallFVars #[x] (← decidify (b.instantiate1 x) afterHyp)
+    else wrap e
+  | _ => wrap e
+where
+  wrap (p : Expr) : MetaM Expr := do
+    try
+      let inst ← synthInstance (mkApp (mkConst ``Decidable) p)
+      mkEq (mkApp2 (mkConst ``decide) p inst) (mkConst ``Bool.true)
+    catch _ => return p
+
 def execVariant (spec : Name) (trivial : Bool) : MetaM Expr := do
   let env ← getEnv
   let orc := oracles env
@@ -170,7 +195,7 @@ def execVariant (spec : Name) (trivial : Bool) : MetaM Expr := do
   e ← replaceOracles orc e
   if trivial then e ← trivialize e
   e ← useGenerator ns e
-  normalize e
+  decidify (← normalize e)
 
 syntax (name := pddExecDef) "pdd_exec_def " ident " := " ident (&" trivial")? : command
 elab_rules : command
@@ -180,5 +205,32 @@ elab_rules : command
     liftTermElabM <| addAndCompile <| .defnDecl {
       «name» := t.getId, levelParams := [], type := .sort 0, value := v,
       hints := .abbrev, safety := .safe }
+
+/-! ## Batched falsification (one Lean process per doc)
+`lean` prints messages only when the whole file is done, so a diverging case would hide every
+other result. `pdd_case "progress.jsonl" "tag" <command>` instead appends `START tag` before and a
+JSON line with the command's messages after elaborating it, flushed immediately; the
+`tools/pdd falsify` watchdog reads the file to attribute results and to spot a hung case. -/
+private def appendLine (path : String) (line : String) : IO Unit := do
+  let h ← IO.FS.Handle.mk path .append
+  h.putStrLn line
+  h.flush
+
+syntax (name := pddCase) "pdd_case " str str command : command
+elab_rules : command
+  | `(pdd_case $f $tag $c) => do
+    let path := f.getString
+    appendLine path s!"START\t{tag.getString}"
+    let before := (← get).messages
+    modify fun s => { s with messages := {} }
+    elabCommand c
+    let msgs := (← get).messages
+    let mut arr : Array Json := #[]
+    for m in msgs.toList do
+      let sev := match m.severity with
+        | .error => "error" | .warning => "warning" | .information => "info"
+      arr := arr.push (Json.mkObj [("severity", sev), ("text", ← m.data.toString)])
+    appendLine path (Json.compress (Json.mkObj [("tag", tag.getString), ("messages", Json.arr arr)]))
+    modify fun s => { s with messages := before ++ msgs }
 
 end PDD

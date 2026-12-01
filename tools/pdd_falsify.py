@@ -2,8 +2,9 @@
 """Break-it-first: search for counterexamples to spec obligations by running extracted code.
 
 For each obligation (default: approved & unproven = the prover's queue; --all: every obligation)
-generate `.lake/falsify/<doc>_<Rn>.lean` that unfolds the spec and its doc's @[req] predicates and
-runs `plausible`. Outcomes:
+build its testing variant (PDD.Exec: unfold @[req] defs, oracles, generators, `decide`) and run
+`plausible`. All obligations of a doc share one Lean file per phase (.lake/falsify/<doc>_<phase>.lean;
+phases small/trivial/edge run in parallel). Outcomes:
   PASS        no counterexample in N random tests (evidence, not proof)
   PASS*       small-value phase passed, edge-value phase timed out (inconclusive, often an
               expensive precondition such as `n!` for huge n)
@@ -14,7 +15,7 @@ runs `plausible`. Outcomes:
               never hold on random inputs without @[pdd_gen]) → add oracle/generator, or prove directly
 Exit: 1 if any COUNTER/DIVERGE?, else 0.
 """
-import json, os, pathlib, re, signal, subprocess, sys
+import json, os, pathlib, re, signal, subprocess, sys, time
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 REPORT = ROOT / ".lake" / "falsify" / "spec-report.json"   # spec-only (no proofs needed)
@@ -28,69 +29,139 @@ def mentions_code(r):
     """Does the obligation talk about the extracted Rust code (a triple / refinement)?"""
     s = r["statement"]
     return "WP.spec" in s or "⦃" in s or "PDD.Implements" in s or "PDD.Equivalent" in s
-_baseline = {}
 
-def baseline(mod):
-    """Wall time to just load the imports (dominant on slow disks); added to every timeout."""
-    if mod not in _baseline:
-        OUT.mkdir(parents=True, exist_ok=True)
-        f = OUT / f"_load_{mod}.lean"
-        f.write_text(f"import {mod}\nimport PDD.Exec\n")
-        t = time.time()
-        subprocess.run(["lake", "env", "lean", str(f)], cwd=ROOT, capture_output=True)
-        _baseline[mod] = time.time() - t
-    return _baseline[mod]
+# ---------------------------------------------------------------------------------------------
+# Batched runner (TF.1): one Lean process per (doc, phase) instead of per (spec, phase); the
+# three phases run in parallel. Imports (~60 s with Mathlib) are paid once per phase, not per spec.
+# Each case is wrapped in `pdd_case` (PDD.Exec), which streams START/result lines to a progress
+# file; a watchdog kills the process when one case exceeds `timeout`, records DIVERGE? for it and
+# restarts the batch with the remaining cases.
+# ---------------------------------------------------------------------------------------------
+PHASES = ("small", "trivial", "edge")
+_lean_path = None
 
-def run(r, preds, n, timeout):
-    """Phase 1 (small values) then phase 2 (edge values)."""
-    s1, d1 = run_phase(r, preds, n, timeout, small=True)
-    if s1 != "PASS":
-        return s1, "[small values] " + d1
-    if mentions_code(r):
-        # vacuity: does the spec also hold when the code is replaced by `ok default`?
-        sv, _ = run_phase(r, preds, n, timeout, small=True, trivial=True)
-        TRIVIAL_PASS[r["req"]] = (sv == "PASS")
-    s2, d2 = run_phase(r, preds, n, timeout, small=False)
-    if s2 == "DIVERGE?":   # small inputs all fine → probably just an expensive check
-        return "PASS*", f"{d1} on small values; edge-value phase inconclusive ({d2})"
-    return s2, ("[edge values] " + d2) if s2 != "PASS" else f"{d1} small + {n} edge-biased"
+def lean_path():
+    global _lean_path
+    if _lean_path is None:
+        _lean_path = subprocess.run(["lake", "env", "printenv", "LEAN_PATH"], cwd=ROOT,
+                                    capture_output=True, text=True).stdout.strip()
+    return _lean_path
 
-def run_phase(r, preds, n, timeout, small, trivial=False):
-    doc, rid = r["req"].split("#")
-    mod = r["spec"].rsplit(".", 1)[0]          # Spec.BinarySearch
-    # PDD.Exec builds the testing variant: unfold specs, use registered oracles/generators,
-    # normalise quantifiers; `trivial` replaces the Rust functions by `ok default` (vacuity).
-    src = f"""import {mod}
-import PDD.Exec
-open Aeneas Aeneas.Std PDD.Falsify{" PDD.Falsify.Small" if small else ""}
-set_option synthInstance.maxSize 4096
-set_option synthInstance.maxHeartbeats 400000
-pdd_exec_def _pdd_t := {r['spec']}{" trivial" if trivial else ""}
-example : _pdd_t := by
-  unfold _pdd_t
-  plausible (config := {{ numInst := {n}, maxSize := 12 }})
-"""
-    OUT.mkdir(parents=True, exist_ok=True)
-    f = OUT / f"{doc}_{rid}_{'small' if small else 'edge'}{'_trivial' if trivial else ''}.lean"; f.write_text(src)
-    # own process group: on timeout kill lake AND its lean child (else pipes stay open → hang)
-    p = subprocess.Popen(["lake", "env", "lean", str(f)], cwd=ROOT, stdout=subprocess.PIPE,
-                         stderr=subprocess.STDOUT, text=True, start_new_session=True)
-    try:
-        out, _ = p.communicate(timeout=timeout + 1.5 * baseline(mod))
-    except subprocess.TimeoutExpired:
-        os.killpg(p.pid, signal.SIGKILL); p.communicate()
-        return "DIVERGE?", f"no result within {timeout}s of test time (non-termination or very slow code)"
+def case_src(r, phase, n, prog, idx):
+    rid = r["req"].split("#")[1]
+    t = f"_pdd_{rid}_{phase}"
+    opens = "open PDD.Falsify.Small in\n" if phase in ("small", "trivial") else ""
+    return (f'pdd_case "{prog}" "def:{r["req"]}"\n'
+            f'pdd_exec_def {t} := {r["spec"]}{" trivial" if phase == "trivial" else ""}\n'
+            f'pdd_case "{prog}" "{r["req"]}"\n{opens}'
+            f'example : {t} := by\n  unfold {t}\n'
+            f'  plausible (config := {{ numInst := {n}, maxSize := 12 }})\n')
+
+def classify(msgs):
+    out = "\n".join(m["text"] for m in msgs)
     if "Found a counter-example" in out or "Found problems" in out:
         m = re.search(r"Found a counter-example!\n(.*?)-------", out, re.S)
         return "COUNTER", (m.group(1) if m else out).strip()
     if "deep recursion" in out or "stack overflow" in out:
         return "DIVERGE?", "interpreter stack overflow while running the code (likely non-termination)"
     if "Unable to find a counter-example" in out:
-        return "PASS", f"{n} random tests"
+        return "PASS", ""
     if "Gave up" in out or "gave up" in out:
         return "UNTESTABLE", "preconditions almost never hold on random inputs → add a @[pdd_gen] generator"
-    errs = [l for l in out.splitlines() if "error" in l][:3]
-    return "UNTESTABLE", "\n".join(errs) or out.strip()[:400]
+    errs = [m["text"] for m in msgs if m["severity"] == "error"][:3]
+    return "UNTESTABLE", "\n".join(errs)[:400] or out.strip()[:400] or "no result"
+
+def matrix_header(mod):
+    """Specs over Mathlib `Matrix`: instance search can't see that a matrix *variable* applied to
+    indices (`A i j`) is a function, so `∀ i j, A i j ≤ …` / `A = B` aren't found `Decidable`.
+    Making `Matrix` reducible in the (testing-only) batch file fixes it; proofs are unaffected."""
+    src = ROOT / "spec" / (mod.replace(".", "/") + ".lean")
+    if src.exists() and "Matrix" in src.read_text():
+        return "set_option allowUnsafeReducibility true\nattribute [local reducible] Matrix\n"
+    return ""
+
+def run_batch(doc, mod, reqs, phase, n, timeout, startup=900):
+    """Run all `reqs` of one doc in one phase; returns {req: (status, detail)}."""
+    OUT.mkdir(parents=True, exist_ok=True)
+    results, todo, defs_failed = {}, list(reqs), {}
+    while todo:
+        prog = OUT / f"{doc}_{phase}.progress.jsonl"
+        prog.write_text("")
+        f = OUT / f"{doc}_{phase}.lean"
+        f.write_text(f"import {mod}\nimport PDD.Exec\nopen Aeneas Aeneas.Std PDD.Falsify\n"
+                     "set_option synthInstance.maxSize 4096\n"
+                     "set_option synthInstance.maxHeartbeats 400000\n"
+                     + matrix_header(mod)
+                     + "".join(case_src(r, phase, n, prog, i) for i, r in enumerate(todo)))
+        p = subprocess.Popen(["lean", str(f)], cwd=ROOT, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, start_new_session=True,
+                             env=dict(os.environ, LEAN_PATH=lean_path()))
+        t0 = time.time(); current = None; hung = None
+        first_seen = {}   # tag -> wall time its START line was first observed (file is re-read)
+        while True:
+            done = p.poll() is not None
+            for line in prog.read_text().splitlines():
+                if line.startswith("START\t"):
+                    tag = line[6:]
+                    first_seen.setdefault(tag, time.time())
+                    current = None if (tag.startswith("def:") or tag in results) else tag
+                    continue
+                j = json.loads(line)
+                if j["tag"].startswith("def:"):
+                    if any(m["severity"] == "error" for m in j["messages"]):
+                        defs_failed[j["tag"][4:]] = "\n".join(m["text"] for m in j["messages"])[:400]
+                elif j["tag"] not in results:
+                    results[j["tag"]] = classify(j["messages"])
+                    if j["tag"] == current: current = None
+            if done: break
+            now = time.time()
+            if current and now - first_seen[current] > timeout:
+                hung = current
+            elif not current and not results and now - t0 > startup:
+                hung = "__startup__"
+            if hung:
+                os.killpg(p.pid, signal.SIGKILL); p.wait(); break
+            time.sleep(0.5)
+        if hung == "__startup__":
+            for r in todo: results.setdefault(r["req"], ("UNTESTABLE", "batch did not start (import/elaboration too slow)"))
+        elif hung:
+            results[hung] = ("DIVERGE?", f"no result within {timeout}s of test time (non-termination or very slow code)")
+        elif current:   # process died mid-case (e.g. native stack overflow)
+            results[current] = ("DIVERGE?", "Lean process crashed while running this case (likely non-termination)")
+        for k, v in defs_failed.items():
+            if results.get(k, ("UNTESTABLE",))[0] == "UNTESTABLE":
+                results[k] = ("UNTESTABLE", v)
+        rest = [r for r in todo if r["req"] not in results]
+        if len(rest) == len(todo):     # no progress at all → give up on the rest
+            for r in rest: results[r["req"]] = ("UNTESTABLE", "no result (batch failed)")
+            rest = []
+        todo = rest
+    return results
+
+def run_doc(doc, mod, reqs, n, timeout):
+    """All phases in parallel; combine as before: small → (vacuity) → edge."""
+    from concurrent.futures import ThreadPoolExecutor
+    code = [r for r in reqs if mentions_code(r)]
+    with ThreadPoolExecutor(3) as ex:
+        futs = {ph: ex.submit(run_batch, doc, mod, rs, ph, n, timeout)
+                for ph, rs in (("small", reqs), ("trivial", code), ("edge", reqs)) if rs}
+        res = {ph: f.result() for ph, f in futs.items()}
+    out = {}
+    for r in reqs:
+        k = r["req"]
+        s1, d1 = res["small"][k]
+        if s1 != "PASS":
+            out[k] = (s1, "[small values] " + d1); continue
+        if k in res.get("trivial", {}):
+            TRIVIAL_PASS[k] = res["trivial"][k][0] == "PASS"
+        s2, d2 = res["edge"][k]
+        if s2 == "DIVERGE?":
+            out[k] = ("PASS*", f"{n} random tests on small values; edge-value phase inconclusive ({d2})")
+        elif s2 == "PASS":
+            out[k] = ("PASS", f"{n} random tests small + {n} edge-biased")
+        else:
+            out[k] = (s2, "[edge values] " + d2)
+    return out
 
 MAIN = {}
 TRIVIAL_PASS = {}
@@ -107,17 +178,27 @@ def main(args):
         if r.get("kind") == "predicate":
             preds.setdefault(r["req"].split("#")[0], []).append(r["spec"])
     bad = 0
+    sel = []
     for r in sorted(report, key=lambda r: r["req"]):
         doc = r["req"].split("#")[0]
         if r.get("kind") == "predicate": continue
         if only and doc != only[0] and r["req"] != only[0]: continue
         proven = MAIN.get(r["req"], {}).get("proven", False)
         if not allflag and not (approval_state(r) == "approved" and not proven): continue
-        status, detail = run(r, preds.get(doc, []), n, timeout)
-        icon = {"PASS": "✔", "PASS*": "✔", "VACUOUS?": "⚠", "COUNTER": "✖", "DIVERGE?": "✖", "UNTESTABLE": "?"}[status]
-        print(f"{icon} {status:10} {r['req']}  ({r['spec']})")
-        for line in detail.splitlines(): print(f"      {line}")
-        bad += status in ("COUNTER", "DIVERGE?")
+        sel.append(r)
+    docs = {}
+    for r in sel: docs.setdefault(r["req"].split("#")[0], []).append(r)
+    for doc, reqs in docs.items():
+        mod = reqs[0]["spec"].rsplit(".", 1)[0]
+        t = time.time()
+        res = run_doc(doc, mod, reqs, n, timeout)
+        print(f"── {doc}: {len(reqs)} obligations, {time.time() - t:.0f}s")
+        for r in reqs:
+            status, detail = res[r["req"]]
+            icon = {"PASS": "✔", "PASS*": "✔", "VACUOUS?": "⚠", "COUNTER": "✖", "DIVERGE?": "✖", "UNTESTABLE": "?"}[status]
+            print(f"{icon} {status:10} {r['req']}  ({r['spec']})")
+            for line in detail.splitlines(): print(f"      {line}")
+            bad += status in ("COUNTER", "DIVERGE?")
     # Vacuity, judged per Rust function over all its tested specs in the doc: if *every* spec
     # about f still holds when f returns a trivial default, the requirements don't pin f down.
     import collections

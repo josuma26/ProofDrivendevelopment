@@ -4,3 +4,4 @@ import Spec.DijkstraMedium
 import Spec.DijkstraPrecise
 import Spec.DijkstraVague
 import Spec.Factorial
+import Spec.Fixmat
