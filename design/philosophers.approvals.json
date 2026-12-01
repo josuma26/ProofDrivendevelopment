@@ -3,63 +3,72 @@
     "at": "2026-12-01T16:34:13",
     "by": "josesulaimanmanzur",
     "decision": "approved",
-    "hash": "a7d41da903b219fe",
-    "note": ""
+    "hash": "a696535023a291a0",
+    "note": "[migrated to v2 hash: dependencies as of 2026-12-01T18:47:46]",
+    "scheme": 2
   },
   "R1": {
     "at": "2026-12-01T16:34:13",
     "by": "josesulaimanmanzur",
     "decision": "approved",
-    "hash": "ea79de9146d7319f",
-    "note": ""
+    "hash": "56f7e3979761a020",
+    "note": "[migrated to v2 hash: dependencies as of 2026-12-01T18:47:46]",
+    "scheme": 2
   },
   "R2": {
     "at": "2026-12-01T16:34:13",
     "by": "josesulaimanmanzur",
     "decision": "approved",
-    "hash": "5fcfa50602a5f127",
-    "note": ""
+    "hash": "96cb1222244e96a5",
+    "note": "[migrated to v2 hash: dependencies as of 2026-12-01T18:47:46]",
+    "scheme": 2
   },
   "R3": {
     "at": "2026-12-01T16:34:13",
     "by": "josesulaimanmanzur",
     "decision": "approved",
-    "hash": "1f50522af1509b63",
-    "note": ""
+    "hash": "f734f53d83e75354",
+    "note": "[migrated to v2 hash: dependencies as of 2026-12-01T18:47:46]",
+    "scheme": 2
   },
   "R4": {
     "at": "2026-12-01T16:34:13",
     "by": "josesulaimanmanzur",
     "decision": "approved",
-    "hash": "3d28ada74bbecfda",
-    "note": ""
+    "hash": "0b22957f4e7a5661",
+    "note": "[migrated to v2 hash: dependencies as of 2026-12-01T18:47:46]",
+    "scheme": 2
   },
   "R5": {
     "at": "2026-12-01T16:34:13",
     "by": "josesulaimanmanzur",
     "decision": "approved",
-    "hash": "0ee6b85c8938e8a8",
-    "note": ""
+    "hash": "fe3476dff2b51edc",
+    "note": "[migrated to v2 hash: dependencies as of 2026-12-01T18:47:46]",
+    "scheme": 2
   },
   "R6": {
     "at": "2026-12-01T16:34:13",
     "by": "josesulaimanmanzur",
     "decision": "approved",
-    "hash": "5e73f49bb4c03d27",
-    "note": ""
+    "hash": "28ca8d3254c72342",
+    "note": "[migrated to v2 hash: dependencies as of 2026-12-01T18:47:46]",
+    "scheme": 2
   },
   "R7": {
     "at": "2026-12-01T16:34:13",
     "by": "josesulaimanmanzur",
     "decision": "approved",
-    "hash": "dadfd09f797a3946",
-    "note": ""
+    "hash": "8130fa963ad64ebf",
+    "note": "[migrated to v2 hash: dependencies as of 2026-12-01T18:47:46]",
+    "scheme": 2
   },
   "R8": {
     "at": "2026-12-01T16:34:13",
     "by": "josesulaimanmanzur",
     "decision": "approved",
-    "hash": "e99fc6eb5bc955e8",
-    "note": ""
+    "hash": "ac57c142c501058d",
+    "note": "[migrated to v2 hash: dependencies as of 2026-12-01T18:47:46]",
+    "scheme": 2
   }
 }

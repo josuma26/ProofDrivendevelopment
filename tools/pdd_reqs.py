@@ -47,8 +47,19 @@ def load_report():
         return {}
     return {r["req"]: r for r in json.loads(REPORT.read_text())}
 
-def spec_hash(r) -> str:
+def dep_names(r):
+    """Names of the spec definitions a statement depends on (first line of each entry)."""
+    return [l.split(" := ")[0] for l in r.get("deps", "").splitlines()
+            if l.startswith("Spec.") and " := " in l]
+
+def spec_hash_v1(r) -> str:
+    """Legacy: statement + docstring only (dependencies not covered)."""
     return hashlib.sha256((norm(r["statement"]) + "\n" + norm(r["doc"])).encode()).hexdigest()[:16]
+
+def spec_hash(r) -> str:
+    """Statement + docstring + the spec definitions it depends on (TR.1)."""
+    return hashlib.sha256((norm(r["statement"]) + "\n" + norm(r["doc"]) + "\n" +
+                           norm(r.get("deps", ""))).encode()).hexdigest()[:16]
 
 def approvals_path(doc): return DESIGN / f"{doc}.approvals.json"
 
@@ -59,13 +70,40 @@ def load_approvals(doc):
 def save_approvals(doc, a):
     approvals_path(doc).write_text(json.dumps(a, indent=2, sort_keys=True) + "\n")
 
+def _current_hash(a, r):
+    """Hash under the scheme the approval was recorded with (v1 = legacy, no dependencies)."""
+    return spec_hash(r) if a.get("scheme") == 2 else spec_hash_v1(r)
+
 def approval_state(r):
     """'approved' | 'changed' | 'unapproved' | 'rejected' for a report entry."""
     doc, rid = r["req"].split("#")
     a = load_approvals(doc).get(rid)
     if a is None: return "unapproved"
-    if a.get("decision") == "rejected" and a["hash"] == spec_hash(r): return "rejected"
-    return "approved" if a["hash"] == spec_hash(r) else "changed"
+    if a.get("decision") == "rejected" and a["hash"] == _current_hash(a, r): return "rejected"
+    return "approved" if a["hash"] == _current_hash(a, r) else "changed"
+
+def is_legacy(r):
+    doc, rid = r["req"].split("#")
+    a = load_approvals(doc).get(rid)
+    return a is not None and a.get("scheme") != 2
+
+def migrate(args) -> int:
+    """Upgrade legacy approvals (v1 hash: statement + docstring) whose v1 hash still matches to the
+    v2 scheme (also covering dependencies), accepting the dependencies as they are *now*. Prints
+    every upgraded approval; review them if a dependency changed after the original approval."""
+    n = 0
+    for k, r in sorted(load_report().items()):
+        doc, rid = k.split("#")
+        a = load_approvals(doc)
+        e = a.get(rid)
+        if e and e.get("scheme") != 2 and e["hash"] == spec_hash_v1(r):
+            e["hash"], e["scheme"] = spec_hash(r), 2
+            e["note"] = (e.get("note", "") + " [migrated to v2 hash: dependencies as of " +
+                         datetime.datetime.now().isoformat(timespec="seconds") + "]").strip()
+            save_approvals(doc, a); n += 1
+            print(f"↑ {k}  ({len(dep_names(r))} dependencies)")
+    print(f"{n} approvals migrated")
+    return 0
 
 def reqs_index():
     out = {}
@@ -83,11 +121,14 @@ def show(r, req):
         print(f"  requirement : {req.get('statement','')}")
     print(f"  spec says   : {r['doc']}")
     print("  Lean        : " + r["statement"].replace("\n", "\n                "))
+    names = [n.split(".")[-1] for n in dep_names(r) if not n.split(".")[-1].startswith(("match_", "inst", "casesOn", "rec", "ctorIdx", "_"))]
+    if names:
+        print("  depends on  : " + ", ".join(names) + "  (covered by the approval)")
 
 def record(r, decision, note="", by=None):
     doc, rid = r["req"].split("#")
     a = load_approvals(doc)
-    a[rid] = {"hash": spec_hash(r), "decision": decision, "by": by or getpass.getuser(),
+    a[rid] = {"hash": spec_hash(r), "scheme": 2, "decision": decision, "by": by or getpass.getuser(),
               "at": datetime.datetime.now().isoformat(timespec="seconds"), "note": note}
     save_approvals(doc, a)
 
@@ -186,10 +227,13 @@ def main() -> int:
     for s in ok: print("✔", s)
     for s in open_items: print("⚠", s)
     for s in errors: print("✖", s)
+    legacy = [k for k, r in report.items() if is_legacy(r) and approval_state(r) == "approved"]
+    if legacy:
+        print(f"ℹ {len(legacy)} legacy approvals do not cover their dependencies → tools/pdd migrate")
     print(f"\n{len(ok)} proven · {len(open_items)} open · {len(errors)} errors")
     return 1 if errors else (2 if open_items else 0)
 
 if __name__ == "__main__":
     cmd, rest = (sys.argv[1], sys.argv[2:]) if len(sys.argv) > 1 else ("check", [])
     if cmd == "hash": print(doc_hash(pathlib.Path(rest[0]))); sys.exit(0)
-    sys.exit({"review": review, "approve": approve, "reject": reject, "pending": pending}.get(cmd, lambda _: main())(rest))
+    sys.exit({"review": review, "approve": approve, "reject": reject, "pending": pending, "migrate": migrate}.get(cmd, lambda _: main())(rest))

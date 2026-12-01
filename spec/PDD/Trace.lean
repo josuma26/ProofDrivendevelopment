@@ -47,6 +47,10 @@ structure ReqStatus where
   statement : String
   /-- "obligation" (a Prop to prove) or "predicate" (definition/assumption, nothing to prove) -/
   kind : String
+  /-- the spec-level definitions the statement depends on (transitively, modules under `Spec`),
+  pretty-printed; part of the approval hash so that changing e.g. a step relation invalidates
+  approvals of invariants about it -/
+  deps : String
   proofs : Array Name
   proven : Bool
   deriving ToJson
@@ -54,6 +58,28 @@ structure ReqStatus where
 def usesSorry (n : Name) : CommandElabM Bool := do
   let axs ← liftCoreM (collectAxioms n)
   return axs.contains ``sorryAx
+
+/-- Definitions from `Spec.*` modules that `n` uses, transitively (excluding `n`), sorted by name.
+Extracted code (`Gen.*`) and the framework (`PDD.*`) are not included: code changes are checked by
+proofs, and the framework is reviewed separately. -/
+def specDeps (env : Environment) (n : Name) : Array Name := Id.run do
+  let inSpec (c : Name) : Bool :=
+    match env.getModuleIdxFor? c with
+    | some idx => (env.header.moduleNames[idx.toNat]!).getRoot == `Spec
+    | none => false
+  let mut seen : Std.HashSet Name := {}
+  let mut todo : Array Name := #[n]
+  let mut out : Array Name := #[]
+  while h : 0 < todo.size do
+    let c := todo[todo.size - 1]
+    todo := todo.pop
+    let some ci := env.find? c | continue
+    for d in (ci.value?.map (·.getUsedConstants)).getD #[] do
+      if !seen.contains d && inSpec d && d != n then
+        seen := seen.insert d
+        out := out.push d
+        todo := todo.push d
+  return out.qsort (·.toString < ·.toString)
 
 def computeReport : CommandElabM (Array ReqStatus) := do
   let env ← getEnv
@@ -80,8 +106,15 @@ def computeReport : CommandElabM (Array ReqStatus) := do
     let isPred := match env.find? s with
       | some ci => ci.type.isForall
       | none => false
+    let mut deps : Array String := #[]
+    for d in specDeps env s do
+      if let some (.defnInfo dd) := env.find? d then
+        let v ← liftTermElabM do
+          return toString (← withOptions (pp.fieldNotation.set · false) (ppExpr dd.value))
+        deps := deps.push s!"{d} := {v}"
     out := out.push { req := r, spec := s, doc, statement := stmt,
-                      kind := if isPred then "predicate" else "obligation", proofs := ps, proven := ok }
+                      kind := if isPred then "predicate" else "obligation", proofs := ps, proven := ok,
+                      deps := "\n".intercalate deps.toList }
   return out.qsort (·.req < ·.req)
 
 elab "#pdd_report" path:(str)? : command => do

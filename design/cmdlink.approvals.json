@@ -3,175 +3,200 @@
     "at": "2026-12-01T17:18:21",
     "by": "claude (delegated by josesulaimanmanzur)",
     "decision": "approved",
-    "hash": "fb7afd635e0eb7c1",
-    "note": "reviewed: faithful to the doc"
+    "hash": "eda8fe08a3d4fe00",
+    "note": "reviewed: faithful to the doc [migrated to v2 hash: dependencies as of 2026-12-01T18:47:46]",
+    "scheme": 2
   },
   "R10": {
     "at": "2026-12-01T17:22:04",
     "by": "claude (delegated by josesulaimanmanzur)",
     "decision": "approved",
-    "hash": "e9f374c056992f1b",
-    "note": "reviewed: faithful to the doc"
+    "hash": "6e951bf793376928",
+    "note": "reviewed: faithful to the doc [migrated to v2 hash: dependencies as of 2026-12-01T18:47:46]",
+    "scheme": 2
   },
   "R11": {
     "at": "2026-12-01T17:22:24",
     "by": "claude (delegated by josesulaimanmanzur)",
     "decision": "approved",
-    "hash": "246293a85d7cdc7c",
-    "note": "reviewed: faithful to the doc"
+    "hash": "2b2ccb0673493c0c",
+    "note": "reviewed: faithful to the doc [migrated to v2 hash: dependencies as of 2026-12-01T18:47:46]",
+    "scheme": 2
   },
   "R12": {
     "at": "2026-12-01T17:22:44",
     "by": "claude (delegated by josesulaimanmanzur)",
     "decision": "approved",
-    "hash": "90f435d015877fb8",
-    "note": "reviewed: faithful to the doc"
+    "hash": "dbdebcb69771067c",
+    "note": "reviewed: faithful to the doc [migrated to v2 hash: dependencies as of 2026-12-01T18:47:46]",
+    "scheme": 2
   },
   "R13": {
     "at": "2026-12-01T17:23:05",
     "by": "claude (delegated by josesulaimanmanzur)",
     "decision": "approved",
-    "hash": "e618964d831dcb72",
-    "note": "reviewed: faithful to the doc"
+    "hash": "b93f4b7afb672c08",
+    "note": "reviewed: faithful to the doc [migrated to v2 hash: dependencies as of 2026-12-01T18:47:46]",
+    "scheme": 2
   },
   "R14": {
     "at": "2026-12-01T17:23:26",
     "by": "claude (delegated by josesulaimanmanzur)",
     "decision": "approved",
-    "hash": "fe4e8258b5fa98db",
-    "note": "reviewed: faithful to the doc"
+    "hash": "a8738a9a746c5fcb",
+    "note": "reviewed: faithful to the doc [migrated to v2 hash: dependencies as of 2026-12-01T18:47:46]",
+    "scheme": 2
   },
   "R15": {
     "at": "2026-12-01T17:23:53",
     "by": "claude (delegated by josesulaimanmanzur)",
     "decision": "approved",
-    "hash": "6d8e3e1431355ac7",
-    "note": "reviewed: faithful to the doc"
+    "hash": "6a17deffa8462419",
+    "note": "reviewed: faithful to the doc [migrated to v2 hash: dependencies as of 2026-12-01T18:47:46]",
+    "scheme": 2
   },
   "R16": {
     "at": "2026-12-01T17:24:20",
     "by": "claude (delegated by josesulaimanmanzur)",
     "decision": "approved",
-    "hash": "e844de16bb1d63c3",
-    "note": "reviewed: faithful to the doc"
+    "hash": "7442b2e7c57966d3",
+    "note": "reviewed: faithful to the doc [migrated to v2 hash: dependencies as of 2026-12-01T18:47:46]",
+    "scheme": 2
   },
   "R17": {
     "at": "2026-12-01T17:26:01",
     "by": "claude (delegated by josesulaimanmanzur)",
     "decision": "approved",
-    "hash": "6ef9b0a8946f988f",
-    "note": "F3: true by construction of the model (sends need room); meaningful for the code via R25 (implementation refines system)"
+    "hash": "fe95927b6ed60c7e",
+    "note": "F3: true by construction of the model (sends need room); meaningful for the code via R25 (implementation refines system) [migrated to v2 hash: dependencies as of 2026-12-01T18:47:46]",
+    "scheme": 2
   },
   "R18": {
     "at": "2026-12-01T17:26:42",
     "by": "claude (delegated by josesulaimanmanzur)",
     "decision": "approved",
-    "hash": "90212ba2caf33e9b",
-    "note": "F4: faithful but weaker than 'velocity = latest accepted command'; R16/R25 pin the exact behaviour"
+    "hash": "b70de97e3470aadc",
+    "note": "F4: faithful but weaker than 'velocity = latest accepted command'; R16/R25 pin the exact behaviour [migrated to v2 hash: dependencies as of 2026-12-01T18:47:46]",
+    "scheme": 2
   },
   "R19": {
     "at": "2026-12-01T17:24:41",
     "by": "claude (delegated by josesulaimanmanzur)",
     "decision": "approved",
-    "hash": "2d048a2fcabef7a3",
-    "note": "reviewed: faithful to the doc"
+    "hash": "483559e3ed0f78a1",
+    "note": "reviewed: faithful to the doc [migrated to v2 hash: dependencies as of 2026-12-01T18:47:46]",
+    "scheme": 2
   },
   "R2": {
     "at": "2026-12-01T17:19:43",
     "by": "claude (delegated by josesulaimanmanzur)",
     "decision": "approved",
-    "hash": "5395bd5841bf06d2",
-    "note": "reviewed: faithful to the doc"
+    "hash": "01f4a8b1f1b012bf",
+    "note": "reviewed: faithful to the doc [migrated to v2 hash: dependencies as of 2026-12-01T18:47:46]",
+    "scheme": 2
   },
   "R20": {
     "at": "2026-12-01T17:25:01",
     "by": "claude (delegated by josesulaimanmanzur)",
     "decision": "approved",
-    "hash": "83bd6350ed9388a4",
-    "note": "reviewed: faithful to the doc"
+    "hash": "5d41a04a7b97838c",
+    "note": "reviewed: faithful to the doc [migrated to v2 hash: dependencies as of 2026-12-01T18:47:46]",
+    "scheme": 2
   },
   "R21": {
     "at": "2026-12-01T17:25:21",
     "by": "claude (delegated by josesulaimanmanzur)",
     "decision": "approved",
-    "hash": "71ccf1db25cd925c",
-    "note": "reviewed: faithful to the doc"
+    "hash": "e8dcaf10f7c7b946",
+    "note": "reviewed: faithful to the doc [migrated to v2 hash: dependencies as of 2026-12-01T18:47:46]",
+    "scheme": 2
   },
   "R22": {
     "at": "2026-12-01T17:25:41",
     "by": "claude (delegated by josesulaimanmanzur)",
     "decision": "approved",
-    "hash": "029bfeffb12cead2",
-    "note": "reviewed: faithful to the doc"
+    "hash": "96d993a0a9540a22",
+    "note": "reviewed: faithful to the doc [migrated to v2 hash: dependencies as of 2026-12-01T18:47:46]",
+    "scheme": 2
   },
   "R23": {
     "at": "2026-12-01T17:26:22",
     "by": "claude (delegated by josesulaimanmanzur)",
     "decision": "approved",
-    "hash": "7abb25f03a9209be",
-    "note": "F3: first conjunct true by construction (estop unguarded); code-level evidence via R16 + R25"
+    "hash": "e8913fd703779c25",
+    "note": "F3: first conjunct true by construction (estop unguarded); code-level evidence via R16 + R25 [migrated to v2 hash: dependencies as of 2026-12-01T18:47:46]",
+    "scheme": 2
   },
   "R25": {
     "at": "2026-12-01T17:31:45",
     "by": "claude (delegated by josesulaimanmanzur)",
     "decision": "approved",
-    "hash": "e4f61ed3ff624402",
-    "note": "F2: links code to model; checked: init matches R2 (op id, V, seq 0), refused pushes are stutters, ghost history identical"
+    "hash": "474c27042ef4fffa",
+    "note": "F2: links code to model; checked: init matches R2 (op id, V, seq 0), refused pushes are stutters, ghost history identical [migrated to v2 hash: dependencies as of 2026-12-01T18:47:46]",
+    "scheme": 2
   },
   "R26": {
     "at": "2026-12-01T17:32:06",
     "by": "claude (delegated by josesulaimanmanzur)",
     "decision": "approved",
-    "hash": "616d2e3fd63c9799",
-    "note": "consequence of R17\u2013R22 + R25, stated for traceability"
+    "hash": "f890d077e1daf5d7",
+    "note": "consequence of R17\u2013R22 + R25, stated for traceability [migrated to v2 hash: dependencies as of 2026-12-01T18:47:46]",
+    "scheme": 2
   },
   "R27": {
     "at": "2026-12-01T17:32:27",
     "by": "claude (delegated by josesulaimanmanzur)",
     "decision": "approved",
-    "hash": "819cb16825a8b6c1",
-    "note": "F6: crash-freedom in reachable states (refinement over ok-results hides panics)"
+    "hash": "4937c22c2989ea41",
+    "note": "F6: crash-freedom in reachable states (refinement over ok-results hides panics) [migrated to v2 hash: dependencies as of 2026-12-01T18:47:46]",
+    "scheme": 2
   },
   "R3": {
     "at": "2026-12-01T17:31:24",
     "by": "claude (delegated by josesulaimanmanzur)",
     "decision": "approved",
-    "hash": "2a1d60cdeab73c36",
-    "note": "revised per F1: every operator transmission recorded; enqueued only with room"
+    "hash": "2ec9a597692cc7fd",
+    "note": "revised per F1: every operator transmission recorded; enqueued only with room [migrated to v2 hash: dependencies as of 2026-12-01T18:47:46]",
+    "scheme": 2
   },
   "R4": {
     "at": "2026-12-01T17:20:10",
     "by": "claude (delegated by josesulaimanmanzur)",
     "decision": "approved",
-    "hash": "1cd4ca7b1c541a0d",
-    "note": "reviewed: faithful to the doc"
+    "hash": "be11d96c9e612fcc",
+    "note": "reviewed: faithful to the doc [migrated to v2 hash: dependencies as of 2026-12-01T18:47:46]",
+    "scheme": 2
   },
   "R5": {
     "at": "2026-12-01T17:20:37",
     "by": "claude (delegated by josesulaimanmanzur)",
     "decision": "approved",
-    "hash": "393203fcc90bc405",
-    "note": "reviewed: faithful to the doc"
+    "hash": "7f8f17a1975c5359",
+    "note": "reviewed: faithful to the doc [migrated to v2 hash: dependencies as of 2026-12-01T18:47:46]",
+    "scheme": 2
   },
   "R7": {
     "at": "2026-12-01T17:21:01",
     "by": "claude (delegated by josesulaimanmanzur)",
     "decision": "approved",
-    "hash": "804e604c93408d1c",
-    "note": "reviewed: faithful to the doc"
+    "hash": "4224ccb1156702fb",
+    "note": "reviewed: faithful to the doc [migrated to v2 hash: dependencies as of 2026-12-01T18:47:46]",
+    "scheme": 2
   },
   "R8": {
     "at": "2026-12-01T17:21:23",
     "by": "claude (delegated by josesulaimanmanzur)",
     "decision": "approved",
-    "hash": "675ac3359ad2b679",
-    "note": "reviewed: faithful to the doc"
+    "hash": "8f0fd59aae600930",
+    "note": "reviewed: faithful to the doc [migrated to v2 hash: dependencies as of 2026-12-01T18:47:46]",
+    "scheme": 2
   },
   "R9": {
     "at": "2026-12-01T17:21:44",
     "by": "claude (delegated by josesulaimanmanzur)",
     "decision": "approved",
-    "hash": "d63089049dc17326",
-    "note": "reviewed: faithful to the doc"
+    "hash": "cf92fdab62852f71",
+    "note": "reviewed: faithful to the doc [migrated to v2 hash: dependencies as of 2026-12-01T18:47:46]",
+    "scheme": 2
   }
 }

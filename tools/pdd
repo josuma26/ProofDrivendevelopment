@@ -58,7 +58,7 @@ case $cmd in
     python3 "$ROOT/tools/pdd_falsify.py" ${crates[@]+"${crates[@]}"} ;;
   panics)
     "$0" report >/dev/null 2>&1 || true; python3 "$ROOT/tools/pdd_panics.py" ;;
-  review|approve|reject|pending)
+  review|approve|reject|pending|migrate)
     (cd "$ROOT" && lake build PDD Gen Spec Proofs >/dev/null 2>&1; lake env lean Report.lean >/dev/null 2>&1)
     python3 "$ROOT/tools/pdd_reqs.py" "$cmd" ${crates[@]+"${crates[@]}"} ;;
   *) cat <<USAGE; exit 64 ;;
