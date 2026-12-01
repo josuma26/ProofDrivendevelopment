@@ -2,7 +2,7 @@
      IDs are stable: a requirement keeps its ID while its source quote still matches. -->
 # Requirements: fixmat
 source: design/fixmat.md
-source-hash: d7d88c51cc91c3d1
+source-hash: a79d94d06f07cc7c
 
 ## R1
 - kind: definition
@@ -165,4 +165,18 @@ source-hash: d7d88c51cc91c3d1
 - source: "Overflow must never go unnoticed."
 - statement: Whenever `mat_add` returns, its result is the exact sum (no silent wrap-around); hence if the sum doesn't fit, it panics. (For mul: R11. Transpose and identity do no arithmetic on entries.) Valid for the extracted semantics, where integer overflow panics; Cargo.toml now sets `overflow-checks = true` for release builds so the shipped binary matches (A5).
 - lean: Spec.Fixmat.R22
+- status: formalized
+
+## R23
+- kind: definition
+- source: "When every intermediate sum and every result fit, mul does not report overflow."
+- statement: "Everything fits" for one entry of a product: every 128-bit partial sum of the dot product is in the i128 range, and the rounded result is in the i64 range.
+- lean: Spec.Fixmat.SumsFit
+- status: formalized
+
+## R24
+- kind: behavior
+- source: "When every intermediate sum and every result fit, mul does not report overflow."
+- statement: Total correctness of mul (T4.5): when the result size fits in usize and every entry's sums fit (R23), `mat_mul` does not panic and returns the correctly rounded product. Complements R11 (partial) and R12 (informative: conservative panics allowed).
+- lean: Spec.Fixmat.R24
 - status: formalized

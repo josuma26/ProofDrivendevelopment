@@ -35,7 +35,8 @@ classDiagram
 - **mul**: the usual matrix product of an m×k and a k×n matrix. Each entry is computed
   exactly and rounded **once** to the fixed-point grid (rounding down). The exact sum is
   accumulated in 128 bits; mul may also report overflow when an intermediate 128-bit sum
-  overflows, even if the final result would fit.
+  overflows, even if the final result would fit. When every intermediate sum and every
+  result fit, mul does not report overflow.
 
 ## Guarantees
 The library behaves like ordinary linear algebra:

@@ -195,6 +195,28 @@ def R22 : Prop :=
     ∀ v, fixmat.mat_add a b r c = .ok v →
       realMat v.val r.val c.val = realMat a.val r.val c.val + realMat b.val r.val c.val
 
+/-- R23 (definition): for row `i` of the `m × k` matrix `a` and column `j` of the `k × n` matrix
+`b`, every partial sum `Σ_{l<L} a[i][l]·b[l][j]` (`L ≤ k`, raw integers) lies in the `i128` range,
+and the rounded entry `⌊Σ_{l<k} …/2¹⁶⌋` lies in the `i64` range. -/
+@[req "fixmat#R23"]
+def SumsFit (a b : List I64) (i j k n : ℕ) : Prop :=
+  (∀ L ≤ k, I128.min ≤ (∑ l ∈ Finset.range L, (a.getD (i * k + l) 0#i64).val * (b.getD (l * n + j) 0#i64).val) ∧
+             (∑ l ∈ Finset.range L, (a.getD (i * k + l) 0#i64).val * (b.getD (l * n + j) 0#i64).val) ≤ I128.max) ∧
+  I64.min ≤ (∑ l ∈ Finset.range k, (a.getD (i * k + l) 0#i64).val * (b.getD (l * n + j) 0#i64).val) / 65536 ∧
+  (∑ l ∈ Finset.range k, (a.getD (i * k + l) 0#i64).val * (b.getD (l * n + j) 0#i64).val) / 65536 ≤ I64.max
+
+/-- R24: if the result has at most `usize::MAX` entries and, for every entry, all intermediate sums
+and the rounded result fit (`SumsFit`), multiplying an `m × k` by a `k × n` matrix does not panic
+and returns `m·n` entries, each the exact product of the represented real matrices rounded down to
+the 2⁻¹⁶ grid. -/
+@[req "fixmat#R24"]
+def R24 : Prop :=
+  ∀ (a b : Slice I64) (m k n : Usize), Shape a m k → Shape b k n → m.val * n.val ≤ Usize.max →
+    (∀ i < m.val, ∀ j < n.val, SumsFit a.val b.val i j k.val n.val) →
+    fixmat.mat_mul a b m k n ⦃ v => v.val.length = m.val * n.val ∧
+      ∀ i j, toMat v.val m.val n.val i j =
+        ⌊(realMat a.val m.val k.val * realMat b.val k.val n.val) i j * 2 ^ 16⌋ ⦄
+
 /-! ## Generators (testing only; `tools/pdd falsify`) -/
 section Gen
 open Plausible
