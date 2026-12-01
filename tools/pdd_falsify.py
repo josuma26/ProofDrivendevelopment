@@ -47,8 +47,16 @@ def lean_path():
                                     capture_output=True, text=True).stdout.strip()
     return _lean_path
 
+def is_lts(r):
+    """Protocol-level obligation (PDD.LTS): explored exhaustively/boundedly instead of sampled."""
+    st = r["statement"]
+    return "PDD.LTS.Invariant" in st or "PDD.LTS.DeadlockFree" in st
+
 def case_src(r, phase, n, prog, idx):
     rid = r["req"].split("#")[1]
+    if is_lts(r):
+        # state-space search (PDD.LTSExec); `∀ n : ℕ` instantiated with small values
+        return f'pdd_case "{prog}" "{r["req"]}"\n#pdd_explore {r["spec"]}\n'
     t = f"_pdd_{rid}_{phase}"
     opens = "open PDD.Falsify.Small in\n" if phase in ("small", "trivial") else ""
     return (f'pdd_case "{prog}" "def:{r["req"]}"\n'
@@ -65,7 +73,7 @@ def classify(msgs):
     if "deep recursion" in out or "stack overflow" in out:
         return "DIVERGE?", "interpreter stack overflow while running the code (likely non-termination)"
     if "Unable to find a counter-example" in out:
-        return "PASS", ""
+        return "PASS", (out.strip() if "states" in out else "")   # LTS: exploration summary
     if "Gave up" in out or "gave up" in out:
         return "UNTESTABLE", "preconditions almost never hold on random inputs → add a @[pdd_gen] generator"
     errs = [m["text"] for m in msgs if m["severity"] == "error"][:3]
@@ -88,7 +96,7 @@ def run_batch(doc, mod, reqs, phase, n, timeout, startup=900):
         prog = OUT / f"{doc}_{phase}.progress.jsonl"
         prog.write_text("")
         f = OUT / f"{doc}_{phase}.lean"
-        f.write_text(f"import {mod}\nimport PDD.Exec\nopen Aeneas Aeneas.Std PDD.Falsify\n"
+        f.write_text(f"import {mod}\nimport PDD.Exec\nimport PDD.LTSExec\nopen Aeneas Aeneas.Std PDD.Falsify\n"
                      "set_option synthInstance.maxSize 4096\n"
                      "set_option synthInstance.maxHeartbeats 400000\n"
                      + matrix_header(mod)
@@ -141,10 +149,11 @@ def run_batch(doc, mod, reqs, phase, n, timeout, startup=900):
 def run_doc(doc, mod, reqs, n, timeout):
     """All phases in parallel; combine as before: small → (vacuity) → edge."""
     from concurrent.futures import ThreadPoolExecutor
-    code = [r for r in reqs if mentions_code(r)]
+    code = [r for r in reqs if mentions_code(r) and not is_lts(r)]
     with ThreadPoolExecutor(3) as ex:
+        sampled = [r for r in reqs if not is_lts(r)]   # LTS obligations: one exploration suffices
         futs = {ph: ex.submit(run_batch, doc, mod, rs, ph, n, timeout)
-                for ph, rs in (("small", reqs), ("trivial", code), ("edge", reqs)) if rs}
+                for ph, rs in (("small", reqs), ("trivial", code), ("edge", sampled)) if rs}
         res = {ph: f.result() for ph, f in futs.items()}
     out = {}
     for r in reqs:
@@ -152,6 +161,8 @@ def run_doc(doc, mod, reqs, n, timeout):
         s1, d1 = res["small"][k]
         if s1 != "PASS":
             out[k] = (s1, "[small values] " + d1); continue
+        if is_lts(r):
+            out[k] = ("PASS", d1.strip() or "explored"); continue
         if k in res.get("trivial", {}):
             TRIVIAL_PASS[k] = res["trivial"][k][0] == "PASS"
         s2, d2 = res["edge"][k]

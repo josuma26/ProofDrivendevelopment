@@ -47,11 +47,15 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · 🔒 blocked on approva
 - [x] T4.4 Prove all clauses: 16/16 fixmat obligations proven (`proofs/Proofs/Fixmat.lean`), incl. partial-correctness layer (`loop_partial`)
 - [ ] T4.5 Optional: promote total mul correctness (`mat_mul_spec`, no panic when all i128 prefix sums fit) to a requirement
 
-## M5 — Phase 2: concurrency & real-world backend (deferred, D5) 🔒
+## M5 — Phase 2: concurrency (D5 approved: LTS protocol models + actors)
 - [ ] T5.0 Maintain `notes/aeneas-limitations.md` throughout M0–M4
 - [x] T5.1 Survey backends for concurrency (notes/concurrency-survey.md): LTS/Leslie/Veil (protocol), actors+Aeneas / Verus / Iris-Lean / RefinedRust (impl), loom/shuttle (testing)
-- [~] T5.2 Decision doc → approve D5 (proposal: LTS protocol models + actor-structured Rust, §4 of survey) 🔒
-- [ ] T5.3 Pilot examples: bounded producer/consumer, dining philosophers (deadlock-freedom)
+- [x] T5.2 D5 approved (Phase 2a: LTS + actors; 2b shared memory deferred)
+- [x] T5.2a `PDD.LTS`: LTS, Reachable, Invariant, DeadlockFree, inductive-invariant rule, refinement + invariant transfer, ExecLTS, BFS `explore` with traces, `invariant_of_closed` / `deadlockFree_of_closed` (model checking as proof)
+- [x] T5.2b `#pdd_explore` + falsify integration (small-scope instantiation of `∀ n`); deadlocking mutant caught with a 2-step trace
+- [ ] T5.2c Liveness: leads-to under weak/strong fairness (philosophers R9/R10, A1)
+- [ ] T5.2d Actor refinement: Rust step function (Aeneas) implements an LTS action; loom/shuttle tests for the runtime
+- [~] T5.3 Pilots: dining philosophers spec'd (design → 10 reqs → specs, falsify green, R9/R10 deferred, A1 fairness question) — awaiting approval, then proofs (R7 inductive invariant, R8 max-held-fork argument, for all n ≥ 2); bounded producer/consumer with Rust actor next
 
 ## M6 — Robot simulator & change propagation
 - [ ] T6.1 Robot sim design doc with deliberately ambiguous safety requirements

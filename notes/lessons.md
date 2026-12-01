@@ -173,3 +173,17 @@ precise went from >90 min to 87 s, and fixmat runs 18 obligations in 20 s.
     `(AB)ᵀ = BᵀAᵀ` easy. Both sides have the same prefix sums, so one succeeds iff the other does.
   - The spec-level proofs (Matrix ↔ flat lists) were short once `toMat_apply`/`realMat_apply`
     were `rfl` lemmas and the matrix product was rewritten as a `Finset.range` sum.
+
+## 8. Transition systems (M5 start)
+- **Exploration beats random sampling for protocols.** BFS over the state space found the
+  classic dining-philosophers deadlock in 2 steps (n = 2), with a trace a human can read. The correct
+  protocol is checked *exhaustively* for n = 2…6 (≤ 169 states) in seconds.
+- **Small-scope hypothesis as a falsify strategy**: parameterised specs (`∀ n ≥ 2`) are
+  instantiated with n = 0…6, and hypotheses are evaluated to skip meaningless sizes.
+- **Validate the falsifier with a mutant**: my first hand-written mutant passed because its
+  "fork is free" check was wrong (too strict, so it accidentally avoided deadlock). A falsifier that
+  never fails is untested. Always run a known-bad variant.
+- **Keep named predicates folded when evaluating**: unfolding `@[req]` definitions inside the
+  property lost their `Decidable` instances. Unfold only the requirement itself.
+- Liveness needs a fairness decision from the user (philosophers A1). Starvation freedom is
+  false without strong fairness, a good elicitation example.

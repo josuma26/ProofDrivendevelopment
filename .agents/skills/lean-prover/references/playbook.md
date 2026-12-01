@@ -92,3 +92,17 @@ see `proofs/Proofs/Fixmat.lean`:
 - Own inner-loop lemmas aren't `@[step]`: chain them with `apply WP.spec_bind (lemma …)`;
   register small constant specs (e.g. `ONE_spec`) with `@[step]` so `step` sees through
   nested `do` blocks.
+
+## Transition systems (PDD.LTS)
+- Safety: find an **inductive** invariant `I` (holds initially, preserved by every `Step`) that
+  implies the requirement; close with `LTS.invariant_of_inductive`. First rewrite `toLTS.step`
+  to the readable `Step` using the model-equivalence requirement (philosophers E1).
+- Strengthen `I` with bookkeeping facts the step proofs need (e.g. `s.length = n`).
+- Deadlock freedom = `Invariant (fun s => final s ∨ Enabled s)`. Usually: take the reachable
+  state, assume nothing is enabled, and derive a contradiction from the invariant (e.g. an extremal
+  element: the hungry philosopher holding the highest-numbered fork can always proceed).
+- Fixed small instances can be proven by exhaustion with `ExecLTS.invariant_of_closed` /
+  `deadlockFree_of_closed` (the list is `reachableStates`; side conditions by `decide`). Parameterised
+  (`∀ n`) requirements need the inductive argument.
+- Refinement: `LTS.Refines.invariant` transfers safety from an abstract model to an
+  implementation. Deadlock freedom does **not** transfer along a forward simulation.

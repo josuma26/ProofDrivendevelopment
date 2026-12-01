@@ -27,6 +27,8 @@ Read `references/formats.md` before writing any output file.
 3. **Keep IDs stable.** For each requirement, if an existing requirement has the same (or
    near-identical, whitespace-normalised) `source` quote, reuse its ID. New requirements get the
    next unused number. Never renumber; removed requirements get `status: deleted` for one cycle.
+3a. **Protocols / concurrency / state machines**: follow `references/protocols.md` (PDD.LTS
+   transition systems, invariants, deadlock freedom; liveness deferred).
 3b. **Diagrams are normative by default** — follow `references/diagrams.md`: extract nodes/edges,
    require every component to be defined in prose and mapped to code, ask about edge meaning and
    closed-world reading, and report prose↔diagram↔code conflicts as errors. Requirements
