@@ -202,7 +202,7 @@ theorem _root_.Spec.Philosophers.R8_proof : Spec.Philosophers.R8 := by
     · exact absurd h (hE j (lt_of_holds hl (Or.inr ⟨h, Or.inl rfl⟩)))
   have notFree : ∀ f, ¬ Free n s f → ∃ j < n, s[j]? = some .hungry ∧ f = firstFork n j := by
     intro f hf
-    unfold Free at hf; push_neg at hf
+    unfold Free at hf; push Not at hf
     obtain ⟨j, hj, h⟩ := hf
     exact ⟨j, hj, hHold j f h⟩
   let H := (Finset.range n).filter fun i => s[i]? = some .hungry
