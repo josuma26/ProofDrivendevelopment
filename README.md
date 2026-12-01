@@ -1,0 +1,219 @@
+# Proof-Driven Development (PDD)
+
+**Plain-English design docs as the source of truth, with machine-checked proofs that the code
+does what they say.**
+
+When AI writes more code than people can read, reviewing the code stops scaling. PDD moves
+review up a level: you write (or approve) a free-form design document in English, and the
+pipeline
+
+1. **extracts** precise requirements from it, each traced back to the exact sentence it came from,
+2. **asks** about anything ambiguous, with concrete candidate meanings, instead of guessing,
+3. **formalizes** each requirement as a [Lean 4](https://lean-lang.org) statement and shows it
+   back to you in plain English for approval,
+4. **tries to break it first**: it runs the real code (or explores the protocol's state space)
+   against the spec, looking for counterexamples,
+5. **proves** that the Rust code satisfies every approved requirement, with AI agents writing the
+   proofs and the Lean kernel checking them.
+
+A requirement counts as done only when it is *approved by a human* and *proven in Lean*, with no
+`sorry`, no extra axioms, and no `native_decide`.
+
+```mermaid
+flowchart LR
+  D["design/x.md<br/>(free-form English + diagrams)"] -->|spec-writer agent| R["x.reqs.md<br/>requirements, traced to quotes"]
+  D -->|spec-writer agent| Q["x.ambiguities.md<br/>questions + candidate Lean"]
+  Q -->|you answer, doc is edited| D
+  R --> S["spec/Spec/X.lean<br/>Lean statements + back-translation"]
+  C["rust/x (Rust code)"] -->|Charon + Aeneas| G["gen/Gen/X.lean<br/>functional model of the code"]
+  S --> F{"tools/pdd falsify<br/>break it first"}
+  G --> F
+  F -->|counterexample| Q
+  F -->|no counterexample| A{"tools/pdd review<br/>you approve"}
+  A --> P["proofs/Proofs/X.lean<br/>lean-prover agent"]
+  P -->|lake build| K(["✔ approved & proven"])
+```
+
+## Status
+
+| Example | What it exercises | Result |
+|---|---|---|
+| **factorial** | end-to-end smoke test (M0) | 3 statements proven, including the iterative version (predates the approval gate) |
+| **binary_search** | loops, invariants, panic freedom, ambiguity ("which index if duplicates?") | R2, R4 proven; R3 open question; R5 (log-time) deferred until there is a cost model |
+| **dijkstra** (vague / medium / precise docs) | elicitation: the same code with three levels of doc precision | questions shrank 6 → 4 → 2 as the doc got more precise; the precise doc's questions were real defects, including a contradiction ([results](notes/m3-elicitation-results.md)). All **12** obligations of the precise version are proven: shortest distances, unreachable nodes, no panics, plus 5 brute-force oracles |
+| **fixmat** (Q47.16 fixed-point matrices) | linear-algebra theorems over Mathlib `Matrix`, overflow, rounding | **16/16** proven: add/transpose/identity/mul correct, commutativity, associativity of +, identity laws, `(AB)ᵀ = BᵀAᵀ`, 1-ulp error bound, overflow never unnoticed. Falsify showed the doc's claim "multiplication is associative" was **false** under rounding (counterexample), and the claim was dropped |
+| **philosophers** (dining philosophers) | concurrency at the protocol level: transition systems, deadlock | mutual exclusion and deadlock freedom proven **for every table size n ≥ 2**; the naive "left fork first" mutant is caught with a 2-step deadlock trace; starvation freedom deferred (needs fairness) |
+
+`tools/pdd report` currently shows 53 proven statements and 0 errors (about 2,800 lines of
+proof). See [TASKS.md](TASKS.md) for milestones M0–M6 and [PLAN.md](PLAN.md) for the design
+decisions (D1–D9).
+
+## A worked example
+
+The fixed-point matrix doc ([design/fixmat.md](design/fixmat.md)) says:
+
+> **mul**: … Each entry is computed exactly and rounded **once** to the fixed-point grid (rounding down).
+
+The spec-writer turns that into requirement **R11** in [design/fixmat.reqs.md](design/fixmat.reqs.md),
+with the quote attached, and into a Lean statement against Mathlib's matrices over ℚ:
+
+```lean
+/-- R11: whenever multiplying an `m × k` by a `k × n` matrix returns (without panicking), it
+returns `m·n` entries, and each entry is the exact product of the two real matrices at that
+position, rounded down to the 2⁻¹⁶ grid: raw entry = ⌊exact · 2¹⁶⌋. (Says nothing about *when*
+it may panic — see R12/A2.) -/
+@[req "fixmat#R11"]
+def R11 : Prop :=
+  ∀ (a b : Slice I64) (m k n : Usize), Shape a m k → Shape b k n →
+    ∀ v, fixmat.mat_mul a b m k n = .ok v → v.val.length = m.val * n.val ∧
+      ∀ i j, toMat v.val m.val n.val i j =
+        ⌊(realMat a.val m.val k.val * realMat b.val k.val n.val) i j * 2 ^ 16⌋
+```
+
+You review the quote, the restated requirement, the English back-translation (the docstring)
+and the Lean side by side (`tools/pdd review`), then approve. The prover writes
+`theorem Spec.Fixmat.R11_proof : Spec.Fixmat.R11` against the code extracted from
+[rust/fixmat](rust/fixmat/src/lib.rs). If the doc or the spec changes, the approval and the proof
+status are invalidated automatically.
+
+The same doc also claimed "multiplication is associative". Falsification found
+`A = 3·2⁻¹⁶, B = 0.5, C = 2.0`: `(A·B)·C` gives `2·2⁻¹⁶` but `A·(B·C)` gives `3·2⁻¹⁶`. That
+went back to the author as a question ([design/fixmat.ambiguities.md](design/fixmat.ambiguities.md))
+instead of becoming an impossible proof obligation.
+
+## Repository layout
+
+```
+design/        English design docs (source of truth) + derived files per doc:
+               <x>.reqs.md (requirements), <x>.ambiguities.md (questions),
+               <x>.approvals.json (your approvals; written only by tools/pdd)
+spec/PDD/      the PDD Lean framework (see below)
+spec/Spec/     generated specs: one @[req]-tagged Lean statement per requirement
+rust/          Rust crates under verification
+gen/Gen/       Aeneas output: functional Lean model of each crate (generated, never edited)
+proofs/        proofs of the approved specs
+tools/         the `pdd` CLI (bash + Python)
+.agents/skills spec-writer and lean-prover agent skills (also linked as .claude/skills)
+notes/         lessons learned, experiment results, Aeneas limitations, concurrency survey
+```
+
+## Getting started
+
+Requirements: [elan](https://github.com/leanprover/elan) (Lean 4 toolchain, pinned in
+`lean-toolchain`), rustup, opam, GNU make (`brew install make` on macOS). Disk: about 5 GB for
+Mathlib and about 2 GB while building Charon.
+
+```bash
+tools/setup.sh          # pinned Charon + Aeneas into ~/.pdd-tools, prebuilt Mathlib, builds Gen
+tools/pdd check         # extract all crates, build everything, print the coverage report
+```
+
+## The `pdd` CLI
+
+| Command | What it does |
+|---|---|
+| `tools/pdd check [crate…]` | extract Rust → Lean, build specs and proofs, report |
+| `tools/pdd extract [crate…]` | Charon + Aeneas only |
+| `tools/pdd report` | requirement ↔ approved spec ↔ proof coverage; flags STALE quotes, missing specs, unproven items |
+| `tools/pdd review [doc] [--list]` | four-way view (quote ↔ requirement ↔ back-translation ↔ Lean); approve or reject with a note |
+| `tools/pdd approve doc[#Rn]` | approve non-interactively |
+| `tools/pdd pending [doc]` | approved but unproven items (the prover's work queue) |
+| `tools/pdd falsify [doc] [--all]` | search for counterexamples before proving (details below) |
+| `tools/pdd panics` | every panic path in the extracted code must be covered by a requirement or an explicit "on violation" note |
+
+### Falsification ("break it first")
+
+Proof errors are a poor way to learn that the code or the spec is wrong. Before any proof,
+`tools/pdd falsify` evaluates every obligation:
+
+- **Code-level specs** run the extracted Lean model on random inputs ([Plausible](https://github.com/leanprover-community/plausible)):
+  small values first (a timeout there means real non-termination), then edge values (0, max,
+  near-overflow). Custom `@[pdd_gen]` generators produce valid inputs (e.g. matrices of
+  consistent shapes), and `@[pdd_oracle]` brute-force checkers make "for all paths…" statements
+  testable (each oracle's correctness is itself a proof obligation).
+- **Vacuity check**: the code is replaced by a trivial result (`[]`, `0`, `none`). If every spec
+  about a function still passes, the requirements don't pin it down.
+- **Protocol-level specs** (`Invariant` / `DeadlockFree`) are explored breadth-first, and a
+  violation is reported as a readable trace. "For all n" statements are checked for n = 0…6
+  (the small-scope hypothesis).
+- All obligations of a doc run in one Lean process per phase, with phases in parallel and a
+  watchdog for diverging cases. A 12-obligation doc takes under 90 s.
+
+Outcomes: `PASS`, `PASS*` (edge phase inconclusive), `COUNTER` (with the counterexample),
+`DIVERGE?`, `VACUOUS?`, `UNTESTABLE`.
+
+## The PDD Lean framework (`spec/PDD/`)
+
+| Module | Provides |
+|---|---|
+| `Trace` | `@[req "doc#Rn"]` attribute linking a Lean statement to a requirement; `#pdd_report` (what is approved, proven, missing) |
+| `Refine` | two-layer specs: `Implements`, `ImplementsTotal`, `Equivalent` relate Rust functions to abstract models (Mathlib) |
+| `Falsify` | makes Aeneas triples `f x ⦃ r => P r ⦄` and partial-correctness statements decidable; random generators for Rust scalars and slices |
+| `Exec` | testing variants of specs: oracles, generators, quantifier normalisation, `decide` wrapping, trivialisation for vacuity, `pdd_case` streaming |
+| `LTS` | labelled transition systems: `Reachable`, `Invariant`, `DeadlockFree`, inductive-invariant rule, refinement with invariant transfer; executable systems with BFS exploration and exhaustive-search-as-proof (`invariant_of_closed`) |
+| `LTSExec` | `#pdd_explore`: falsify protocol requirements by state-space search |
+
+Specs are written against abstract models (`Nat.factorial`, Mathlib `Matrix`, shortest paths,
+transition systems) and never against backend internals, so a future backend (another language,
+another verifier) only has to replace the refinement proofs.
+
+## Agent skills (`.agents/skills/`)
+
+- **spec-writer** turns a design doc into requirements, ambiguity questions and Lean statements.
+  It works from an ambiguity checklist (quantifiers, overflow, ties, empty input, termination,
+  units, fairness…), diagram rules (every component defined, every edge meaningful,
+  closed-world reading), testability rules (oracles, generators, no vacuous specs) and protocol
+  rules (transition systems, liveness deferred). It never approves on the user's behalf.
+- **lean-prover** proves *only* approved, pending items, never edits specs, generated code or
+  the design, and stops with a counterexample when a spec looks false. Its playbook collects what
+  worked: Aeneas `step`/`scalar_tac`, loop invariants, a partial-correctness layer for "if it
+  returns v, then …", flat-index ↔ (row, column) lemmas, path libraries for graph proofs,
+  inductive invariants and extremal arguments for protocols.
+
+Both are plain Markdown skills: any agent harness that loads skills (Claude Code via
+`.claude/skills`, pi via `.agents/skills`) can use them. To prove a doc with a fresh agent:
+approve its specs, start a session in the repo, and ask it to use the lean-prover skill on
+`tools/pdd pending <doc>`.
+
+## Trust base and limitations
+
+What a "✔ approved & proven" requirement means, and what it relies on:
+
+- **The spec is only as good as your review.** A wrong spec proven correctly is worthless. That
+  is why every statement is shown as quote ↔ requirement ↔ back-translation ↔ Lean, and why
+  falsification and vacuity checks run before you approve.
+- **Aeneas' model of Rust** (via Charon): safe, sequential Rust only. No `unsafe`, interior
+  mutability or threads; limited traits and closures. Integer overflow is modelled as a panic
+  (Rust debug semantics), so release builds must keep `overflow-checks = true` (fixmat does).
+- **The Lean kernel and Mathlib**; no other axioms are allowed in proofs.
+- **Not covered yet**: running time (binary search's O(log n) is deferred until there is a cost
+  model), liveness ("eventually", which needs fairness), concurrency at the code level
+  (protocols are verified as transition systems; the Rust actor link is next), and languages
+  other than Rust.
+
+Every Aeneas friction point hit so far is logged in
+[notes/aeneas-limitations.md](notes/aeneas-limitations.md).
+
+## Roadmap
+
+- **M5, concurrency** (decision D5): protocol models as transition systems (done: dining
+  philosophers), Rust components as actors whose step functions are verified by Aeneas and refine
+  the model, a small runtime tested with loom/shuttle, then fairness and liveness. See
+  [notes/concurrency-survey.md](notes/concurrency-survey.md), including the long-term
+  language strategy (stay in Lean, track Iris-Lean, one backend per language).
+- **M6, robot simulator**: built on the matrix library, with deliberately vague safety
+  requirements ("the robot never moves when the E-stop is pressed"). Covers elicitation,
+  invariants, and change propagation (edit the doc, re-derive the affected specs, re-prove).
+- **Diagrams as spec**: Mermaid extraction, prose ↔ diagram ↔ code conflict checks, call-graph
+  conformance.
+- **Round 2**: backend adapter interface; JVM languages (feasibility), Python (falsification
+  only); an MCP server and a VS Code plugin over the same CLI; a write-up.
+
+## Further reading
+
+- [GOAL.md](GOAL.md): the vision.
+- [PLAN.md](PLAN.md): pipeline, design decisions, phasing.
+- [TASKS.md](TASKS.md): milestone checklist.
+- [notes/lessons.md](notes/lessons.md): what worked and what didn't, per milestone (raw material for the blog post).
+- [notes/m3-elicitation-results.md](notes/m3-elicitation-results.md): the elicitation experiment.
+- [notes/concurrency-survey.md](notes/concurrency-survey.md): concurrency options and language strategy.
