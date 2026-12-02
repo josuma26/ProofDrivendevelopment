@@ -102,7 +102,7 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · 🔒 blocked on approva
 - [x] TP.2 Skill `provable-refactor` (workflow + recipes R1–R12 keyed to blocker kinds)
 - [x] TP.3 Dates prelude `ts/prelude` (LocalDate/Instant, Hinnant conversions, addMonths clamp, ISO, explicit offset; ≡ JS Date on 41,743 days; P1, P2, P5–P7 proven, P3/P4 round trips open: G13) and string prelude in pdd-ts (PDD.Str, JS semantics)
 - [x] TP.4 Regex subset: PDD.Regex (Matches semantics, derivative matcher proven equivalent: accepts_iff; chars_of_matches, length_of_matches, test_anchored), tools/pdd-ts/regex.mjs (parser ≡ JS RegExp on 30,000 random tests; precise rejections), `.test` on literals/top-level consts; ts/regexdemo: 2 parser properties proven
-- [ ] TP.5 Framework: effects (ports + StateT/Except monad, async/await, throw, let mut, for)
+- [x] TP.5 Effects: ports (interfaces → structures over σ), PDD.Eff.M = StateT σ (Except String), async/await (←), throw/try-catch, let mut, for…of/break/continue, push, `let some x := x | …` narrowing, builtins via @pddBuiltin (range); scripted-port conformance (Node ≡ Lean). ts/effdemo (paginated sync) extracted + 40 cases. Proof library for effectful loops open (G15)
 - [ ] TP.6 Framework: pdd-sql (schema → Lean tables; SELECT/INSERT/UPSERT/UPDATE/DELETE subset; NULL as Option; differential check vs SQLite)
 - [ ] TP.7 Re-measure findash with the extended framework → refactor size
 - [ ] T7.6 Spec the multi-user server version of findash (isolation per operation with PDD.DB, Coinbase sync), then prove the fixes

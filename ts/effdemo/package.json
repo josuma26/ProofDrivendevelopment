@@ -1,0 +1,1 @@
+{ "name": "effdemo", "version": "0.1.0", "private": true, "type": "module", "description": "pdd-ts effects: a paginated sync in the shape of finance-dashboard's syncTransactions." }

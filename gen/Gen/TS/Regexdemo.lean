@@ -4,8 +4,11 @@
 -- Every definition is total: the subset contains no operation that can throw.
 import PDD.Str
 import PDD.Regex
+import PDD.Eff
 
 namespace ts.regexdemo
+
+
 
 
 

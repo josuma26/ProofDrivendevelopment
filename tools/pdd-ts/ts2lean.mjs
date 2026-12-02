@@ -87,6 +87,9 @@ const id = (s) => (/^[A-Za-z_][A-Za-z0-9_']*$/.test(s) && !LEAN_KW.has(s) ? s : 
 // ── declarations (keyed by their TS declaration node: names may repeat across packages) ─────
 const types = new Map();   // TypeAliasDeclaration -> {lean, kind: "enum"|"struct", members|fields, pkg}
 const regexConsts = new Map(); // VariableDeclaration of `const X = /…/` at top level -> literal
+const ports = new Map();   // InterfaceDeclaration -> {lean, name, methods: [{name, params, ret, async}]}
+const promiseArg = (t) => (t && ts.isTypeReferenceNode(t) && t.typeName.getText() === "Promise" && t.typeArguments?.length === 1 ? t.typeArguments[0] : undefined);
+const builtinOf = (d) => ts.getJSDocTags(d).find((t) => t.tagName.text === "pddBuiltin")?.comment;
 const funcs = new Map();   // FunctionDeclaration -> {lean, name, pkg}
 const usedPkgs = new Set();
 const leanName = (decl, name) => {
@@ -111,9 +114,20 @@ for (const sf of sources) for (const st of sf.statements) attempt(() => {
         return [m.name.getText(), m.type];
       }) });
     else reject(st, "type aliases must be object types or unions of string literals");
+  } else if (ts.isInterfaceDeclaration(st)) {
+    // a port: methods the code calls on the outside world (async or not)
+    if (st.typeParameters?.length || st.heritageClauses?.length) reject(st, "ports are plain interfaces (no generics/extends)");
+    const methods = st.members.map((m) => {
+      if (!ts.isMethodSignature(m) || !m.type || m.questionToken) reject(m, "port members are methods with explicit return types");
+      const params = m.parameters.map((p) => { if (!ts.isIdentifier(p.name) || !p.type || p.questionToken) reject(p, "port method parameters need a name and a type"); return [p.name.text, p.type]; });
+      const inner = promiseArg(m.type);
+      return { name: m.name.getText(), params, ret: inner ?? m.type, async: !!inner };
+    });
+    ports.set(st, { lean: leanName(st, st.name.text), name: st.name.text, methods, decl: st });
   } else if (ts.isFunctionDeclaration(st)) {
     if (!st.name || !st.body) reject(st, "functions need a name and a body");
-    funcs.set(st, { lean: leanName(st, st.name.text), name: st.name.text, pkg: pkgOf(sf), decl: st });
+    const b = builtinOf(st);
+    funcs.set(st, { lean: b ? b.trim() : leanName(st, st.name.text), name: st.name.text, pkg: pkgOf(sf), decl: st, builtin: !!b });
   } else if (ts.isImportDeclaration(st)) {
     const spec = st.moduleSpecifier.text, c = st.importClause;
     if (!spec.startsWith(".")) reject(st, "only relative imports of ts/ packages are in the subset");
@@ -146,9 +160,13 @@ function leanType(t) {
       if (rest.length === 1 && t.types.length === 2) return `(Option ${leanType(rest[0])})`;
       reject(t, "inline unions: only `T | undefined` (declare string-literal unions as a type alias)");
     }
+    case ts.SyntaxKind.VoidKeyword: return "Unit";
     case ts.SyntaxKind.TypeReference: {
       const n = t.typeName.getText();
       if ((n === "ReadonlyArray" || n === "Array") && t.typeArguments?.length === 1) return `(List ${leanType(t.typeArguments[0])})`;
+      const port = ports.get(declOfNode(t.typeName));
+      if (port) return `(${port.lean} σ)`;
+      if (n === "Promise") reject(t, "Promise only as the return type of an async function or port method");
       if (typeParams.has(n)) return id(n);
       const info = typeInfoOfSym(checker.getSymbolAtLocation(t.typeName));
       if (info) { if (!own(info.decl)) usedPkgs.add(pkgOf(info.decl.getSourceFile())); return info.lean; }
@@ -276,6 +294,11 @@ function expr(e, env) {
       reject(e, `unknown identifier \`${e.text}\``);
     }
     case ts.SyntaxKind.ParenthesizedExpression: return expr(e.expression, env);
+    case ts.SyntaxKind.AwaitExpression: {
+      if (!env.get("__do")) reject(e, "await only inside async functions (not in callbacks)");
+      if (!ts.isCallExpression(e.expression)) reject(e, "await only a port method or effectful function call");
+      return `(← ${expr(e.expression, env)})`;
+    }
     case ts.SyntaxKind.PrefixUnaryExpression: {
       const a = expr(e.operand, env);
       if (e.operator === ts.SyntaxKind.ExclamationToken) return `(!${a})`;
@@ -445,6 +468,7 @@ function lambda(f, arity, env) {
   if (f.parameters.length !== arity) reject(f, `callback must take exactly ${arity} parameter(s)`);
   const ps = f.parameters.map((p) => { if (!ts.isIdentifier(p.name)) reject(p, "destructuring is not in the subset"); return p.name.text; });
   const env2 = new Map(env);
+  env2.delete("__do");
   for (const p of ps) env2.set(p, { let: false, unwrapped: false });
   const body = ts.isBlock(f.body) ? block([...f.body.statements], 0, env2) : exprC(f.body, env2);
   return `(fun ${ps.map(id).join(" ")} => ${body})`;
@@ -461,6 +485,15 @@ function call(e, env) {
       let p;
       try { p = parseRegex(lit.text); } catch (err) { if (err instanceof RegexReject) reject(lit, `regex outside the subset: ${err.message}`); throw err; }
       return `(PDD.Regex.test ${reToLean(p.re)} ${p.anchorStart} ${p.anchorEnd} ${expr(e.arguments[0], env)})`;
+    }
+  }
+  // a port method: p.m(args) is an action (M σ R)
+  if (ts.isPropertyAccessExpression(e.expression)) {
+    const port = portOfType(tyOf(e.expression.expression));
+    if (port) {
+      const m = port.methods.find((x) => x.name === e.expression.name.text);
+      if (!m) reject(e, "unknown port method");
+      return effCall(e, `(${expr(e.expression.expression, env)}.${id(m.name)} ${e.arguments.map((x) => exprC(x, env)).join(" ")})`, m.async, env);
     }
   }
   if (ts.isPropertyAccessExpression(e.expression)) {
@@ -496,12 +529,32 @@ function call(e, env) {
   if (f) {
     if (f.decl.parameters.length !== e.arguments.length) reject(e, "optional/rest arguments are not in the subset");
     if (f.pkg !== pkg) usedPkgs.add(f.pkg);
-    return `(${f.lean} ${e.arguments.map((x) => exprC(x, env)).join(" ")})`;
+    const app = `(${f.lean} ${e.arguments.map((x) => exprC(x, env)).join(" ")})`;
+    if (isEffFn(f.decl)) return effCall(e, app, isAsync(f.decl), env);
+    return app;
   }
   reject(e, "only calls to subset functions (this package or an imported ts/ package) and array methods");
 }
 
 /** String prelude (PDD.Str): JavaScript semantics. Index arguments must be integer literals. */
+const isAsync = (d) => !!d.modifiers?.some((m) => m.kind === ts.SyntaxKind.AsyncKeyword);
+function portOfType(t) {
+  const sym = t && (t.aliasSymbol ?? t.getSymbol?.());
+  const d = sym?.declarations?.[0];
+  return d && ports.get(d);
+}
+/** Effectful: async, or takes a port. Its Lean form is `{σ} → … → PDD.Eff.M σ R`. */
+function isEffFn(d) {
+  return isAsync(d) || d.parameters.some((p) => p.type && ts.isTypeReferenceNode(p.type) && ports.get(declOfNode(p.type.typeName)));
+}
+/** An action used in an expression: awaited (async) or bound implicitly (sync effectful). */
+function effCall(e, action, isAsyncCall, env) {
+  if (!env.get("__do")) reject(e, "effectful calls only inside effectful (async / port-taking) functions");
+  if (ts.isAwaitExpression(e.parent)) return action; // the await adds the ←
+  if (isAsyncCall) reject(e, "an async call must be awaited");
+  return `(← ${action})`;
+}
+
 function strMethod(e, m, recv, env) {
   const s = expr(recv, env), a = e.arguments;
   const nat = (x) => {
@@ -667,15 +720,93 @@ function block(ss, i, env) {
   reject(s, `statement kind ${ts.SyntaxKind[s.kind]} is outside the subset (no while/break/throw/mutation outside let accumulators)`);
 }
 
+// ── effectful bodies: Lean do-notation (layout: one statement per line, indented) ───────────
+function doBlock(ss, env, ind, isUnit) {
+  const L = [];
+  const pad = " ".repeat(ind);
+  const env2 = new Map(env);
+  const nested = (body, envN) => { const b = doBlock(stmts(body), envN, ind + 2, isUnit); return b.length ? b : [" ".repeat(ind + 2) + "pure ()"]; };
+  for (let i = 0; i < ss.length; i++) {
+    const s = ss[i];
+    if (ts.isVariableStatement(s)) {
+      const isLet = (s.declarationList.flags & ts.NodeFlags.Let) !== 0;
+      if (!isLet && !(s.declarationList.flags & ts.NodeFlags.Const)) reject(s, "`var` is not in the subset");
+      for (const d of s.declarationList.declarations) {
+        if (!ts.isIdentifier(d.name) || !d.initializer) reject(d, "declarations need a name and an initializer");
+        const expected = d.type ? checker.getTypeFromTypeNode(d.type) : isLet ? tyOf(d.name) : undefined;
+        const ty = d.type ? ` : ${leanType(d.type)}` : isLet ? ` : ${typeToLean(tyOf(d.name), d)}` : "";
+        L.push(`${pad}let ${isLet ? "mut " : ""}${id(d.name.text)}${ty} := ${exprC(d.initializer, env2, expected)}`);
+        env2.set(d.name.text, { let: isLet, mut: isLet, unwrapped: false });
+      }
+    } else if (ts.isExpressionStatement(s)) {
+      const x = s.expression;
+      if (ts.isBinaryExpression(x) && isAssignOp(x.operatorToken.kind)) {
+        if (!ts.isIdentifier(x.left) || !env2.get(x.left.text)?.mut) reject(x, "only `let` variables can be assigned");
+        const rhs = exprC(x.right, env2, declaredType(x.left));
+        const op = { [ts.SyntaxKind.PlusEqualsToken]: "+", [ts.SyntaxKind.MinusEqualsToken]: "-", [ts.SyntaxKind.AsteriskEqualsToken]: "*" }[x.operatorToken.kind];
+        L.push(`${pad}${id(x.left.text)} := ${op ? `${id(x.left.text)} ${op} ${rhs}` : rhs}`);
+      } else if (ts.isCallExpression(x) && ts.isPropertyAccessExpression(x.expression) && x.expression.name.text === "push"
+                 && ts.isIdentifier(x.expression.expression) && env2.get(x.expression.expression.text)?.mut) {
+        const v = x.expression.expression.text;
+        L.push(`${pad}${id(v)} := ${id(v)} ++ [${x.arguments.map((a) => exprC(a, env2)).join(", ")}]`);
+      } else if (ts.isAwaitExpression(x) || ts.isCallExpression(x)) {
+        L.push(`${pad}let _ ← ${ts.isAwaitExpression(x) ? expr(x.expression, env2) : expr(x, env2).replace(/^\(← (.*)\)$/s, "$1")}`);
+      } else reject(s, "expression statement outside the subset (assignment, push, or an effectful call)");
+    } else if (ts.isIfStatement(s)) {
+      const u = undefTest(s.expression, env2);
+      const th = stmts(s.thenStatement);
+      if (u && u[1] && !s.elseStatement && th.length === 1 && (ts.isReturnStatement(th[0]) || ts.isThrowStatement(th[0]))) {
+        // if (x === undefined) return …;  →  let some x := x | return …
+        const alt = doBlock(th, env2, 0, isUnit)[0].trim();
+        L.push(`${pad}let some ${id(u[0])} := ${id(u[0])} | ${alt}`);
+        env2.set(u[0], { ...env2.get(u[0]), unwrapped: true });
+        continue;
+      }
+      L.push(`${pad}if ${expr(s.expression, env2)} then`, ...nested(s.thenStatement, env2));
+      if (s.elseStatement) L.push(`${pad}else`, ...nested(s.elseStatement, env2));
+    } else if (ts.isForOfStatement(s)) {
+      const dl = s.initializer;
+      if (!ts.isVariableDeclarationList(dl) || dl.declarations.length !== 1 || !ts.isIdentifier(dl.declarations[0].name)) reject(s, "loops must be `for (const x of xs)`");
+      if (!checker.isArrayType(tyOf(s.expression))) reject(s.expression, "for…of over a non-array");
+      const x = dl.declarations[0].name.text;
+      const envB = new Map(env2); envB.set(x, { let: false, unwrapped: false });
+      L.push(`${pad}for ${id(x)} in ${expr(s.expression, env2)} do`, ...nested(s.statement, envB));
+    } else if (ts.isBreakStatement(s) || ts.isContinueStatement(s)) {
+      if (s.label) reject(s, "labelled break/continue are not in the subset");
+      L.push(`${pad}${ts.isBreakStatement(s) ? "break" : "continue"}`);
+    } else if (ts.isReturnStatement(s)) {
+      L.push(`${pad}return ${s.expression ? exprC(s.expression, env2) : "()"}`);
+    } else if (ts.isThrowStatement(s)) {
+      const t = s.expression;
+      if (!ts.isNewExpression(t) || t.expression.getText() !== "Error" || t.arguments?.length !== 1 || !isStr(tyOf(t.arguments[0])))
+        reject(s, "throw new Error(message) with a string message only");
+      L.push(`${pad}throw ${expr(t.arguments[0], env2)}`);
+    } else if (ts.isTryStatement(s)) {
+      if (s.finallyBlock) reject(s, "finally is not in the subset");
+      const v = s.catchClause?.variableDeclaration;
+      if (!s.catchClause) reject(s, "try needs a catch");
+      let used = false;
+      if (v) { const nm = v.name.getText(); const scan = (n) => { if (ts.isIdentifier(n) && n.text === nm) used = true; ts.forEachChild(n, scan); }; scan(s.catchClause.block); }
+      if (used) reject(v, "the caught error can't be used (v1): catch, then recover");
+      L.push(`${pad}try`, ...nested(s.tryBlock, env2), `${pad}catch _ =>`, ...nested(s.catchClause.block, env2));
+    } else if (ts.isBlock(s)) {
+      L.push(...doBlock([...s.statements], env2, ind, isUnit));
+    } else reject(s, `statement kind ${ts.SyntaxKind[s.kind]} is outside the subset`);
+  }
+  return L;
+}
+
 // ── functions ────────────────────────────────────────────────────────────────────────────────
 const calls = new Map();   // own function name -> Set(own callees)
 const defs = [];
 for (const [decl, f] of funcs) {
-  if (f.pkg !== pkg) continue;
+  if (f.pkg !== pkg || f.builtin) continue;
   attempt(() => {
     const name = f.name;
-    if (decl.asteriskToken || decl.modifiers?.some((m) => m.kind === ts.SyntaxKind.AsyncKeyword)) reject(decl, "async/generator functions are not in the subset");
+    if (decl.asteriskToken) reject(decl, "generator functions are not in the subset");
     if (!decl.type) reject(decl, "explicit return type required");
+    const eff = isEffFn(decl);
+    if (isAsync(decl) && !promiseArg(decl.type)) reject(decl.type, "an async function returns Promise<T>");
     typeParams.clear();
     for (const tp of decl.typeParameters ?? []) {
       if (tp.constraint || tp.default) reject(tp, "type parameters without constraints/defaults only");
@@ -685,10 +816,19 @@ for (const [decl, f] of funcs) {
       if (!ts.isIdentifier(p.name) || !p.type || p.questionToken || p.initializer || p.dotDotDotToken) reject(p, "parameters need a name and a type (no optional/default/rest; use `T | undefined`)");
       return [p.name.text, p.type];
     });
-    const tps = [...typeParams].map((t) => `{${id(t)} : Type} `).join("");
-    const sig = tps + ps.map(([n, t]) => `(${id(n)} : ${leanType(t)})`).join(" ") + ` : ${leanType(decl.type)}`;
+    const tps = (eff ? "{σ : Type} " : "") + [...typeParams].map((t) => `{${id(t)} : Type} `).join("");
+    const retNode = promiseArg(decl.type) ?? decl.type;
+    const retLean = leanType(retNode);
+    const sig = tps + ps.map(([n, t]) => `(${id(n)} : ${leanType(t)})`).join(" ") + ` : ${eff ? `PDD.Eff.M σ ${retLean}` : retLean}`;
     const env = new Map(ps.map(([n]) => [n, { let: false, unwrapped: false }]));
-    const body = block([...decl.body.statements], 0, env);
+    let body;
+    if (eff) {
+      env.set("__do", true);
+      const lines = doBlock([...decl.body.statements], env, 2, retLean === "Unit");
+      const last = decl.body.statements.at(-1);
+      if (retLean === "Unit" && !(last && (ts.isReturnStatement(last) || ts.isThrowStatement(last)))) lines.push("  pure ()");
+      body = "do\n" + lines.join("\n");
+    } else body = block([...decl.body.statements], 0, env);
     const cs = new Set();
     const visit = (n) => {
       if (ts.isCallExpression(n) && ts.isIdentifier(n.expression)) { const g = funcs.get(declOfNode(n.expression)); if (g?.pkg === pkg) cs.add(g.name); }
@@ -698,12 +838,17 @@ for (const [decl, f] of funcs) {
     if (cs.has(name)) reject(decl, "recursion is not in v1 (use map/filter/reduce or a for…of loop)");
     defs.push({ name, text: `/-- ${where(decl)} -/\ndef ${id(name)} ${sig} :=\n  ${body}`,
       exported: !!decl.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword), generic: typeParams.size > 0,
-      params: ps, ret: decl.type, decl });
+      params: ps, ret: retNode, decl, eff });
     typeParams.clear();
   });
 }
 const ownTypes = [...types.values()].filter((i) => own(i.decl));
 const typeTexts = [];
+const portTexts = []; // after the data types they mention
+for (const p of [...ports.values()].filter((p) => own(p.decl))) attempt(() => {
+  portTexts.push(`/-- ${where(p.decl)} (port) -/\nstructure ${id(p.name)} (σ : Type) where\n` +
+    p.methods.map((m) => `  ${id(m.name)} : ${m.params.map(([, t]) => `${leanType(t)} → `).join("")}PDD.Eff.M σ ${leanType(m.ret)}`).join("\n"));
+});
 for (const i of ownTypes) attempt(() => {
   const name = i.decl.name.text;
   typeTexts.push(i.kind === "enum"
@@ -729,10 +874,13 @@ const lean = `-- GENERATED by tools/pdd-ts (ts2lean) from ${path.relative(proces
 -- Every definition is total: the subset contains no operation that can throw.
 import PDD.Str
 import PDD.Regex
+import PDD.Eff
 ${deps.map((p) => `import Gen.TS.${camel(p)}`).join("\n")}
 namespace ${ns}
 
 ${typeTexts.join("\n\n")}
+
+${portTexts.join("\n\n")}
 
 ${ordered.map((d) => d.text).join("\n\n")}
 
@@ -767,12 +915,14 @@ if (conformN > 0) {
   const elemOf = (t) => (ts.isArrayTypeNode(t) ? t.elementType : t.typeArguments[0]);
   const isArr = (t) => ts.isArrayTypeNode(t) || (ts.isTypeReferenceNode(t) && ["ReadonlyArray", "Array"].includes(t.typeName.getText()));
   const strip = (t) => (ts.isTypeOperatorNode(t) || ts.isParenthesizedTypeNode(t) ? strip(t.type) : t);
+  let small = false; // builtins (e.g. range) are sampled with small values only
   const gen = (t0) => {
     const t = strip(t0);
     if (ts.isUnionTypeNode(t)) return rnd() < 0.3 ? undefined : gen(t.types.find((m) => !isUndefNode(m)));
     if (isArr(t)) return Array.from({ length: Math.floor(rnd() * 6) }, () => gen(elemOf(t)));
     switch (t.kind) {
-      case ts.SyntaxKind.BigIntKeyword: return rnd() < 0.1 ? BigInt(pick([-1, 1])) * 2n ** 70n + BigInt(Math.floor(rnd() * 100)) : BigInt(Math.floor(rnd() * 41) - 20);
+      case ts.SyntaxKind.VoidKeyword: return undefined;
+      case ts.SyntaxKind.BigIntKeyword: return !small && rnd() < 0.1 ? BigInt(pick([-1, 1])) * 2n ** 70n + BigInt(Math.floor(rnd() * 100)) : BigInt(Math.floor(rnd() * 41) - 20);
       case ts.SyntaxKind.BooleanKeyword: return rnd() < 0.5;
       case ts.SyntaxKind.StringKeyword: return pick(STR);
     }
@@ -784,6 +934,7 @@ if (conformN > 0) {
     if (ts.isUnionTypeNode(t)) { const b = t.types.find((m) => !isUndefNode(m)); return v === undefined ? `(none : Option ${leanType(b)})` : `(some ${show(v, b)})`; }
     if (isArr(t)) return `([${v.map((x) => show(x, elemOf(t))).join(", ")}] : List ${leanType(elemOf(t))})`;
     switch (t.kind) {
+      case ts.SyntaxKind.VoidKeyword: return "()";
       case ts.SyntaxKind.BigIntKeyword: return `(${v} : Int)`;
       case ts.SyntaxKind.BooleanKeyword: return String(v);
       case ts.SyntaxKind.StringKeyword: return JSON.stringify(v);
@@ -802,13 +953,52 @@ if (conformN > 0) {
   }
   const lines = [`import ${leanModule}`, `open ${ns}`, ""];
   let cases = 0, skipped = 0;
-  for (const d of ordered.filter((d) => d.exported)) {
+  // effectful functions: every port method replays a random reply script, the same in Node and Lean
+  const scripted = new Set();
+  const scriptFor = (port) => {
+    const S = `Script_${port.name}`;
+    if (!scripted.has(port)) {
+      scripted.add(port);
+      lines.push(`structure ${S} where`, ...port.methods.map((m) => `  ${id(m.name)} : List ${leanType(m.ret)}`),
+        `def scriptPort_${port.name} : ${port.lean} ${S} where`,
+        ...port.methods.map((m) => `  ${id(m.name)} := fun ${m.params.map(() => "_").join(" ")}${m.params.length ? " " : ""}=> do\n    let s ← get\n    match s.${id(m.name)} with\n    | [] => throw "script exhausted"\n    | r :: rs => do\n      set { s with ${id(m.name)} := rs }\n      pure r`), "");
+    }
+    return S;
+  };
+  const builtinDefs = [...funcs.values()].filter((f) => f.builtin && f.pkg === pkg && !f.decl.typeParameters?.length)
+    .map((f) => ({ name: f.name, lean: f.lean, params: f.decl.parameters.map((p) => [p.name.text, p.type]), ret: f.decl.type, decl: f.decl, exported: true, builtin: true }));
+  for (const d of [...ordered.filter((d) => d.exported), ...builtinDefs]) {
     if (d.generic) { skipped++; continue; }
     const mod = await import(pathToFileURL(outOf(d.decl.getSourceFile().fileName)).href);
+    if (d.eff) {
+      const portParams = d.params.map(([, t], i) => [i, ts.isTypeReferenceNode(t) && ports.get(declOfNode(t.typeName))]).filter(([, p]) => p);
+      if (portParams.length !== 1) { skipped++; continue; }
+      const [pi, port] = portParams[0];
+      const S = scriptFor(port);
+      for (let k = 0; k < conformN; k++) {
+        const replies = Object.fromEntries(port.methods.map((m) => [m.name, Array.from({ length: Math.floor(rnd() * 5) }, () => gen(m.ret))]));
+        const q = Object.fromEntries(Object.entries(replies).map(([m, r]) => [m, [...r]]));
+        const jsPort = Object.fromEntries(port.methods.map((m) => [m.name, (...a) => {
+          const next = () => { if (!q[m.name].length) throw new Error("script exhausted"); return q[m.name].shift(); };
+          return m.async ? Promise.resolve().then(next) : next();
+        }]));
+        const args = d.params.map(([, t], i) => (i === pi ? jsPort : gen(t)));
+        let res, err;
+        try { res = await mod[d.name](...args); } catch (e) { err = e instanceof Error ? e.message : String(e); }
+        const call = `${id(d.name)} ${d.params.map(([, t], i) => (i === pi ? `scriptPort_${port.name}` : show(args[i], t))).join(" ")}`;
+        const init = `({ ${port.methods.map((m) => `${id(m.name)} := ([${replies[m.name].map((v) => show(v, m.ret)).join(", ")}] : List ${leanType(m.ret)})`).join(", ")} } : ${S})`;
+        lines.push(err === undefined
+          ? `#guard match PDD.Eff.run (${call}) ${init} with | .ok (r, _) => r == ${show(res, d.ret)} | .error _ => false`
+          : `#guard match PDD.Eff.run (${call}) ${init} with | .ok _ => false | .error e => e == ${JSON.stringify(err)}`);
+        cases++;
+      }
+      continue;
+    }
+    small = !!d.builtin;
     for (let k = 0; k < conformN; k++) {
       const args = d.params.map(([, t]) => gen(t));
       const res = mod[d.name](...args);
-      lines.push(`#guard ${id(d.name)} ${d.params.map(([, t], i) => show(args[i], t)).join(" ")} == ${show(res, d.ret)}`);
+      lines.push(`#guard ${d.builtin ? d.lean : id(d.name)} ${d.params.map(([, t], i) => show(args[i], t)).join(" ")} == ${show(res, d.ret)}`);
       cases++;
     }
   }

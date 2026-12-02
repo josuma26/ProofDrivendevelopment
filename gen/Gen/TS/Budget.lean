@@ -2,6 +2,9 @@
 -- Semantics: bigint ↦ Int (exact; / % ↦ Int.tdiv/tmod, only for visibly nonzero divisors),
 -- boolean ↦ Bool, string ↦ String, arrays ↦ List, T | undefined ↦ Option T.
 -- Every definition is total: the subset contains no operation that can throw.
+import PDD.Str
+import PDD.Regex
+import PDD.Eff
 import Gen.TS.Ledger
 namespace ts.budget
 
@@ -26,6 +29,8 @@ structure Line where
   percent : (Option Int)
   status : Status
   deriving DecidableEq, Repr, Inhabited, Hashable
+
+
 
 /-- ts/budget/src/budget.ts:15:1 -/
 def spentIn (txns : (List ts.ledger.Txn)) (category : String) : Int :=

@@ -20,14 +20,14 @@
    "mechanical": false
   },
   "async-io": {
-   "feature": "effects (ports + monad)",
-   "status": "planned",
+   "feature": "effects: ports (interfaces) + PDD.Eff.M (async/await, throw, try/catch, let mut, for/break, push)",
+   "status": "supported",
    "recipe": "R3 decision-from-effect",
    "mechanical": false
   },
   "exceptions": {
-   "feature": "effects (Except)",
-   "status": "planned",
+   "feature": "effects: throw new Error(msg) / try-catch in effectful functions (PDD.Eff.M); errors-as-values elsewhere",
+   "status": "supported",
    "recipe": "R4 errors-as-values",
    "mechanical": true
   },
@@ -56,8 +56,8 @@
    "mechanical": true
   },
   "loops": {
-   "feature": "general loops (while/for;;/break)",
-   "status": "planned",
+   "feature": "bounded loops: for\u2026of over range(n) with break/continue (effectful functions); folds elsewhere",
+   "status": "available",
    "recipe": "R7 loops-as-folds",
    "mechanical": true
   },

@@ -3,6 +3,8 @@
 -- boolean ↦ Bool, string ↦ String, arrays ↦ List, T | undefined ↦ Option T.
 -- Every definition is total: the subset contains no operation that can throw.
 import PDD.Str
+import PDD.Regex
+import PDD.Eff
 
 namespace ts.prelude
 
@@ -22,6 +24,8 @@ structure Ymd where
   m : Int
   d : Int
   deriving DecidableEq, Repr, Inhabited, Hashable
+
+
 
 /-- ts/prelude/src/dates.ts:10:1 -/
 def floorDiv (a : Int) (b : Int) : Int :=

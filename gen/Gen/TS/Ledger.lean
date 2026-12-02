@@ -2,6 +2,9 @@
 -- Semantics: bigint ↦ Int (exact; / % ↦ Int.tdiv/tmod, only for visibly nonzero divisors),
 -- boolean ↦ Bool, string ↦ String, arrays ↦ List, T | undefined ↦ Option T.
 -- Every definition is total: the subset contains no operation that can throw.
+import PDD.Str
+import PDD.Regex
+import PDD.Eff
 
 namespace ts.ledger
 
@@ -28,6 +31,8 @@ structure Txn where
   pending : Bool
   category : String
   deriving DecidableEq, Repr, Inhabited, Hashable
+
+
 
 /-- ts/ledger/src/ledger.ts:22:1 -/
 def isLiability (t : AccountType) : Bool :=

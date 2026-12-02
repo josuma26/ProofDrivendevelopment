@@ -2,6 +2,9 @@
 -- Semantics: bigint ↦ Int (exact; / % ↦ Int.tdiv/tmod, only for visibly nonzero divisors),
 -- boolean ↦ Bool, string ↦ String, arrays ↦ List, T | undefined ↦ Option T.
 -- Every definition is total: the subset contains no operation that can throw.
+import PDD.Str
+import PDD.Regex
+import PDD.Eff
 
 namespace ts.findash
 
@@ -101,6 +104,8 @@ structure RuleEdit where
   category : String
   excluded : Bool
   deriving DecidableEq, Repr, Inhabited, Hashable
+
+
 
 /-- ts/findash/src/findash.ts:24:1 -/
 def isLiability (t : AType) : Bool :=
