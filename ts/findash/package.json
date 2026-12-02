@@ -1,0 +1,2 @@
+{ "name": "findash", "version": "0.1.0", "private": true, "type": "module",
+  "description": "Model of maxly/finance-dashboard @ c972b68 (current behaviour, in whole cents), for checking it against design/findash.md. Conformance to the real code: notes/findash-bugs.md." }

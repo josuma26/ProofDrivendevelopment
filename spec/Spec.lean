@@ -6,6 +6,7 @@ import Spec.DijkstraMedium
 import Spec.DijkstraPrecise
 import Spec.DijkstraVague
 import Spec.Factorial
+import Spec.Findash
 import Spec.Fixmat
 import Spec.Ledger
 import Spec.Philosophers

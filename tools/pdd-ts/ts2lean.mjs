@@ -302,7 +302,10 @@ function expr(e, env) {
         else cur.push(exprC(el, env));
       }
       if (cur.length || !parts.length) parts.push(`[${cur.join(", ")}]`);
-      return `(${parts.join(" ++ ")} : ${typeToLean(tyOf(e), e)})`;
+      // the declared (contextual) type, not the widened literal type (["a", "b"] would be string[])
+      const ctx = checker.getContextualType(e);
+      const at = ctx && checker.isArrayType(hasUndef(ctx) ? checker.getNonNullableType(ctx) : ctx) ? checker.getNonNullableType(ctx) : tyOf(e);
+      return `(${parts.join(" ++ ")} : ${typeToLean(at, e)})`;
     }
   }
   reject(e, `expression \`${e.getText().slice(0, 40)}\` is outside the subset`);

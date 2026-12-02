@@ -95,6 +95,9 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · 🔒 blocked on approva
 - [ ] T7.3 Trusted shell: HTTP API, Plaid client, Postgres with encrypted tokens; integration + mutant tests
 - [ ] T7.4 Security review (threat model ↔ requirements), README section
 
+- [x] T7.5 Review of maxly/finance-dashboard (c972b68): design reconstructed and revised with the owner (design/findash.md: multi-user service, Coinbase API); model of the current code in pdd-ts (ts/findash), intended rules in Lean (Spec.Findash), falsify counterexamples replayed on the real code (findash-harness): **8 bugs confirmed** (Q1 double-counted reconnects, Q2 lost transactions, Q3 rules un-exclude, Q4 split share > charge, Q5 loose budget parsing, Q7 allocation ≠ assets, Q9 connections by name, Q10 edits lost across syncs), 2 refuted (Q6, Q8). Report: notes/findash-bugs.md
+- [ ] T7.6 Spec the multi-user server version of findash (isolation per operation with PDD.DB, Coinbase sync), then prove the fixes
+
 ## Round 2 (post-MVP, see PLAN §9 — not started)
 - [x] R2.1 Backend dispatch in tools/pdd by directory: rust/ (Aeneas), ts/ (pdd-ts), kotlin/ (conform). (Call-graph conformance for TS: callgraph JSON emitted, not yet wired into `diagrams --code`)
 - [x] R2.2 Languages survey (notes/languages-survey.md): TS → tier P via own `pdd-ts` subset extractor; Kotlin/Java → tier C (conformance vs. Lean model) now
