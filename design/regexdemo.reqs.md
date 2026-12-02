@@ -13,6 +13,6 @@ source-hash: 4f963e46818041a6
 ## R2
 - kind: behavior
 - source: "A colour is `#` followed by exactly six hexadecimal digits."
-- statement: isHexColor s → length 7
+- statement: isHexColor s → s = "#" ++ rest with rest six characters, each 0-9, a-f or A-F
 - lean: Spec.Regexdemo.R2
 - status: formalized

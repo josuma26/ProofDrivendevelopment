@@ -1,0 +1,18 @@
+{
+  "R1": {
+    "at": "2026-12-02T15:05:51",
+    "by": "claude (delegated by the owner, 2026-12-02)",
+    "decision": "approved",
+    "hash": "1ce103308c276ea1",
+    "note": "Reviewed statement vs design text; falsify PASS or, where untestable, non-vacuity witnessed in proofs/Proofs/Witnesses.lean; regexdemo#R2 strengthened to the design's wording before approval",
+    "scheme": 2
+  },
+  "R2": {
+    "at": "2026-12-02T15:05:51",
+    "by": "claude (delegated by the owner, 2026-12-02)",
+    "decision": "approved",
+    "hash": "0fb3ea8badc430fd",
+    "note": "Reviewed statement vs design text; falsify PASS or, where untestable, non-vacuity witnessed in proofs/Proofs/Witnesses.lean; regexdemo#R2 strengthened to the design's wording before approval",
+    "scheme": 2
+  }
+}

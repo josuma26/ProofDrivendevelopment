@@ -14,3 +14,4 @@ import Proofs.Prelude
 import Proofs.Regexdemo
 import Proofs.Rover
 import Proofs.Store
+import Proofs.Witnesses

@@ -1,0 +1,26 @@
+{
+  "D1": {
+    "at": "2026-12-02T15:05:51",
+    "by": "claude (delegated by the owner, 2026-12-02)",
+    "decision": "approved",
+    "hash": "499ecf3d24b4b6f8",
+    "note": "Reviewed statement vs design text; falsify PASS or, where untestable, non-vacuity witnessed in proofs/Proofs/Witnesses.lean; regexdemo#R2 strengthened to the design's wording before approval",
+    "scheme": 2
+  },
+  "D2": {
+    "at": "2026-12-02T15:05:51",
+    "by": "claude (delegated by the owner, 2026-12-02)",
+    "decision": "approved",
+    "hash": "edaf6167af72021d",
+    "note": "Reviewed statement vs design text; falsify PASS or, where untestable, non-vacuity witnessed in proofs/Proofs/Witnesses.lean; regexdemo#R2 strengthened to the design's wording before approval",
+    "scheme": 2
+  },
+  "D3": {
+    "at": "2026-12-02T15:05:51",
+    "by": "claude (delegated by the owner, 2026-12-02)",
+    "decision": "approved",
+    "hash": "cbaf497d64187a5d",
+    "note": "Reviewed statement vs design text; falsify PASS or, where untestable, non-vacuity witnessed in proofs/Proofs/Witnesses.lean; regexdemo#R2 strengthened to the design's wording before approval",
+    "scheme": 2
+  }
+}

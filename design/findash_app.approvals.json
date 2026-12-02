@@ -1,0 +1,90 @@
+{
+  "A1": {
+    "at": "2026-12-02T15:05:51",
+    "by": "claude (delegated by the owner, 2026-12-02)",
+    "decision": "approved",
+    "hash": "925dba3f9f08c466",
+    "note": "Reviewed statement vs design text; falsify PASS or, where untestable, non-vacuity witnessed in proofs/Proofs/Witnesses.lean; regexdemo#R2 strengthened to the design's wording before approval",
+    "scheme": 2
+  },
+  "A2": {
+    "at": "2026-12-02T15:05:51",
+    "by": "claude (delegated by the owner, 2026-12-02)",
+    "decision": "approved",
+    "hash": "9f72643737e0faf7",
+    "note": "Reviewed statement vs design text; falsify PASS or, where untestable, non-vacuity witnessed in proofs/Proofs/Witnesses.lean; regexdemo#R2 strengthened to the design's wording before approval",
+    "scheme": 2
+  },
+  "A3": {
+    "at": "2026-12-02T15:05:51",
+    "by": "claude (delegated by the owner, 2026-12-02)",
+    "decision": "approved",
+    "hash": "324693f84058e142",
+    "note": "Reviewed statement vs design text; falsify PASS or, where untestable, non-vacuity witnessed in proofs/Proofs/Witnesses.lean; regexdemo#R2 strengthened to the design's wording before approval",
+    "scheme": 2
+  },
+  "Q4": {
+    "at": "2026-12-02T15:05:51",
+    "by": "claude (delegated by the owner, 2026-12-02)",
+    "decision": "approved",
+    "hash": "d9636503a1114a31",
+    "note": "Reviewed statement vs design text; falsify PASS or, where untestable, non-vacuity witnessed in proofs/Proofs/Witnesses.lean; regexdemo#R2 strengthened to the design's wording before approval",
+    "scheme": 2
+  },
+  "R1": {
+    "at": "2026-12-02T15:05:51",
+    "by": "claude (delegated by the owner, 2026-12-02)",
+    "decision": "approved",
+    "hash": "343f20677abce058",
+    "note": "Reviewed statement vs design text; falsify PASS or, where untestable, non-vacuity witnessed in proofs/Proofs/Witnesses.lean; regexdemo#R2 strengthened to the design's wording before approval",
+    "scheme": 2
+  },
+  "R2": {
+    "at": "2026-12-02T15:05:51",
+    "by": "claude (delegated by the owner, 2026-12-02)",
+    "decision": "approved",
+    "hash": "e754c1a6961f0e78",
+    "note": "Reviewed statement vs design text; falsify PASS or, where untestable, non-vacuity witnessed in proofs/Proofs/Witnesses.lean; regexdemo#R2 strengthened to the design's wording before approval",
+    "scheme": 2
+  },
+  "R3": {
+    "at": "2026-12-02T15:05:51",
+    "by": "claude (delegated by the owner, 2026-12-02)",
+    "decision": "approved",
+    "hash": "33f03fc90fdbf313",
+    "note": "Reviewed statement vs design text; falsify PASS or, where untestable, non-vacuity witnessed in proofs/Proofs/Witnesses.lean; regexdemo#R2 strengthened to the design's wording before approval",
+    "scheme": 2
+  },
+  "S1": {
+    "at": "2026-12-02T15:05:51",
+    "by": "claude (delegated by the owner, 2026-12-02)",
+    "decision": "approved",
+    "hash": "cd77dc73b2036b84",
+    "note": "Reviewed statement vs design text; falsify PASS or, where untestable, non-vacuity witnessed in proofs/Proofs/Witnesses.lean; regexdemo#R2 strengthened to the design's wording before approval",
+    "scheme": 2
+  },
+  "S2": {
+    "at": "2026-12-02T15:05:51",
+    "by": "claude (delegated by the owner, 2026-12-02)",
+    "decision": "approved",
+    "hash": "4271fdb3abd4e02a",
+    "note": "Reviewed statement vs design text; falsify PASS or, where untestable, non-vacuity witnessed in proofs/Proofs/Witnesses.lean; regexdemo#R2 strengthened to the design's wording before approval",
+    "scheme": 2
+  },
+  "S3": {
+    "at": "2026-12-02T15:05:51",
+    "by": "claude (delegated by the owner, 2026-12-02)",
+    "decision": "approved",
+    "hash": "d63f97340b9c4120",
+    "note": "Reviewed statement vs design text; falsify PASS or, where untestable, non-vacuity witnessed in proofs/Proofs/Witnesses.lean; regexdemo#R2 strengthened to the design's wording before approval",
+    "scheme": 2
+  },
+  "S4": {
+    "at": "2026-12-02T15:05:51",
+    "by": "claude (delegated by the owner, 2026-12-02)",
+    "decision": "approved",
+    "hash": "69f138bf6a7d3912",
+    "note": "Reviewed statement vs design text; falsify PASS or, where untestable, non-vacuity witnessed in proofs/Proofs/Witnesses.lean; regexdemo#R2 strengthened to the design's wording before approval",
+    "scheme": 2
+  }
+}

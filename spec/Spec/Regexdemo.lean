@@ -11,8 +11,10 @@ namespace Spec.Regexdemo
 def R1 : Prop := ∀ s : String, isPlainAmount s = true →
   ∀ c ∈ (PDD.Str.trim s).toList, ('0' ≤ c ∧ c ≤ '9') ∨ c = '.'
 
-/-- R2: a colour is exactly seven characters long. -/
+/-- R2: a colour is `#` followed by exactly six hexadecimal digits. -/
 @[req "regexdemo#R2"]
-def R2 : Prop := ∀ s : String, isHexColor s = true → s.length = 7
+def R2 : Prop := ∀ s : String, isHexColor s = true →
+  ∃ rest : List Char, s.toList = '#' :: rest ∧ rest.length = 6 ∧
+    ∀ c ∈ rest, ('0' ≤ c ∧ c ≤ '9') ∨ ('a' ≤ c ∧ c ≤ 'f') ∨ ('A' ≤ c ∧ c ≤ 'F')
 
 end Spec.Regexdemo
