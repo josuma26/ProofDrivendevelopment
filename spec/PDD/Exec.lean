@@ -1,4 +1,5 @@
 import PDD.Falsify
+import PDD.DB
 import PDD.Trace
 import PDD.Refine
 /-!
@@ -155,7 +156,32 @@ where
       return hs.foldr (fun h acc => mkForall `h .default h acc) c
     | none => return body
 
-private def normalize (e : Expr) : MetaM Expr :=
+/-- `(∀ x, P x) ∧ Q` ↦ `∀ x, P x ∧ Q` and `P ∧ ∀ y, Q y` ↦ `∀ y, P ∧ Q y` (equivalent when the
+binder's type is inhabited, which is checked), so a conjunction of quantified requirements becomes
+one quantified, decidable property that Plausible can sample. -/
+partial def hoistAnd (e : Expr) : MetaM Expr := do
+  if e.isAppOfArity ``And 2 then
+    let l ← hoistAnd e.appFn!.appArg!
+    let r ← hoistAnd e.appArg!
+    let inhabited (t : Expr) : MetaM Bool := do
+      try let _ ← synthInstance (mkApp (mkConst ``Nonempty [← getLevel t]) t); return true
+      catch _ => return false
+    if let .forallE n t b bi := l then
+      if !(← isProp t) && (← inhabited t) then
+        return ← withLocalDecl n bi t fun x => do
+          mkForallFVars #[x] (← hoistAnd (mkAnd (b.instantiate1 x) r))
+    if let .forallE n t b bi := r then
+      if !(← isProp t) && (← inhabited t) then
+        return ← withLocalDecl n bi t fun x => do
+          mkForallFVars #[x] (← hoistAnd (mkAnd l (b.instantiate1 x)))
+    return mkAnd l r
+  if let .forallE n t b bi := e then
+    if (← isProp e) then
+      return ← withLocalDecl n bi t fun x => do mkForallFVars #[x] (← hoistAnd (b.instantiate1 x))
+  return e
+
+private def normalize (e : Expr) : MetaM Expr := do
+  let e ← hoistAnd e
   Meta.transform e (post := fun e => do
     if e.isForall then return .done (← pushForalls e) else return .continue)
 
@@ -212,7 +238,8 @@ def execVariant (spec : Name) (trivial : Bool) : MetaM Expr := do
   let some (.defnInfo d) := env.find? spec | throwError "{spec} is not a definition"
   let reqs : Std.HashSet Name := (allReqs env).foldl (fun s (n, _) => s.insert n) {}
   let pddDefs : Std.HashSet Name := Std.HashSet.ofList
-    [``PDD.Implements, ``PDD.ImplementsTotal, ``PDD.Equivalent, ``PDD.Fails]
+    [``PDD.Implements, ``PDD.ImplementsTotal, ``PDD.Equivalent, ``PDD.Fails,
+     ``PDD.DB.ReadIsolated, ``PDD.DB.WriteIsolated, ``PDD.DB.Preserves, ``PDD.DB.KeysUnique]
   let mut e := d.value
   -- unfold spec-namespace and PDD definitions (except oracle'd predicates) to a fixpoint
   for _ in [0:20] do

@@ -86,7 +86,8 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · 🔒 blocked on approva
 
 
 ## M7 — Finance app (long-term goal; tracking note: notes/finance-app.md)
-- [~] T7.0 Prerequisites: pdd-ts (R2.6) ✔, Kotlin tier C (R2.7) ✔; DB-state modelling (tables as finite maps, tenant isolation invariant) still open
+- [x] T7.0 Prerequisites: pdd-ts (R2.6) ✔, Kotlin tier C (R2.7) ✔, DB-state modelling ✔: PDD.DB (ReadIsolated / WriteIsolated / Preserves, single-state so falsify can test them; noninterference theorem; row lemmas) and `ts/store` (items with secret tokens, accounts, transactions; link/unlink/status/put/sync/queries) — 15/15 proven: integrity per operation, no hijacking, read + write isolation, tokens never reach clients, complete unlink, write authorisation. 3 planted security bugs caught
+- [ ] T7.0c Falsify generator for *integral* databases (R3d did not catch an unstamped-rows bug on its own; R6d did)
 - [ ] T7.0b pdd-ts v1 for the app: `number`-free division with explicit zero handling, `T | undefined` → Option, generics, simple `for…of` folds, recursion with a measure, cross-file imports
 - [ ] T7.1 Design docs (component + state diagrams): verified core, Plaid item lifecycle, sync protocol, security; elicitation of the open questions
 - [ ] T7.2 Verified core in TS: money, net worth, transaction views, sync reconciliation, authz policy

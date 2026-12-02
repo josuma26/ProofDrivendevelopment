@@ -7,3 +7,4 @@ import Proofs.Fixmat
 import Proofs.Ledger
 import Proofs.Philosophers
 import Proofs.Rover
+import Proofs.Store

@@ -307,3 +307,17 @@ precise went from >90 min to 87 s, and fixmat runs 18 obligations in 20 s.
 - **Falsify fix**: `∀ t ∈ result, …` was sampled (t random → precondition never holds); bounded
   quantifiers are now decided over the list.
 - **Tier C needs the same discipline as tier P**: a planted bug must fail it (79/600 mismatches).
+
+## 14. Multi-tenant databases (PDD.DB, ts/store)
+- **State isolation as single-state properties.** "u's answer is unchanged if everyone else's data
+  is deleted" (ReadIsolated) and "an op by u leaves restrict v unchanged" (WriteIsolated) are
+  equivalent to two-state noninterference (proved once, generically) but testable by plain
+  random falsification. Three planted bugs (unlink without owner check, a leaking query, unstamped
+  rows) were each caught.
+- **"Secrets never reach a client"** = every query is invariant under blanking the secrets.
+- **One requirement per operation.** A conjunction over five operations made one huge test that
+  timed out; split, each runs in seconds and a failure names the operation.
+- **Preconditions like "the database is integral" make random tests weak** (R3d missed a bug that
+  R6d caught): integrity needs its own generator.
+- Proof pattern: bridge `==` to `decide (=)` once (`ownedBy_eq`), then every isolation proof is a
+  `rw` chain of the PDD.DB row lemmas; integrity proofs track the witness item of each row.

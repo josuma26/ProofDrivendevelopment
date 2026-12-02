@@ -113,7 +113,17 @@ function declareAlias(d) {
 
 // ── expressions ──────────────────────────────────────────────────────────────────────────────
 const tyOf = (e) => checker.getTypeAtLocation(e);
-const aliasOf = (t) => t.aliasSymbol?.name ?? (t.isUnion() && t.types[0]?.aliasSymbol?.name) ?? undefined;
+const aliasOf = (t) => {
+  const a = t.aliasSymbol?.name ?? (t.isUnion() && t.types[0]?.aliasSymbol?.name);
+  if (a) return a;
+  // anonymous object type (e.g. `{...row, f: v}` inferred through map): structural match
+  if (t.flags & ts.TypeFlags.Object && !checker.isArrayType(t)) {
+    const keys = checker.getPropertiesOfType(t).map((p) => p.name).sort().join(",");
+    const hits = [...structs].filter(([, fs]) => fs.map(([f]) => f).sort().join(",") === keys);
+    if (hits.length === 1) return hits[0][0];
+  }
+  return undefined;
+};
 const isBig = (t) => (t.flags & ts.TypeFlags.BigIntLike) !== 0;
 const isStr = (t) => (t.flags & ts.TypeFlags.StringLike) !== 0 || (t.isUnion() && t.types.every((u) => u.flags & ts.TypeFlags.StringLike));
 const isBool = (t) => (t.flags & ts.TypeFlags.BooleanLike) !== 0;
@@ -275,7 +285,20 @@ function call(e, env) {
 }
 
 function objectLit(e, env) {
-  const t = checker.getContextualType(e) ?? tyOf(e), a = aliasOf(t);
+  const t = checker.getContextualType(e) ?? tyOf(e);
+  let a = aliasOf(t);
+  if (!a || !structs.has(a)) {
+    // TS types are structural: `{...o, f: v}` has o's type; otherwise the unique declared struct
+    // with exactly these fields (Lean then checks the field types)
+    const sp = e.properties[0];
+    if (sp && ts.isSpreadAssignment(sp)) a = aliasOf(tyOf(sp.expression));
+    else {
+      const keys = e.properties.map((p) => p.name?.getText()).sort().join(",");
+      const hits = [...structs].filter(([, fs]) => fs.map(([f]) => f).sort().join(",") === keys);
+      if (hits.length > 1) reject(e, `object literal matches several structs (${hits.map((h) => h[0]).join(", ")}); annotate`);
+      a = hits[0]?.[0];
+    }
+  }
   if (!a || !structs.has(a)) reject(e, "object literals need a declared struct type (annotate the return type / const)");
   const fields = structs.get(a).map(([f]) => f);
   let base = null; const given = new Map();
