@@ -47,12 +47,52 @@
     "note": "Reviewed against docs/system-design.md Plaid section; falsify PASS",
     "scheme": 2
   },
+  "MS1": {
+    "at": "2026-12-02T15:38:26",
+    "by": "claude (delegated by the owner, 2026-12-02)",
+    "decision": "approved",
+    "hash": "b2b3fac34e331158",
+    "note": "Reviewed against docs/system-design.md 'Spending, budgets and the month'; falsify PASS; MS1 states the design's category list independently of the code",
+    "scheme": 2
+  },
+  "MS2": {
+    "at": "2026-12-02T15:38:26",
+    "by": "claude (delegated by the owner, 2026-12-02)",
+    "decision": "approved",
+    "hash": "df126b2f1ca99bfe",
+    "note": "Reviewed against docs/system-design.md 'Spending, budgets and the month'; falsify PASS; MS1 states the design's category list independently of the code",
+    "scheme": 2
+  },
+  "MS3": {
+    "at": "2026-12-02T15:38:26",
+    "by": "claude (delegated by the owner, 2026-12-02)",
+    "decision": "approved",
+    "hash": "557b4b952721da9f",
+    "note": "Reviewed against docs/system-design.md 'Spending, budgets and the month'; falsify PASS; MS1 states the design's category list independently of the code",
+    "scheme": 2
+  },
+  "MS4": {
+    "at": "2026-12-02T15:38:26",
+    "by": "claude (delegated by the owner, 2026-12-02)",
+    "decision": "approved",
+    "hash": "4a211f270c8065c5",
+    "note": "Reviewed against docs/system-design.md 'Spending, budgets and the month'; falsify PASS; MS1 states the design's category list independently of the code",
+    "scheme": 2
+  },
   "Q4": {
     "at": "2026-12-02T15:05:51",
     "by": "claude (delegated by the owner, 2026-12-02)",
     "decision": "approved",
     "hash": "d9636503a1114a31",
     "note": "Reviewed statement vs design text; falsify PASS or, where untestable, non-vacuity witnessed in proofs/Proofs/Witnesses.lean; regexdemo#R2 strengthened to the design's wording before approval",
+    "scheme": 2
+  },
+  "Q6": {
+    "at": "2026-12-02T15:46:11",
+    "by": "claude (delegated by the owner, 2026-12-02)",
+    "decision": "approved",
+    "hash": "61b57926f0f409f6",
+    "note": "Reviewed against design Q6 (drill-downs add up); falsify PASS",
     "scheme": 2
   },
   "R1": {

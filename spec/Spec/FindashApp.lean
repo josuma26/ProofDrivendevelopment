@@ -106,4 +106,40 @@ def M3 : Prop := ∀ t : PlaidTxnIn,
   (t.detailedCategory = some "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT" → (toTxnRef t).category = some "CREDIT_CARD_PAYMENT") ∧
   (t.detailedCategory ≠ some "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT" → (toTxnRef t).category = t.primaryCategory)
 
+/-- MS1: spending, as the design defines it (the five categories written out here, not taken from
+the code): money out of non-excluded transactions outside income, transfers, loan and card
+payments, minus person-to-person money coming back. -/
+@[req "findash_app#MS1"]
+def MS1 : Prop := ∀ (ts : List PeriodTxn) (e : List Expected),
+  let outside := fun t : PeriodTxn => categoryOf t ∉ ["INCOME", "TRANSFER_IN", "TRANSFER_OUT", "LOAN_PAYMENTS", "CREDIT_CARD_PAYMENT"]
+  (monthFigures ts e).spent =
+    ((ts.filter fun t => !t.excluded ∧ outside t ∧ t.amountCents < 0).map (- ·.amountCents)).sum -
+    ((ts.filter fun t => !t.excluded ∧ categoryOf t = "P2P" ∧ 0 < t.amountCents).map (·.amountCents)).sum
+
+/-- MS2: an excluded transaction counts nowhere in the month's figures. -/
+@[req "findash_app#MS2"]
+def MS2 : Prop := ∀ (ts : List PeriodTxn) (e : List Expected),
+  monthFigures ts e = monthFigures (ts.filter fun t => !t.excluded) e
+
+/-- MS3: spending by category adds up exactly to the month's spending. -/
+@[req "findash_app#MS3"]
+def MS3 : Prop := ∀ (ts : List PeriodTxn) (e : List Expected),
+  ((monthFigures ts e).categories.map (·.spentCents)).sum = (monthFigures ts e).spent
+
+/-- MS4: what's left, and saved as the savings transactions listed for it minus bills due from savings. -/
+@[req "findash_app#MS4"]
+def MS4 : Prop := ∀ (ts : List PeriodTxn) (e : List Expected),
+  let f := monthFigures ts e
+  f.left = f.incomeReceived + f.incomeExpected - f.spent - f.stillDue - f.saved - f.invested ∧
+  f.savingsIds = (ts.filter isSavingsFlow).map (·.id) ∧
+  f.saved = ((ts.filter isSavingsFlow).map (·.amountCents)).sum - f.dueFromSavings
+
+/-- Q6 (the month): every drill-down adds up exactly to the figure it opens: its total is the
+listed rows with their sign plus its adjustments, and that is the month's figure. -/
+@[req "findash_app#Q6"]
+def Q6 : Prop := ∀ (ts : List PeriodTxn) (e : List Expected) (part : MonthPart),
+  let d := monthDrill ts e part
+  d.total = d.sign * d.rowCents.sum + d.adjustments.sum ∧
+  d.total = figureOf (monthFigures ts e) part
+
 end Spec.FindashApp

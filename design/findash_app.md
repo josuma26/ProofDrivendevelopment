@@ -30,3 +30,11 @@ the app's own code rather than a model of it. Amounts are whole cents.
   only if every part has one (otherwise it is unknown). Every position belongs to a merged one.
 - Transactions are stored with money out negative (Plaid reports money out as positive); paying
   your own credit card is its own category.
+- Spending is the money out of non-excluded transactions, except income, transfers, loan payments
+  and credit-card payments; in the person-to-person category money coming back is subtracted.
+- An excluded transaction counts nowhere in the month's figures.
+- The month's spending by category adds up exactly to the month's spending.
+- What's left = income received + income still expected − spent − bills still due − saved −
+  invested; saved is the savings activity listed for it minus the bills still due from savings.
+- Drill-downs (Q6): tapping one of the month's figures lists what it is made of, and the listed
+  amounts (with their sign) plus any adjustments add up exactly to the figure tapped.

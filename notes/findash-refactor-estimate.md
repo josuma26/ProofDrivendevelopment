@@ -77,3 +77,8 @@ actions, Plaid/market I/O) that stays trusted and thin.
   scope, so moving it would add lines with nothing to prove. Next with rules behind it: the
   spending definition and the month/drill-down figures (Q6), which need the spending SQL as checked
   queries plus GROUP BY/aggregate lemmas.
+- **2026-12-02, c3db846 + d068c71:** the month's figures and drill-downs in `src/core/month.ts`
+  (MS1–MS4, Q6 proven; loaded through the checked `periodTxns` query). Provable TypeScript: 375 →
+  544 lines (76 functions, 5%). Next: the remaining spending SQL (budget page, cash flow, tags, the
+  generic transaction drill) onto the core (G24); then `advisor/facts.ts` and the asset/account
+  drills (load + compute split).

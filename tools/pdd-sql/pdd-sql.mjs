@@ -416,16 +416,18 @@ const L = [
   `def schema : List TableSchema := [${tables.map((t) => `table_${camelId(t.name)}`).join(", ")}]`, "",
   `def empty : DB := [${tables.map((t) => `(${JSON.stringify(t.name)}, [])`).join(", ")}]`, "",
 ];
+const LKW0 = new Set(["fun", "let", "in", "if", "then", "else", "match", "with", "do", "end", "at", "by", "have", "show", "from", "where", "def", "type", "open", "namespace", "structure", "return", "for", "mut", "true", "false", "Type", "Prop", "some", "none", "instance", "deriving", "to", "try", "catch", "finally", "break", "continue"]);
+const pid = (n) => (LKW0.has(n) ? `«${n}»` : n);
 for (const q of queries) {
-  const ps = q.params.map(([n]) => `(${camelId(n)} : Value)`).join(" ");
-  const pl = `[${q.params.map(([n]) => `(${JSON.stringify(n)}, ${camelId(n)})`).join(", ")}]`;
+  const ps = q.params.map(([n]) => `(${pid(camelId(n))} : Value)`).join(" ");
+  const pl = `[${q.params.map(([n]) => `(${JSON.stringify(n)}, ${pid(camelId(n))})`).join(", ")}]`;
   L.push(`/-- ${q.sql.replace(/\s+/g, " ").replace(/-\/|\/-/g, "")} -/`);
   if (q.kind === "select") L.push(`def ${q.name}_q : Select := ${q.lean}`, `def ${q.name} (db : DB) ${ps} : List Row := runSelect schema db ${pl} ${q.name}_q`, "");
   else L.push(`def ${q.name}_q : Stmt := ${q.lean}`, `def ${q.name} (db : DB) ${ps} : Except String DB := exec schema db ${pl} ${q.name}_q`, "");
 }
 // typed rows, decoders, typed functions and the query port (language-agnostic: every language
 // binding maps its own row types and port interface onto these)
-const LKW = new Set(["fun", "let", "in", "if", "then", "else", "match", "with", "do", "end", "at", "by", "have", "show", "from", "where", "def", "type", "open", "namespace", "structure", "return", "for", "mut", "true", "false", "Type", "Prop", "some", "none", "instance", "deriving"]);
+const LKW = LKW0;
 const lid = (n) => (LKW.has(n) || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(n) ? `«${n}»` : n);
 const tyL = (ty, nn) => { const b = ty === "int" ? "Int" : "String"; return nn ? b : `(Option ${b})`; };
 const dec = (ty, nn) => (nn ? (ty === "int" ? "Value.asInt" : "Value.asText") : ty === "int" ? "Value.asOptInt" : "Value.asOptText");

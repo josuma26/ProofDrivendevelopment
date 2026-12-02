@@ -18,6 +18,18 @@ deriving instance Arbitrary for Portfolio
 instance : Shrinkable Portfolio := ⟨fun _ => []⟩
 deriving instance Arbitrary for LinkedAccount
 instance : Shrinkable LinkedAccount := ⟨fun _ => []⟩
+deriving instance Arbitrary for PeriodTxn
+instance : Shrinkable PeriodTxn := ⟨fun _ => []⟩
+deriving instance Arbitrary for Expected
+instance : Shrinkable Expected := ⟨fun _ => []⟩
+deriving instance Arbitrary for CategorySpend
+instance : Shrinkable CategorySpend := ⟨fun _ => []⟩
+deriving instance Arbitrary for MonthFigures
+instance : Shrinkable MonthFigures := ⟨fun _ => []⟩
+deriving instance Arbitrary for MonthPart
+instance : Shrinkable MonthPart := ⟨fun _ => []⟩
+deriving instance Arbitrary for MonthDrill
+instance : Shrinkable MonthDrill := ⟨fun _ => []⟩
 deriving instance Arbitrary for TxnRef
 instance : Shrinkable TxnRef := ⟨fun _ => []⟩
 deriving instance Arbitrary for Carry
@@ -48,4 +60,6 @@ deriving instance Arbitrary for sql.findash_app.knownAccounts_Row
 instance : Shrinkable sql.findash_app.knownAccounts_Row := ⟨fun _ => []⟩
 deriving instance Arbitrary for sql.findash_app.shownAmount_Row
 instance : Shrinkable sql.findash_app.shownAmount_Row := ⟨fun _ => []⟩
+deriving instance Arbitrary for sql.findash_app.periodTxns_Row
+instance : Shrinkable sql.findash_app.periodTxns_Row := ⟨fun _ => []⟩
 end ts.findash_app

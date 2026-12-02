@@ -561,4 +561,153 @@ theorem _root_.Spec.FindashApp.M2_proof : Spec.FindashApp.M2 := by
   · rw [(hv g hg).2]; exact basisSum_some _ hall
   · rw [(hv g hg).2]; exact basisSum_none _ hex
 
+/-! ## MS1–MS4: spending and the month -/
+
+
+theorem total_eq (ts : List PeriodTxn) : total ts = (ts.map (·.amountCents)).sum := by
+  unfold total
+  suffices h : ∀ c, List.foldl (fun s t => s + t.amountCents) c ts = c + (ts.map (·.amountCents)).sum by simpa using h 0
+  induction ts with
+  | nil => simp
+  | cons t ts ih => intro c; simp [List.foldl, ih]; ring
+
+theorem _root_.Spec.FindashApp.MS4_proof : Spec.FindashApp.MS4 := by
+  intro ts e
+  simp [monthFigures, total_eq]
+
+theorem keep_of_imp (p : PeriodTxn → Bool) (hp : ∀ t, p t = true → t.excluded = false) :
+    (fun t => p t && !t.excluded) = p := by
+  funext t
+  cases h : p t
+  · simp
+  · simp [hp t h]
+
+theorem _root_.Spec.FindashApp.MS2_proof : Spec.FindashApp.MS2 := by
+  intro ts e
+  have hI : ∀ t, isIncome t = true → t.excluded = false := by intro t h; by_contra hx; simp only [Bool.not_eq_false] at hx; simp [isIncome, hx] at h
+  have hS : ∀ t, isSpending t = true → t.excluded = false := by intro t h; by_contra hx; simp only [Bool.not_eq_false] at hx; simp [isSpending, hx] at h
+  have hC : ∀ t, isCashTransfer t = true → t.excluded = false := by intro t h; by_contra hx; simp only [Bool.not_eq_false] at hx; simp [isCashTransfer, hx] at h
+  have hV : ∀ t, isInvesting t = true → t.excluded = false := by
+    intro t h; simp only [isInvesting, Bool.and_eq_true] at h; exact hC t h.1.1
+  have hO : ∀ t, isOtherTransfer t = true → t.excluded = false := by
+    intro t h; simp only [isOtherTransfer, Bool.and_eq_true] at h; exact hC t h.1.1.1
+  have hOI : ∀ t, isOtherIn t = true → t.excluded = false := by
+    intro t h; simp only [isOtherIn, Bool.and_eq_true] at h; exact hO t h.1
+  have hOO : ∀ t, isOtherOut t = true → t.excluded = false := by
+    intro t h; simp only [isOtherOut, Bool.and_eq_true] at h; exact hO t h.1
+  have hF : ∀ t, isSavingsFlow t = true → t.excluded = false := by intro t h; by_contra hx; simp only [Bool.not_eq_false] at hx; simp [isSavingsFlow, hx] at h
+  simp only [monthFigures, byCategory, List.filter_filter, keep_of_imp _ hI, keep_of_imp _ hS, keep_of_imp _ hV,
+    keep_of_imp _ hOI, keep_of_imp _ hOO, keep_of_imp _ hF]
+
+theorem sum_filter_ite {α : Type} (l : List α) (p : α → Bool) (f : α → Int) :
+    ((l.filter p).map f).sum = (l.map fun x => if p x then f x else 0).sum := by
+  induction l with
+  | nil => simp
+  | cons x l ih => by_cases h : p x <;> simp [List.filter_cons, h, ih]
+
+theorem sum_sub_map {α : Type} (l : List α) (f g : α → Int) :
+    (l.map f).sum - (l.map g).sum = (l.map fun x => f x - g x).sum := by
+  induction l with
+  | nil => simp
+  | cons x l ih => simp [← ih]; ring
+
+theorem neg_sum_map {α : Type} (l : List α) (f : α → Int) : -(l.map f).sum = (l.map fun x => -f x).sum := by
+  induction l with
+  | nil => simp
+  | cons x l ih => simp [← ih]; ring
+
+theorem _root_.Spec.FindashApp.MS1_proof : Spec.FindashApp.MS1 := by
+  intro ts e
+  simp only [monthFigures, total_eq, sum_filter_ite, sum_sub_map, zero_sub, neg_sum_map]
+  congr 1
+  apply List.map_congr_left
+  intro t _
+  simp only [isSpending, netted, notSpending, List.contains_iff_mem, decide_eq_true_eq]
+  by_cases hx : t.excluded = true <;> by_cases hn : t.amountCents < 0 <;>
+    by_cases hp : categoryOf t = "P2P" <;>
+    by_cases ho : categoryOf t ∈ ["INCOME", "TRANSFER_IN", "TRANSFER_OUT", "LOAN_PAYMENTS", "CREDIT_CARD_PAYMENT"] <;>
+    simp_all <;> omega
+
+theorem sum_map_ite_cat (cs : List CategorySpend) (k : String) (a : Int) :
+    ((cs.map fun c => if c.category == k then ({ category := k, spentCents := c.spentCents - a } : CategorySpend) else c).map
+      (·.spentCents)).sum = (cs.map (·.spentCents)).sum - a * ((cs.map (·.category)).count k) := by
+  induction cs with
+  | nil => simp
+  | cons c cs ih =>
+    by_cases h : c.category = k
+    · simp only [List.map_cons, List.sum_cons, h, beq_self_eq_true, ite_true, List.count_cons]
+      rw [ih]; simp; ring
+    · have h' : (c.category == k) = false := by simpa using h
+      simp only [List.map_cons, List.sum_cons, h', Bool.false_eq_true, ite_false, List.count_cons]
+      rw [ih]; simp [h]; ring
+
+theorem addSpend_inv (cs : List CategorySpend) (t : PeriodTxn) (hn : (cs.map (·.category)).Nodup) :
+    ((addSpend cs t).map (·.category)).Nodup ∧
+      ((addSpend cs t).map (·.spentCents)).sum = (cs.map (·.spentCents)).sum - t.amountCents := by
+  unfold addSpend
+  by_cases hany : cs.any (fun c => c.category == spendKey t) = true
+  · simp only [hany, Bool.not_true, Bool.false_eq_true, ite_false]
+    have hkeys : ((cs.map fun c => if c.category == spendKey t then
+        ({ category := spendKey t, spentCents := c.spentCents - t.amountCents } : CategorySpend) else c).map (·.category)) =
+        cs.map (·.category) := by
+      simp only [List.map_map]; apply List.map_congr_left; intro c _
+      by_cases h : c.category = spendKey t <;> simp [h]
+    refine ⟨by rw [hkeys]; exact hn, ?_⟩
+    rw [sum_map_ite_cat]
+    have hmem : spendKey t ∈ cs.map (·.category) := by
+      obtain ⟨c, hc, hck⟩ := List.any_eq_true.mp hany
+      exact List.mem_map.mpr ⟨c, hc, by simpa using hck⟩
+    rw [List.count_eq_one_of_mem hn hmem]; ring
+  · simp only [Bool.not_eq_true] at hany
+    simp only [hany, Bool.not_false, ite_true]
+    have hnot : spendKey t ∉ cs.map (·.category) := by
+      intro hm
+      obtain ⟨c, hc, hck⟩ := List.mem_map.mp hm
+      have := List.any_eq_false.mp hany c hc
+      simp [hck] at this
+    refine ⟨?_, by simp; ring⟩
+    simp only [List.map_append, List.map_cons, List.map_nil]
+    exact List.nodup_append.mpr ⟨hn, List.nodup_singleton _, by simpa using hnot⟩
+
+theorem fold_inv (L : List PeriodTxn) : ∀ cs : List CategorySpend, (cs.map (·.category)).Nodup →
+    ((L.foldl (fun cs t => addSpend cs t) cs).map (·.spentCents)).sum = (cs.map (·.spentCents)).sum - (L.map (·.amountCents)).sum := by
+  induction L with
+  | nil => intro cs _; simp
+  | cons t L ih =>
+    intro cs hn
+    obtain ⟨hn', hs⟩ := addSpend_inv cs t hn
+    simp only [List.foldl_cons]
+    rw [ih _ hn', hs]
+    simp; ring
+
+theorem _root_.Spec.FindashApp.MS3_proof : Spec.FindashApp.MS3 := by
+  intro ts e
+  simp only [monthFigures, byCategory, total_eq]
+  rw [fold_inv _ [] List.nodup_nil]
+  simp
+
+/-! ## Q6: the month's drill-downs add up to their figures -/
+
+
+theorem sumCents_eq (xs : List Int) : sumCents xs = xs.sum := by
+  unfold sumCents
+  suffices h : ∀ c, List.foldl (fun s x => s + x) c xs = c + xs.sum by simpa using h 0
+  induction xs with
+  | nil => simp
+  | cons x xs ih => intro c; simp [List.foldl, ih]; ring
+
+theorem foldl_add_map {α : Type} (f : α → Int) (xs : List α) :
+    List.foldl (fun s x => s + f x) 0 xs = (xs.map f).sum := by
+  suffices h : ∀ c, List.foldl (fun s x => s + f x) c xs = c + (xs.map f).sum by simpa using h 0
+  induction xs with
+  | nil => simp
+  | cons x xs ih => intro c; simp [List.foldl, ih]; ring
+
+theorem _root_.Spec.FindashApp.Q6_proof : Spec.FindashApp.Q6 := by
+  intro ts e part
+  cases part <;>
+    simp [monthDrill, figureOf, drillOf, expectedDrill, monthFigures, total_eq, sumCents_eq, foldl_add_map,
+      Function.comp_def] <;>
+    (try rw [← neg_sum_map]) <;> ring_nf
+
 end Proofs.FindashApp
