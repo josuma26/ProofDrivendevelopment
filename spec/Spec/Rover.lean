@@ -213,10 +213,12 @@ def R12 : Prop :=
   ∀ C K c h, CfgOk c → HeadingOk h → (roverSystem C K c h).Invariant fun s =>
     (s.seen < c.dstop → s.speed = 0) ∧ (s.seen < c.dslow → s.speed ≤ c.vslow)
 
-/-- R13 (no collision): the distance to the obstacle ahead stays above 0. -/
+/-- R13 (no collision, safety margin): the distance to the obstacle ahead stays positive and never
+drops below the smallest of the starting distance, `D_slow − V_max` and `D_stop − V_slow`. -/
 @[req "rover#R13"]
 def R13 : Prop :=
-  ∀ C K c h, CfgOk c → HeadingOk h → (roverSystem C K c h).Invariant fun s => 0 < s.dist
+  ∀ C K c h, CfgOk c → HeadingOk h → (roverSystem C K c h).Invariant fun s =>
+    0 < s.dist ∧ min s.d0 (min (c.dslow - c.vmax) (c.dstop - c.vslow)) ≤ s.dist
 
 /-- R14 (speed limits): the speed is always between 0 and `V_max`. -/
 @[req "rover#R14"]
@@ -305,6 +307,12 @@ def R18 : Prop :=
       (∀ rm, ∃ res, cmdlink.push s.r.q rm = .ok res) ∧
       ∃ (dI : I64), ∃ res, dI.val = s.dist ∧
         rover.cycle s.r.q s.r.g s.r.sp s.r.vel lim dI s.pos.deref hs = .ok res
+
+/-- R23 (frame): operator, attacker and E-stop actions never change the speed or the position;
+only a control cycle does. -/
+@[req "rover#R23"]
+def R23 : Prop :=
+  ∀ C K c h s a t, (roverSystem C K c h).step s (.link a) t → t.speed = s.speed ∧ t.pos = s.pos
 
 /-! ## Liveness -/
 

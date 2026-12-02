@@ -35,7 +35,7 @@ components it has an arrow to. Only the safety supervisor may drive the motor.
 ## Units and configuration
 Positions, distances and speeds are fixed-point numbers (design/fixmat.md). Speeds are measured in
 metres per control cycle. The configuration has a maximum speed `V_max`, a slow speed `V_slow`, a
-stop distance `D_stop` and a slow distance `D_slow`, with
+stop distance `D_stop` and a slow distance `D_slow`, such that
 `0 ≤ V_slow ≤ V_max`, `V_slow < D_stop ≤ D_slow` and `V_max < D_slow`. The command link's maximum
 speed is `V_max`.
 
@@ -61,7 +61,8 @@ Each control cycle the rover runs one command-link step, reads the sensor, runs 
 supervisor, and moves. The supervisor commands speed 0 if the rover is stopped or the distance
 ahead is below `D_stop`; otherwise the desired speed, but at most `V_slow` if the distance is below
 `D_slow`. Obstacles do not move and the sensor is accurate, so each cycle the distance ahead shrinks
-by exactly the distance the rover drives.
+by exactly the distance the rover drives. Messages and E-stop presses never change the rover's
+speed or position; only a control cycle does.
 
 ## Safety
 - Every E-stop press is eventually handled: the rover then is stopped with speed 0.
@@ -69,7 +70,8 @@ by exactly the distance the rover drives.
   cycle (its speed is 0 and its position does not change) until the operator resets it.
 - Near obstacles the rover slows down: its speed is 0 below `D_stop` and at most `V_slow` below
   `D_slow`.
-- The rover never hits an obstacle: the distance ahead stays above 0.
-- Speed limits are always respected: the speed is between 0 and `V_max` in every cycle.
+- The rover never hits an obstacle and keeps a margin: the distance ahead never drops below the
+  smallest of its starting distance, `D_slow − V_max` and `D_stop − V_slow` (all above 0).
+- The speed limits always hold: in every cycle the speed is between 0 and `V_max`.
 - Only the operator can make the rover move: a non-zero speed is never more than a speed the
   operator sent.

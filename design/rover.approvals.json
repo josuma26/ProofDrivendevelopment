@@ -111,6 +111,22 @@
     "note": "reviewed: faithful to the doc (elaborated statement checked)",
     "scheme": 2
   },
+  "R21": {
+    "at": "2026-12-01T21:45:20",
+    "by": "claude (authorized by josesulaimanmanzur in chat)",
+    "decision": "approved",
+    "hash": "c21a8edd349281c8",
+    "note": "user authorized approval of the proven liveness theorems; self-review checklist passed, falsify PASS, fairness mutants give lassos",
+    "scheme": 2
+  },
+  "R22": {
+    "at": "2026-12-01T21:45:45",
+    "by": "claude (authorized by josesulaimanmanzur in chat)",
+    "decision": "approved",
+    "hash": "1e725d62ca7cc403",
+    "note": "user authorized approval of the proven liveness theorems; self-review checklist passed, falsify PASS, fairness mutants give lassos",
+    "scheme": 2
+  },
   "R3": {
     "at": "2026-12-01T20:11:36",
     "by": "claude (delegated by josesulaimanmanzur)",

@@ -15,6 +15,30 @@
     "note": "[migrated to v2 hash: dependencies as of 2026-12-01T18:47:46]",
     "scheme": 2
   },
+  "R10": {
+    "at": "2026-12-01T21:43:36",
+    "by": "claude (authorized by josesulaimanmanzur in chat)",
+    "decision": "approved",
+    "hash": "fed7d9f41954bc0e",
+    "note": "user authorized approval of the proven liveness theorems; self-review checklist passed, falsify PASS, fairness mutants give lassos",
+    "scheme": 2
+  },
+  "R11": {
+    "at": "2026-12-01T21:43:12",
+    "by": "claude (authorized by josesulaimanmanzur in chat)",
+    "decision": "approved",
+    "hash": "d6f2e6f2ad5c8561",
+    "note": "user authorized approval of the proven liveness theorems; self-review checklist passed, falsify PASS, fairness mutants give lassos",
+    "scheme": 2
+  },
+  "R12": {
+    "at": "2026-12-01T21:43:58",
+    "by": "claude (authorized by josesulaimanmanzur in chat)",
+    "decision": "approved",
+    "hash": "7a6783f09a757b21",
+    "note": "user authorized approval of the proven liveness theorems; self-review checklist passed, falsify PASS, fairness mutants give lassos",
+    "scheme": 2
+  },
   "R2": {
     "at": "2026-12-01T16:34:13",
     "by": "josesulaimanmanzur",

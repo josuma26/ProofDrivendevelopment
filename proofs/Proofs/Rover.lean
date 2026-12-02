@@ -284,6 +284,7 @@ structure RInv (C : ℕ) (c : Cfg) (s : RState) : Prop where
   origin : s.speed ≠ 0 → ∃ m ∈ s.link.sent, m.kind = 0 ∧ s.speed ≤ m.value
   travel1 : |s.pos.1 - s.pos0.1| ≤ 2 * (s.d0 - s.dist)
   travel2 : |s.pos.2 - s.pos0.2| ≤ 2 * (s.d0 - s.dist)
+  margin : min s.d0 (min (c.dslow - c.vmax) (c.dstop - c.vslow)) ≤ s.dist
 
 theorem travel_step (p0 p hv v D : ℤ) (hp : |p - p0| ≤ D) (h1 : -65536 ≤ hv) (h2 : hv ≤ 65536)
     (hv0 : 0 ≤ v) : |p + hv * v / 65536 - p0| ≤ D + 2 * v := by
@@ -300,18 +301,19 @@ theorem rinv_inductive (C K : ℕ) (c : Cfg) (h : ℤ × ℤ) (hc : CfgOk c) (hH
   constructor
   · rintro s ⟨hl, hd0, hdist, hseen, hsp, hpos, hprev⟩
     refine ⟨(Proofs.Cmdlink.inv_inductive C c.vmax K).1 _ hl, by omega, by omega, by omega, ?_, by simp [hsp],
-      ?_, by simp [hsp], ?_, ?_⟩
+      ?_, by simp [hsp], ?_, ?_, ?_⟩
     · rw [hsp]; split <;> omega
     · intro hst; rw [hl] at hst; simp at hst
     · rw [hpos, hdist]; simp
     · rw [hpos, hdist]; simp
+    · rw [hdist]; exact min_le_left _ _
   · intro s a t hs hst
     cases a with
     | link a =>
       obtain ⟨ha, l', hl', rfl⟩ := hst
       obtain ⟨hg, -, hsent⟩ := link_step_frame ha hl'
       refine ⟨(Proofs.Cmdlink.inv_inductive C c.vmax K).2 _ _ _ hs.link hl', hs.distPos, hs.distLe,
-        hs.speedNN, hs.speedCap, hs.stopZone, ?_, ?_, hs.travel1, hs.travel2⟩
+        hs.speedNN, hs.speedCap, hs.stopZone, ?_, ?_, hs.travel1, hs.travel2, hs.margin⟩
       · intro hst; rw [hg] at hst; exact hs.latch hst
       · intro hne
         obtain ⟨m, hm, hk⟩ := hs.origin hne
@@ -330,7 +332,7 @@ theorem rinv_inductive (C K : ℕ) (c : Cfg) (h : ℤ × ℤ) (hc : CfgOk c) (hH
       have hcap : v ≤ if s.dist < c.dslow then c.vslow else ↑c.vmax := hb.2
       have hdl := hs.distLe
       have hv0 := hb.1
-      refine ⟨hinv', ?_, by simp only; omega, hb.1, hcap, hstopz, ?_, ?_, ?_, ?_⟩
+      refine ⟨hinv', ?_, by simp only; omega, hb.1, hcap, hstopz, ?_, ?_, ?_, ?_, ?_⟩
       · simp only
         by_cases hd : s.dist < c.dstop
         · rw [hstopz hd]; simpa using hs.distPos
@@ -362,6 +364,15 @@ theorem rinv_inductive (C K : ℕ) (c : Cfg) (h : ℤ × ℤ) (hc : CfgOk c) (hH
       · simp only [advanceModel]
         have := travel_step s.pos0.2 s.pos.2 h.2 v (2 * (s.d0 - s.dist)) hs.travel2 hH.2.2.1 hH.2.2.2 hb.1
         convert this using 1; ring
+      · -- margin: no move inside D_stop; at most V_slow inside D_slow; at most V_max outside
+        simp only
+        have hm := hs.margin
+        rw [min_le_iff, min_le_iff] at hm ⊢
+        by_cases hd : s.dist < c.dstop
+        · rw [hstopz hd]; simpa using hm
+        · by_cases hd2 : s.dist < c.dslow
+          · rw [if_pos hd2] at hcap; right; right; omega
+          · rw [if_neg hd2] at hcap; right; left; omega
 
 theorem rover_inv {C K : ℕ} {c : Cfg} {h : ℤ × ℤ} (hc : CfgOk c) (hH : HeadingOk h) {s : RState}
     (hs : (roverSystem C K c h).Reachable s) : RInv C c s :=
@@ -373,7 +384,13 @@ theorem _root_.Spec.Rover.R12_proof : Spec.Rover.R12 := by
   have hi := rover_inv hc hH hs
   refine ⟨hi.stopZone, fun hd => ?_⟩
   have := hi.speedCap; rwa [if_pos hd] at this
-theorem _root_.Spec.Rover.R13_proof : Spec.Rover.R13 := fun _ _ _ _ hc hH s hs => (rover_inv hc hH hs).distPos
+theorem _root_.Spec.Rover.R13_proof : Spec.Rover.R13 := fun _ _ _ _ hc hH s hs =>
+  ⟨(rover_inv hc hH hs).distPos, (rover_inv hc hH hs).margin⟩
+
+/-- R23: a link step only replaces the command-link part of the state. -/
+theorem _root_.Spec.Rover.R23_proof : Spec.Rover.R23 := by
+  rintro C K c h s a t ⟨-, l', -, rfl⟩
+  exact ⟨rfl, rfl⟩
 theorem _root_.Spec.Rover.R14_proof : Spec.Rover.R14 := by
   intro C K c h hc hH s hs
   have hi := rover_inv hc hH hs

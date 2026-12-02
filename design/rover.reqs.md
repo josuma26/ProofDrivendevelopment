@@ -2,7 +2,7 @@
      IDs are stable: a requirement keeps its ID while its source quote still matches. -->
 # Requirements: rover
 source: design/rover.md
-source-hash: 30709b9837ae2cff
+source-hash: 6804e9ab1f7fac64
 
 ## R1
 - kind: definition
@@ -21,7 +21,7 @@ source-hash: 30709b9837ae2cff
 
 ## R3
 - kind: assumption
-- source: "with `0 ≤ V_slow ≤ V_max`, `V_slow < D_stop ≤ D_slow` and `V_max < D_slow`."
+- source: "such that `0 ≤ V_slow ≤ V_max`, `V_slow < D_stop ≤ D_slow` and `V_max < D_slow`."
 - statement: Configuration margins: 0 ≤ V_slow ≤ V_max, V_slow < D_stop ≤ D_slow, V_max < D_slow. Exploration shows the last margin is necessary (V_max = 4 ≥ D_slow = 3 collides in 2 steps).
 - lean: Spec.Rover.CfgOk
 - status: formalized
@@ -93,14 +93,14 @@ source-hash: 30709b9837ae2cff
 
 ## R13
 - kind: behavior
-- source: "The rover never hits an obstacle: the distance ahead stays above 0."
-- statement: The distance to the obstacle ahead stays positive in every reachable state.
+- source: "The rover never hits an obstacle and keeps a margin: the distance ahead never drops below the smallest of its starting distance, `D_slow − V_max` and `D_stop − V_slow` (all above 0)."
+- statement: Safety margin: in every reachable state the distance to the obstacle ahead is positive and at least min(d0, D_slow − V_max, D_stop − V_slow).
 - lean: Spec.Rover.R13
 - status: formalized
 
 ## R14
 - kind: behavior
-- source: "Speed limits are always respected: the speed is between 0 and `V_max` in every cycle."
+- source: "The speed limits always hold: in every cycle the speed is between 0 and `V_max`."
 - statement: 0 ≤ speed ≤ V_max in every reachable state.
 - lean: Spec.Rover.R14
 - status: formalized
@@ -114,7 +114,7 @@ source-hash: 30709b9837ae2cff
 
 ## R16
 - kind: behavior
-- source: "The rover never hits an obstacle: the distance ahead stays above 0."
+- source: "The rover never hits an obstacle and keeps a margin: the distance ahead never drops below the smallest of its starting distance, `D_slow − V_max` and `D_stop − V_slow` (all above 0)."
 - statement: Bounded travel: each coordinate stays within 2·(d0 − dist) of the start (the free distance used up, plus one unit of rounding per moving cycle). Derived requirement (not in the prose): needed so the position never overflows (R18).
 - lean: Spec.Rover.R16
 - status: formalized
@@ -167,4 +167,11 @@ source-hash: 30709b9837ae2cff
 - source: "Every E-stop press is eventually handled: the rover then is stopped with speed 0."
 - statement: Under R21, whenever an E-stop request is pending, eventually the rover is stopped with speed 0 (and by R11 stays still until the operator resets).
 - lean: Spec.Rover.R22
+- status: formalized
+
+## R23
+- kind: behavior
+- source: "Messages and E-stop presses never change the rover's speed or position; only a control cycle does."
+- statement: Every operator, attacker or E-stop action (any non-cycle step) leaves the speed and the position unchanged.
+- lean: Spec.Rover.R23
 - status: formalized

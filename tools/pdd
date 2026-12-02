@@ -81,6 +81,11 @@ case $cmd in
     python3 "$ROOT/tools/pdd_falsify.py" ${crates[@]+"${crates[@]}"} ;;
   diagrams)
     python3 "$ROOT/tools/pdd_diagrams.py" ${crates[@]+"${crates[@]}"} ;;
+  impact) python3 "$ROOT/tools/pdd_watch.py" impact "$@" ;;
+  propagate)
+    if [ "${2:-}" = "--done" ]; then python3 "$ROOT/tools/pdd_watch.py" done "$1"
+    else python3 "$ROOT/tools/pdd_watch.py" check "$@"; fi ;;
+  watch) python3 "$ROOT/tools/pdd_watch.py" watch "$@" ;;
   runtime-test)
     # trusted runtimes (crates marked NOEXTRACT): concurrency tests + a mutant that must be caught
     rc=0
@@ -114,6 +119,9 @@ usage: pdd <cmd>
   reject doc#Rn "why" [--by WHO]              reject a spec (spec-writer revises)
   pending [doc]        approved-but-unproven specs (lean-prover work queue)
   panics               panic paths in extracted code vs requirements (coverage gaps)
+  impact <doc>         design edit → changed clauses → affected reqs; writes design/<doc>.changes.md
+  propagate <doc> [--done]  after re-derivation: containment check, falsify, review/prove list
+  watch [doc…] [--agent CMD]  re-run impact on every design edit (optionally run an agent + propagate)
   runtime-test         concurrency tests of trusted runtimes (loom, shuttle, mutant, miri)
   diagrams [doc] [--code]  extract Mermaid diagrams, check them (and the call graph vs the component diagram)
   falsify [doc] [--all]  search counterexamples by running extracted code (before proving)

@@ -280,3 +280,17 @@ precise went from >90 min to 87 s, and fixmat runs 18 obligations in 20 s.
   press) is what shows the remaining tools (shuttle, Miri) actually see the bug.
 - `set -o pipefail` + `cargo test … | grep -q` misreports: grep exits early (SIGPIPE) and an
   expected test failure fails the pipeline. Capture output first, then grep.
+
+## 12. Change propagation (M6 T6.4)
+- **Requirement quotes are the anchor.** Clause diff + "whose quote is hit" gives the direct set;
+  the Lean dependency lists (already in the report for approval hashing) give the indirect set.
+  The prediction is conservative (a reworded definition flags all its users); the approval hashes
+  then decide what actually needs review, so nothing is re-reviewed needlessly.
+- **Rewordings must not cost approvals**: the spec-writer updates only the quote, the Lean is
+  byte-identical, the hash is unchanged. In the rover demo R3/R14/R16 kept approval and proof.
+- **Containment is the safety net for agents**: after re-derivation, any approved spec that changed
+  outside the predicted set (in any doc) is an error, which catches an agent "tidying up" unrelated specs.
+- **Baseline needs more than git**: the doc a reqs file was extracted from is often uncommitted.
+  Order: current file (hash unchanged = format-only edit) → local snapshot → git history.
+- Scope matters for speed: falsifying only the edited doc's changed specs took a propagate run
+  from 6.5 min to ~1 min.

@@ -93,6 +93,24 @@ Read `references/formats.md` before writing any output file.
 9. **Rejected specs**: `design/<x>.approvals.json` entries with `"decision": "rejected"` carry the
    user's note — revise the spec (or the requirement / ask a new ambiguity question) accordingly.
 
+## Change propagation (edited docs)
+
+When a doc that already has requirements is edited, do **not** re-extract from scratch:
+1. `tools/pdd impact <doc>` diffs the doc clause by clause against the version the
+   requirements came from, and writes the work order `design/<doc>.changes.md`: edited
+   sentences, requirements to re-derive, Lean dependents to re-check, new sentences to extract.
+2. Process exactly that list. Per requirement to re-derive: if the meaning is unchanged (a
+   rewording), update only its `source` quote, so the Lean stays byte-identical and the approval
+   survives. If the meaning changed, revise statement + docstring + Lean (the approval resets).
+   If the sentence is gone, mark it `deleted`. New sentences get the next free IDs. Ask (ambiguities
+   file) if a rewording might change meaning.
+3. Leave every other requirement, Lean statement and docstring untouched; update `source-hash`.
+4. `tools/pdd propagate <doc>` checks **containment** (no approved spec outside the predicted set
+   changed, in any doc), falsifies what changed, and lists broken proofs (for lean-prover) and
+   specs to review. After review and proof: `tools/pdd propagate <doc> --done`.
+`tools/pdd watch [doc…] [--agent CMD]` runs step 1 on every save (and, with `--agent`, runs the
+agent with `PDD_DOC`/`PDD_CHANGES` set, then step 4).
+
 ## Resolving ambiguities
 When the user answers: prefer editing `design/<x>.md` so the doc itself becomes precise
 (the doc is the source of truth), then re-run the workflow. Remove the resolved entry from

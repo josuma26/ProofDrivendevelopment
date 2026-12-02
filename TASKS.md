@@ -64,7 +64,7 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · 🔒 blocked on approva
 - [x] T6.1 Rover design doc (design/rover.md) with deliberately vague safety requirements + component and state diagrams
 - [x] T6.2 Elicitation: 4 questions (E-stop latch, slowing zones, obstacle assumptions, closed world) answered and folded into the doc; 20 reqs + C1; delegated review (G1–G5)
 - [x] T6.3 rust/rover on fixmat (kinematics) + cmdlink (commands), linked to their verified extraction; **all 17 obligations proven** (685 lines): code refinement, E-stop latch, slowing, no collision, speed limits, operator-only motion, bounded travel, Rust rover refines the model (R17) and never crashes (R18)
-- [ ] T6.4 Watch mode: design edit → diff clauses → re-derive affected specs → re-prove
+- [x] T6.4 Change propagation: `tools/pdd impact | propagate | watch` (clause diff vs. extracted version, quote + Lean-dependency impact, work order, containment check, scoped falsify, broken-proof list). Rover demo: 4 edits (margin strengthening, 2 rewordings, 1 new sentence) → R13 re-derived + re-proven, R23 added + proven, R3/R14/R16 quote-only (approvals survived), containment held
 
 ## Follow-ups (post-MVP)
 - [ ] TR.2 `tools/pdd approve` takes several requirement ids in one call (each call rebuilds the report today: 21 approvals took >10 min)
