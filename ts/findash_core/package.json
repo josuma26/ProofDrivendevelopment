@@ -1,0 +1,1 @@
+{ "name": "findash_core", "version": "0.1.0", "private": true, "type": "module", "description": "finance-dashboard core logic over its SQL queries (pdd-sql port): provable end to end." }

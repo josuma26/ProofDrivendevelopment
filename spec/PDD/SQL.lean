@@ -336,6 +336,16 @@ def exec (sch : List TableSchema) (db : DB) (ps : Params) : Stmt → Except Stri
     let gone := (rowsOf db t).filter fun r => (w.map (holds ps (bind s t r))).getD true
     pure (cascade sch (sch.length + 1) db t gone)
 
+/-! ## Typed rows (what language bindings see): decoding a result value -/
+
+def Value.asInt : Value → Option Int | .int v => some v | _ => none
+def Value.asText : Value → Option String | .text v => some v | _ => none
+/-- A nullable column: NULL is `some none`; a value of the wrong kind is `none` (decoding fails). -/
+def Value.asOptInt : Value → Option (Option Int) | .null => some none | .int v => some (some v) | _ => none
+def Value.asOptText : Value → Option (Option String) | .null => some none | .text v => some (some v) | _ => none
+def Value.ofOptInt : Option Int → Value | some v => .int v | none => .null
+def Value.ofOptText : Option String → Value | some v => .text v | none => .null
+
 /-! ## Canonical forms (for comparing results whose order SQL leaves open) -/
 
 def rowCmp : Row → Row → Ordering

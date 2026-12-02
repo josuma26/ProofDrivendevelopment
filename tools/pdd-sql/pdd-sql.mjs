@@ -144,6 +144,12 @@ class Q extends P {
     this.tables = tables; this.scope = scope ?? []; this.params = new Map(); this.hasAgg = false; this.allowExcluded = null;
   }
   tableOf(name) { const t = this.tables.find((x) => x.name === name); if (!t) no(`unknown table ${name}`); return t; }
+  colNN(alias, c) {
+    const s = this.scope.find((x) => x.alias === alias);
+    const t = this.tableOf(s.table);
+    const col = t.cols.find((x) => x.name === c);
+    return !s.left && (col.notNull || (t.key.length === 1 && t.key[0] === c));
+  }
   colType(alias, c) {
     const s = this.scope.find((x) => x.alias === alias);
     const t = this.tableOf(s.table);
@@ -161,7 +167,7 @@ class Q extends P {
   expr() { return this.or(); }
   or() { let a = this.and(); while (this.eatKw("OR")) { const b = this.and(); a = this.bin("or", a, b); } return a; }
   and() { let a = this.not(); while (this.eatKw("AND")) { const b = this.not(); a = this.bin("and", a, b); } return a; }
-  not() { if (this.eatKw("NOT")) { const a = this.not(); return { e: `(Ex.not ${a.e})`, ty: "int" }; } return this.cmp(); }
+  not() { if (this.eatKw("NOT")) { const a = this.not(); return { e: `(Ex.not ${a.e})`, ty: "int", nn: a.nn }; } return this.cmp(); }
   cmp() {
     let a = this.add();
     for (;;) {
@@ -172,12 +178,12 @@ class Q extends P {
         a = this.bin({ "=": "eq", "<>": "ne", "<": "lt", "<=": "le", ">": "gt", ">=": "ge" }[t.v], a, b, "int");
       } else if (this.kw("IS")) {
         this.i++; const neg = this.eatKw("NOT"); this.needKw("NULL");
-        a = { e: `(Ex.isNull ${a.e} ${neg})`, ty: "int" };
+        a = { e: `(Ex.isNull ${a.e} ${neg})`, ty: "int", nn: true };
       } else if (this.kw("NOT") && this.peek(1)?.u === "IN" || this.kw("IN")) {
         const neg = this.eatKw("NOT"); this.needKw("IN"); this.needOp("(");
         const xs = [this.expr()]; while (this.eatOp(",")) xs.push(this.expr()); this.needOp(")");
         for (const x of xs) this.unify(a, x);
-        a = { e: `(Ex.inList ${a.e} [${xs.map((x) => x.e).join(", ")}] ${neg})`, ty: "int" };
+        a = { e: `(Ex.inList ${a.e} [${xs.map((x) => x.e).join(", ")}] ${neg})`, ty: "int", nn: a.nn && xs.every((x) => x.nn) };
       } else if (this.kw("LIKE", "GLOB", "BETWEEN")) no(`${this.peek().u} is not in the subset`);
       else return a;
     }
@@ -194,47 +200,47 @@ class Q extends P {
     return a;
   }
   unary() {
-    if (this.eatOp("-")) { const a = this.unary(); this.arith(a, { ty: "int" }); return { e: `(Ex.bin .sub (Ex.lit (.int 0)) ${a.e})`, ty: "int" }; }
+    if (this.eatOp("-")) { const a = this.unary(); this.arith(a, { ty: "int" }); return { e: `(Ex.bin .sub (Ex.lit (.int 0)) ${a.e})`, ty: "int", nn: a.nn }; }
     return this.primary();
   }
   primary() {
     const t = this.peek();
     if (!t) no("unexpected end");
-    if (t.t === "num") { this.i++; return { e: `(Ex.lit (.int ${t.v}))`, ty: "int" }; }
-    if (t.t === "str") { this.i++; return { e: `(Ex.lit (.text ${JSON.stringify(t.v)}))`, ty: "text" }; }
-    if (t.t === "param") { this.i++; if (!this.params.has(t.v)) this.params.set(t.v, null); return { e: `(Ex.param ${JSON.stringify(t.v)})`, ty: `param:${t.v}` }; }
+    if (t.t === "num") { this.i++; return { e: `(Ex.lit (.int ${t.v}))`, ty: "int", nn: true }; }
+    if (t.t === "str") { this.i++; return { e: `(Ex.lit (.text ${JSON.stringify(t.v)}))`, ty: "text", nn: true }; }
+    if (t.t === "param") { this.i++; if (!this.params.has(t.v)) this.params.set(t.v, null); return { e: `(Ex.param ${JSON.stringify(t.v)})`, ty: `param:${t.v}`, nn: true }; }
     if (t.t === "op" && t.v === "(") {
       this.i++;
       if (this.kw("SELECT")) no("subqueries are not in the subset");
       const a = this.expr(); this.needOp(")"); return a;
     }
     if (t.t === "id") {
-      if (t.u === "NULL") { this.i++; return { e: "(Ex.lit .null)", ty: "null" }; }
-      if (t.u === "TRUE" || t.u === "FALSE") { this.i++; return { e: `(Ex.lit (.int ${t.u === "TRUE" ? 1 : 0}))`, ty: "int" }; }
+      if (t.u === "NULL") { this.i++; return { e: "(Ex.lit .null)", ty: "null", nn: false }; }
+      if (t.u === "TRUE" || t.u === "FALSE") { this.i++; return { e: `(Ex.lit (.int ${t.u === "TRUE" ? 1 : 0}))`, ty: "int", nn: true }; }
       if (t.u === "CASE") {
         this.i++;
         if (!this.kw("WHEN")) no("CASE x WHEN … is not in the subset (use CASE WHEN cond …)");
         const arms = []; let ty = "null";
         while (this.eatKw("WHEN")) { const c = this.expr(); this.needKw("THEN"); const v = this.expr(); arms.push([c, v]); ty = this.join(ty, v); }
-        let els = { e: "(Ex.lit .null)", ty: "null" };
+        let els = { e: "(Ex.lit .null)", ty: "null", nn: false };
         if (this.eatKw("ELSE")) { els = this.expr(); ty = this.join(ty, els); }
         this.needKw("END");
-        return { e: `(Ex.caseWhen [${arms.map(([c, v]) => `(${c.e}, ${v.e})`).join(", ")}] ${els.e})`, ty };
+        return { e: `(Ex.caseWhen [${arms.map(([c, v]) => `(${c.e}, ${v.e})`).join(", ")}] ${els.e})`, ty, nn: els.nn && arms.every(([, v]) => v.nn) };
       }
       if (this.peek(1)?.t === "op" && this.peek(1).v === "(") {
         const f = t.u; this.i += 2;
         if (f === "COALESCE" || f === "IFNULL") {
           const xs = [this.expr()]; while (this.eatOp(",")) xs.push(this.expr()); this.needOp(")");
           let ty = "null"; for (const x of xs) ty = this.join(ty, x);
-          return { e: `(Ex.coalesce [${xs.map((x) => x.e).join(", ")}])`, ty };
+          return { e: `(Ex.coalesce [${xs.map((x) => x.e).join(", ")}])`, ty, nn: xs.some((x) => x.nn) };
         }
         if (AGG.includes(f)) {
           this.hasAgg = true;
-          if (f === "COUNT" && this.eatOp("*")) { this.needOp(")"); return { e: "(Ex.agg .count none)", ty: "int" }; }
+          if (f === "COUNT" && this.eatOp("*")) { this.needOp(")"); return { e: "(Ex.agg .count none)", ty: "int", nn: true }; }
           if (this.kw("DISTINCT")) no("aggregate DISTINCT is not in the subset");
           const a = this.expr(); this.needOp(")");
           if (f === "SUM" && a.ty === "text") no("SUM over TEXT is not in the subset");
-          return { e: `(Ex.agg .${f.toLowerCase()} (some ${a.e}))`, ty: f === "COUNT" || f === "SUM" ? "int" : a.ty };
+          return { e: `(Ex.agg .${f.toLowerCase()} (some ${a.e}))`, ty: f === "COUNT" || f === "SUM" ? "int" : a.ty, nn: f === "COUNT" };
         }
         no(`function ${f} is not in the subset`);
       }
@@ -246,17 +252,17 @@ class Q extends P {
           if (!this.allowExcluded) no("excluded.* only in ON CONFLICT DO UPDATE");
           const col = this.tableOf(this.allowExcluded).cols.find((x) => x.name === c);
           if (!col) no(`unknown column excluded.${c}`);
-          return { e: `(Ex.excluded ${JSON.stringify(c)})`, ty: col.type };
+          return { e: `(Ex.excluded ${JSON.stringify(c)})`, ty: col.type, nn: col.notNull };
         }
         if (!this.scope.some((s) => s.alias === t.v)) no(`unknown table or alias ${t.v}`);
-        return { e: `(Ex.col ${JSON.stringify(t.v)} ${JSON.stringify(c)})`, ty: this.colType(t.v, c) };
+        return { e: `(Ex.col ${JSON.stringify(t.v)} ${JSON.stringify(c)})`, ty: this.colType(t.v, c), nn: this.colNN(t.v, c), name: c };
       }
       const alias = this.resolve(t.v);
-      return { e: `(Ex.col ${JSON.stringify(alias)} ${JSON.stringify(t.v)})`, ty: this.colType(alias, t.v) };
+      return { e: `(Ex.col ${JSON.stringify(alias)} ${JSON.stringify(t.v)})`, ty: this.colType(alias, t.v), nn: this.colNN(alias, t.v), name: t.v };
     }
     no(`unexpected ${JSON.stringify(t.v)}`);
   }
-  bin(op, a, b, ty = "int") { return { e: `(Ex.bin .${op} ${a.e} ${b.e})`, ty }; }
+  bin(op, a, b, ty = "int") { return { e: `(Ex.bin .${op} ${a.e} ${b.e})`, ty, nn: !!(a.nn && b.nn) }; }
   // typing: params take the type of what they meet; INTEGER and TEXT never mix
   base(x) { return x.ty?.startsWith("param:") ? this.params.get(x.ty.slice(6)) : x.ty; }
   setParam(x, ty) { if (x.ty?.startsWith("param:") && ty && ty !== "null") { const n = x.ty.slice(6); const cur = this.params.get(n); if (cur && cur !== ty) no(`parameter :${n} used as both ${cur} and ${ty}`); this.params.set(n, ty); } }
@@ -272,6 +278,7 @@ class Q extends P {
 function parseQuery(src, tables) {
   const q = new Q(src, tables);
   let lean, kind, orderBy = false;
+  const outCols = [];
   if (q.kw("SELECT")) {
     q.i++;
     const distinct = q.eatKw("DISTINCT");
@@ -299,11 +306,22 @@ function parseQuery(src, tables) {
     const cq = new Q(colToks, tables, from); cq.params = q.params;
     const cols = [];
     if (cq.peek()?.t === "op" && cq.peek().v === "*" && cq.ts.length === 1) {
-      for (const f of from) for (const c of q.tableOf(f.table).cols) cols.push(`(Ex.col ${JSON.stringify(f.alias)} ${JSON.stringify(c.name)})`);
+      for (const f of from) for (const c of q.tableOf(f.table).cols) {
+        cols.push(`(Ex.col ${JSON.stringify(f.alias)} ${JSON.stringify(c.name)})`);
+        outCols.push({ name: c.name, ty: c.type, nn: cq.colNN(f.alias, c.name) });
+      }
     } else {
-      for (;;) { const x = cq.expr(); if (cq.eatKw("AS")) cq.ident(); else if (cq.peek()?.t === "id") cq.ident(); cols.push(x.e); if (!cq.eatOp(",")) break; }
+      for (;;) {
+        const x = cq.expr();
+        let name = x.name ?? `col${cols.length + 1}`;
+        if (cq.eatKw("AS")) name = cq.ident(); else if (cq.peek()?.t === "id") name = cq.ident();
+        cols.push(x.e);
+        outCols.push({ name, ty: cq.base(x) ?? "text", nn: !!x.nn });
+        if (!cq.eatOp(",")) break;
+      }
       if (cq.peek()) no(`unexpected ${JSON.stringify(cq.peek().v)} in the select list`);
     }
+    if (new Set(outCols.map((c) => c.name)).size !== outCols.length) no("result columns need distinct names (use AS)");
     let where = null, groupBy = [], ob = [], limit = null;
     if (q.eatKw("WHERE")) where = q.expr();
     if (q.eatKw("GROUP")) { q.needKw("BY"); groupBy.push(q.expr()); while (q.eatOp(",")) groupBy.push(q.expr()); }
@@ -355,7 +373,7 @@ function parseQuery(src, tables) {
     kind = "stmt";
     lean = `Stmt.delete ${JSON.stringify(table)} ${w ? `(some ${w.e})` : "none"}`;
   } else no("only SELECT, INSERT, UPDATE, DELETE");
-  return { kind, lean, params: [...q.params].map(([n, ty]) => [n, ty ?? "text"]), orderBy };
+  return { kind, lean, params: [...q.params].map(([n, ty]) => [n, ty ?? "text"]), orderBy, cols: outCols };
 }
 
 // ── main ──────────────────────────────────────────────────────────────────────────────────────
@@ -378,7 +396,7 @@ const tLean = (t) => `{ name := ${JSON.stringify(t.name)}, cols := [${t.cols.map
 const ns = `sql.${path.basename(path.resolve(dir))}`;
 const L = [
   `-- GENERATED by tools/pdd-sql from ${path.relative(process.cwd(), dir)}/{schema,queries}.sql. Do not edit.`,
-  "import PDD.SQL", `namespace ${ns}`, "open PDD.SQL", "",
+  "import PDD.SQL", "import PDD.Eff", `namespace ${ns}`, "open PDD.SQL", "",
   `def schema : List TableSchema := [\n  ${tables.map(tLean).join(",\n  ")}]`, "",
   `def empty : DB := [${tables.map((t) => `(${JSON.stringify(t.name)}, [])`).join(", ")}]`, "",
 ];
@@ -389,7 +407,49 @@ for (const q of queries) {
   if (q.kind === "select") L.push(`def ${q.name}_q : Select := ${q.lean}`, `def ${q.name} (db : DB) ${ps} : List Row := runSelect schema db ${pl} ${q.name}_q`, "");
   else L.push(`def ${q.name}_q : Stmt := ${q.lean}`, `def ${q.name} (db : DB) ${ps} : Except String DB := exec schema db ${pl} ${q.name}_q`, "");
 }
+// typed rows, decoders, typed functions and the query port (language-agnostic: every language
+// binding maps its own row types and port interface onto these)
+const LKW = new Set(["fun", "let", "in", "if", "then", "else", "match", "with", "do", "end", "at", "by", "have", "show", "from", "where", "def", "type", "open", "namespace", "structure", "return", "for", "mut", "true", "false", "Type", "Prop", "some", "none", "instance", "deriving"]);
+const lid = (n) => (LKW.has(n) || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(n) ? `«${n}»` : n);
+const tyL = (ty, nn) => { const b = ty === "int" ? "Int" : "String"; return nn ? b : `(Option ${b})`; };
+const dec = (ty, nn) => (nn ? (ty === "int" ? "Value.asInt" : "Value.asText") : ty === "int" ? "Value.asOptInt" : "Value.asOptText");
+const enc = (ty) => (ty === "int" ? "Value.int" : "Value.text");
+for (const q of queries) {
+  const ps = q.params.map(([n, ty]) => `(${lid(camelId(n))} : ${tyL(ty, true)})`).join(" ");
+  const args = q.params.map(([n, ty]) => `(${enc(ty)} ${lid(camelId(n))})`).join(" ");
+  if (q.kind === "select") {
+    const R = `${q.name}_Row`;
+    L.push(`structure ${R} where`, ...q.cols.map((c) => `  ${lid(c.name)} : ${tyL(c.ty, c.nn)}`), "  deriving DecidableEq, Repr, Inhabited", "");
+    const vs = q.cols.map((_, i) => `v${i}`);
+    L.push(`def ${R}.decode : Row → Option ${R}`,
+      `  | [${vs.join(", ")}] => do`,
+      ...q.cols.map((c, i) => `    let x${i} ← ${dec(c.ty, c.nn)} v${i}`),
+      `    pure ⟨${q.cols.map((_, i) => `x${i}`).join(", ")}⟩`,
+      `  | _ => none`, "");
+    L.push(`def ${q.name}_t (db : DB) ${ps} : List ${R} := (${q.name} db ${args}).filterMap ${R}.decode`, "");
+  } else {
+    L.push(`def ${q.name}_t (db : DB) ${ps} : Except String DB := ${q.name} db ${args}`, "");
+  }
+}
+const fieldTy = (q) => q.params.map(([, ty]) => `${tyL(ty, true)} → `).join("") + `PDD.Eff.M σ ${q.kind === "select" ? `(List ${q.name}_Row)` : "Unit"}`;
+L.push("/-- The queries as a port: what code in any language calls to reach the database. -/",
+  "structure Queries (σ : Type) where", ...queries.map((q) => `  ${lid(q.name)} : ${fieldTy(q)}`), "");
+L.push("/-- The port's meaning: each query runs on the database (the state) by PDD.SQL; a write that",
+  "violates a constraint fails with SQLite's error, like the real driver. -/",
+  "def Queries.ofDB : Queries DB where");
+for (const q of queries) {
+  const ps = q.params.map(([n]) => lid(camelId(n))).join(" ");
+  const lam = ps ? `fun ${ps} => ` : "";
+  if (q.kind === "select") L.push(`  ${lid(q.name)} := ${lam}do pure (${q.name}_t (← get) ${ps})`);
+  else L.push(`  ${lid(q.name)} := ${lam}do`, `    match ${q.name}_t (← get) ${ps} with`, `    | .ok db => set db`, `    | .error e => throw e`);
+}
+L.push("");
 L.push(`end ${ns}`, "");
+// language-neutral description for bindings (tools/pdd-sql/bind-*.mjs)
+fs.mkdirSync(path.join(process.cwd(), ".lake"), { recursive: true });
+fs.writeFileSync(path.join(process.cwd(), ".lake", `sql-${path.basename(path.resolve(dir))}.json`), JSON.stringify({
+  ns, leanModule, queries: queries.map((q) => ({ name: q.name, kind: q.kind, sql: q.sql, params: q.params, cols: q.cols })),
+}, null, 1));
 const genPath = path.join(process.cwd(), "gen", ...leanModule.split(".")) + ".lean";
 fs.mkdirSync(path.dirname(genPath), { recursive: true });
 fs.writeFileSync(genPath, L.join("\n"));
@@ -441,6 +501,8 @@ if (checkN > 0) {
       if (q.kind === "select") {
         const res = db.prepare(q.sql).all(bindArgs).map((r) => Object.values(r).map(norm));
         lines.push(`#guard canonRows ${call} == canonRows ${showRows(res)}`);
+        // every row decodes to the typed row (the nullability pdd-sql inferred is right)
+        lines.push(`#guard (${q.name}_t ${dbLean} ${q.params.map(([, ty], i) => (args[i] === null ? null : ty === "int" ? `(${args[i]})` : JSON.stringify(args[i]))).every((x) => x !== null) ? q.params.map(([, ty], i) => (ty === "int" ? `(${args[i]} : Int)` : JSON.stringify(args[i]))).join(" ") : "__skip__"}).length == ${res.length}`.replace(/^#guard .*__skip__.*$/, "-- (a NULL argument: the typed function takes non-null values)"));
       } else {
         db.exec("SAVEPOINT s");
         let after = null;

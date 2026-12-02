@@ -1,5 +1,5 @@
 -- name: openAccounts
-SELECT id, type FROM accounts WHERE closed = 0 ORDER BY id
+SELECT id, type, item_id FROM accounts WHERE closed = 0 ORDER BY id
 
 -- name: spentByCategory
 SELECT COALESCE(o.category, t.category) AS category, SUM(t.amount) AS total
@@ -28,4 +28,4 @@ INSERT INTO budgets (category, amount) VALUES (:category, :amount)
 ON CONFLICT (category) DO UPDATE SET amount = excluded.amount
 
 -- name: countTxns
-SELECT COUNT(*), SUM(amount), MIN(amount), MAX(amount) FROM transactions WHERE pending IN (0, 1)
+SELECT COUNT(*) AS n, SUM(amount) AS total, MIN(amount) AS lo, MAX(amount) AS hi FROM transactions WHERE pending IN (0, 1)
