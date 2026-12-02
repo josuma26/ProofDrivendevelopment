@@ -60,7 +60,7 @@ const srcDir = path.resolve(pkgDir, "src");
 const files = fs.readdirSync(srcDir).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts")).sort()
   .map((f) => path.join(srcDir, f));
 const program = ts.createProgram(files, {
-  strict: true, noImplicitAny: true, target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext,
+  strict: true, noImplicitAny: true, target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, lib: ["lib.es2023.d.ts"],
   moduleResolution: ts.ModuleResolutionKind.Bundler, noEmit: true, skipLibCheck: true,
 });
 const diags = ts.getPreEmitDiagnostics(program);
@@ -159,7 +159,9 @@ usedPkgs.clear();   // registration touched every foreign name; only count real 
 
 // ── types ────────────────────────────────────────────────────────────────────────────────────
 const typeParams = new Set();   // in scope while translating a generic function
-const isUndefNode = (t) => t.kind === ts.SyntaxKind.UndefinedKeyword;
+const isUndefNode = (t) => t.kind === ts.SyntaxKind.UndefinedKeyword ||
+  (ts.isLiteralTypeNode(t) && t.literal.kind === ts.SyntaxKind.NullKeyword);
+const isNullNode = (t) => ts.isLiteralTypeNode(t) && t.literal.kind === ts.SyntaxKind.NullKeyword;
 
 function leanType(t) {
   switch (t.kind) {
@@ -175,8 +177,10 @@ function leanType(t) {
       break;
     case ts.SyntaxKind.UnionType: {
       const rest = t.types.filter((m) => !isUndefNode(m));
+      if (t.types.some(isNullNode) && t.types.some((m) => m.kind === ts.SyntaxKind.UndefinedKeyword))
+        reject(t, "`T | null | undefined`: null and undefined are different values in JS; use one of them");
       if (rest.length === 1 && t.types.length === 2) return `(Option ${leanType(rest[0])})`;
-      reject(t, "inline unions: only `T | undefined` (declare string-literal unions as a type alias)");
+      reject(t, "inline unions: only `T | undefined` or `T | null` (declare string-literal unions as a type alias)");
     }
     case ts.SyntaxKind.VoidKeyword: return "Unit";
     case ts.SyntaxKind.TypeReference: {
@@ -195,7 +199,14 @@ function leanType(t) {
 }
 
 const tyOf = (e) => checker.getTypeAtLocation(e);
-const hasUndef = (t) => !!(t.flags & ts.TypeFlags.Undefined) || (t.isUnion() && t.types.some((u) => u.flags & ts.TypeFlags.Undefined));
+const ABSENT = ts.TypeFlags.Undefined | ts.TypeFlags.Null;
+const hasUndef = (t) => !!(t.flags & ABSENT) || (t.isUnion() && t.types.some((u) => u.flags & ABSENT));
+/** Which absent value a type admits: "null", "undefined", "both" or undefined. */
+const absentKind = (t) => {
+  const ms = t.isUnion() ? t.types : [t];
+  const n = ms.some((u) => u.flags & ts.TypeFlags.Null), u = ms.some((x) => x.flags & ts.TypeFlags.Undefined);
+  return n && u ? "both" : n ? "null" : u ? "undefined" : undefined;
+};
 const isBig = (t) => (t.flags & ts.TypeFlags.BigIntLike) !== 0;
 const isStr = (t) => (t.flags & ts.TypeFlags.StringLike) !== 0 || (t.isUnion() && t.types.every((u) => u.flags & ts.TypeFlags.StringLike));
 const isBool = (t) => (t.flags & ts.TypeFlags.BooleanLike) !== 0 || (t.isUnion() && t.types.every((u) => u.flags & ts.TypeFlags.BooleanLike));
@@ -274,7 +285,7 @@ function exprC(e, env, expected = checker.getContextualType(e)) {
   if (expected && hasUndef(expected) && !hasUndef(tyOf(e))) return `(some ${s})`;
   return s;
 }
-const isUndefExpr = (e) => ts.isIdentifier(e) && e.text === "undefined";
+const isUndefExpr = (e) => (ts.isIdentifier(e) && e.text === "undefined") || e.kind === ts.SyntaxKind.NullKeyword;
 
 /** `x === undefined` / `x !== undefined` on a local Option variable: [name, isUndefinedTest]. */
 function undefTest(c, env) {
@@ -284,6 +295,11 @@ function undefTest(c, env) {
   if (op !== ts.SyntaxKind.EqualsEqualsEqualsToken && op !== ts.SyntaxKind.ExclamationEqualsEqualsToken) return undefined;
   const [x, u] = isUndefExpr(c.right) ? [c.left, c.right] : isUndefExpr(c.left) ? [c.right, c.left] : [];
   if (!u || !ts.isIdentifier(x) || !env.has(x.text) || env.get(x.text).let) return undefined;
+  // `x === null` only means "absent" when x's type admits null (and likewise for undefined)
+  const dt = declaredType(x), k = dt && absentKind(dt);
+  const isNull = u.kind === ts.SyntaxKind.NullKeyword;
+  if (k === "both") reject(c, "this value can be null or undefined (different in JS); give it one absent value");
+  if (k && k !== (isNull ? "null" : "undefined")) reject(c, `\`${x.text}\` is never ${isNull ? "null" : "undefined"} (its type uses ${k})`);
   return [x.text, op === ts.SyntaxKind.EqualsEqualsEqualsToken];
 }
 const unwrap = (env, x) => new Map([...env, [x, { ...env.get(x), unwrapped: true }]]);
@@ -291,7 +307,10 @@ const unwrap = (env, x) => new Map([...env, [x, { ...env.get(x), unwrapped: true
 function expr(e, env) {
   switch (e.kind) {
     case ts.SyntaxKind.BigIntLiteral: return `(${e.text.slice(0, -1)} : Int)`;
-    case ts.SyntaxKind.NumericLiteral: reject(e, "number literals are not in the subset; write a bigint literal like `0n`");
+    case ts.SyntaxKind.NumericLiteral:
+      // a sort comparator's result: -1 / 0 / 1 (its sign is all that matters)
+      if (env.get("__cmp") && (e.text === "0" || e.text === "1")) return `(${e.text} : Int)`;
+      reject(e, "number literals are not in the subset; write a bigint literal like `0n`");
     case ts.SyntaxKind.TrueKeyword: return "true";
     case ts.SyntaxKind.FalseKeyword: return "false";
     case ts.SyntaxKind.NullKeyword: reject(e, "`null` is not in the subset; use `undefined` (Option)");
@@ -322,6 +341,7 @@ function expr(e, env) {
       return `(← ${expr(e.expression, env)})`;
     }
     case ts.SyntaxKind.PrefixUnaryExpression: {
+      if (env.get("__cmp") && e.operator === ts.SyntaxKind.MinusToken && ts.isNumericLiteral(e.operand) && e.operand.text === "1") return "(-1 : Int)";
       const a = expr(e.operand, env);
       if (e.operator === ts.SyntaxKind.ExclamationToken) return `(!${a})`;
       if (e.operator === ts.SyntaxKind.MinusToken && isBig(tyOf(e.operand))) return `(-${a})`;
@@ -341,7 +361,15 @@ function expr(e, env) {
       return `(if ${expr(e.condition, env)} then ${exprC(e.whenTrue, env, ty)} else ${exprC(e.whenFalse, env, ty)})`;
     }
     case ts.SyntaxKind.PropertyAccessExpression: {
-      if (e.questionDotToken) reject(e, "optional chaining is not in the subset; narrow with `if (x === undefined) return …`");
+      if (e.questionDotToken) {
+        // x?.f on an optional struct: Option.map (or bind, when the field is optional itself)
+        const xt = tyOf(e.expression);
+        if (!hasUndef(xt) || !isStruct(checker.getNonNullableType(xt)) || ts.isPropertyAccessExpression(e.parent) && e.parent.expression === e)
+          reject(e, "optional chaining: one level, `x?.field` on an optional record");
+        const ft = declaredType(e);
+        const fn = `(fun __o => __o.${id(e.name.text)})`;
+        return ft && hasUndef(ft) ? `(Option.bind ${expr(e.expression, env)} ${fn})` : `(Option.map ${fn} ${expr(e.expression, env)})`;
+      }
       if (e.name.text === "length") reject(e, "`.length` is a number; count with reduce over bigint");
       if (!isStruct(tyOf(e.expression)) || hasUndef(tyOf(e.expression))) reject(e, "field access on a non-struct (or possibly undefined) value");
       const dt = declaredType(e);
@@ -449,6 +477,21 @@ function divisorNonzero(b) {
   return false;
 }
 
+/** `xs.length` compared with the literal 0 (left side) on an array: the list, else undefined. */
+function lengthVsZero(e, env) {
+  const l = e.left, r = e.right;
+  if (ts.isPropertyAccessExpression(l) && l.name.text === "length" && !l.questionDotToken && checker.isArrayType(tyOf(l.expression))
+      && ts.isNumericLiteral(r) && r.text === "0") return expr(l.expression, env);
+  return undefined;
+}
+
+/** A sort comparator (a, b) => -1 | 0 | 1 as an Int-valued Lean function. */
+function comparator(f, env) {
+  const envC = new Map(env); envC.set("__cmp", true);
+  return lambda(f, 2, envC);
+}
+const sortBy = (xs, f, env) => `(List.mergeSort ${xs} (fun __a __b => decide (${comparator(f, env)} __a __b ≤ 0)))`;
+
 function binary(e, env) {
   const op = e.operatorToken.kind, L = () => expr(e.left, env), R = () => expr(e.right, env);
   const lt = tyOf(e.left), K = ts.SyntaxKind;
@@ -466,12 +509,23 @@ function binary(e, env) {
       return op === K.SlashToken ? `(Int.tdiv ${L()} ${R()})` : `(Int.tmod ${L()} ${R()})`;
     case K.LessThanToken: return `(decide (${L()} < ${R()}))`;
     case K.LessThanEqualsToken: return `(decide (${L()} ≤ ${R()}))`;
-    case K.GreaterThanToken: return `(decide (${L()} > ${R()}))`;
+    case K.GreaterThanToken: {
+      const lz = lengthVsZero(e, env);
+      if (lz) return `(!(List.isEmpty ${lz}))`;
+      return `(decide (${L()} > ${R()}))`;
+    }
     case K.GreaterThanEqualsToken: return `(decide (${L()} ≥ ${R()}))`;
     case K.EqualsEqualsEqualsToken: case K.ExclamationEqualsEqualsToken: {
+      const lz = lengthVsZero(e, env);
+      if (lz) return op === K.EqualsEqualsEqualsToken ? `(List.isEmpty ${lz})` : `(!(List.isEmpty ${lz}))`;
       const u = undefTest(e, env);
       if (u || isUndefExpr(e.left) || isUndefExpr(e.right)) {
-        const x = isUndefExpr(e.right) ? e.left : e.right;
+        const [x, ue] = isUndefExpr(e.right) ? [e.left, e.right] : [e.right, e.left];
+        // `=== null` tests absence only when the type's absent value is null (likewise undefined):
+        // a `T | undefined` value is never `=== null` in JS
+        const k = absentKind(declaredType(x) ?? tyOf(x)), isNull = ue.kind === ts.SyntaxKind.NullKeyword;
+        if (k === "both") reject(e, "this value can be null or undefined (different in JS); give it one absent value");
+        if (!k || k !== (isNull ? "null" : "undefined")) reject(e, `this value is never ${isNull ? "null" : "undefined"}${k ? ` (its type uses ${k})` : ""}`);
         return op === K.EqualsEqualsEqualsToken ? `(Option.isNone ${expr(x, env)})` : `(Option.isSome ${expr(x, env)})`;
       }
       const base = hasUndef(lt) ? checker.getNonNullableType(lt) : lt;
@@ -492,12 +546,21 @@ function lambda(f, arity, env) {
   if (!ts.isArrowFunction(f) && !ts.isFunctionExpression(f)) reject(f, "callback must be an arrow function");
   // JS ignores extra arguments: a callback may take fewer parameters than are passed (unused → `_`)
   if (f.parameters.length > arity) reject(f, `callback must take at most ${arity} parameter(s)`);
-  const ps = f.parameters.map((p) => { if (!ts.isIdentifier(p.name)) reject(p, "destructuring is not in the subset"); return p.name.text; });
+  const binds = [];
+  const ps = f.parameters.map((p) => {
+    if (ts.isIdentifier(p.name)) return p.name.text;
+    const tmp = `__p${freshN++}`;
+    for (const [local, field] of bindingFields(p.name)) binds.push(`let ${id(local)} := ${tmp}.${id(field)}; `);
+    return tmp;
+  });
   const unused = Array.from({ length: arity - ps.length }, () => "_");
   const env2 = new Map(env);
   env2.delete("__do");
   for (const p of ps) env2.set(p, { let: false, unwrapped: false });
-  const body = ts.isBlock(f.body) ? block([...f.body.statements], 0, env2) : exprC(f.body, env2);
+  for (const p of f.parameters) if (!ts.isIdentifier(p.name)) for (const [local] of bindingFields(p.name)) env2.set(local, { let: false, unwrapped: false });
+  const lets = binds.filter((b) => b).join("");
+  const body0 = ts.isBlock(f.body) ? block([...f.body.statements], 0, env2) : exprC(f.body, env2);
+  const body = lets ? `(${lets}${body0})` : body0;
   return `(fun ${[...ps.map(id), ...unused].join(" ")} => ${body})`;
 }
 
@@ -539,6 +602,12 @@ function call(e, env) {
         if (!sig || !checker.isArrayType(sig.getReturnType())) reject(a[0], "flatMap's callback must return an array");
         return `(List.flatMap ${lambda(a[0], 1, env)} ${xs})`;
       }
+      case "toSorted": if (a.length === 1) return sortBy(xs, a[0], env); break;
+      case "sort":
+        // [...xs].sort(cmp) sorts a fresh copy: pure (JS sort is stable, like List.mergeSort)
+        if (a.length === 1 && ts.isArrayLiteralExpression(recv) && recv.elements.length === 1 && ts.isSpreadElement(recv.elements[0]))
+          return sortBy(expr(recv.elements[0].expression, env), a[0], env);
+        reject(e, "sort in place only as a statement on a local array, or sort a copy: `[...xs].sort(cmp)` / `xs.toSorted(cmp)`");
       case "some": if (a.length === 1) return `(List.any ${xs} ${lambda(a[0], 1, env)})`; break;
       case "every": if (a.length === 1) return `(List.all ${xs} ${lambda(a[0], 1, env)})`; break;
       case "find": if (a.length === 1) return `(List.find? ${lambda(a[0], 1, env)} ${xs})`; break;
@@ -552,6 +621,12 @@ function call(e, env) {
       }
     }
     reject(e, `array method \`${m}\` (with these arguments) is outside the subset`);
+  }
+  if (ts.isIdentifier(e.expression) && e.expression.text === "BigInt" && e.arguments.length === 1) {
+    const x = e.arguments[0];
+    if (ts.isPropertyAccessExpression(x) && x.name.text === "length" && !x.questionDotToken && checker.isArrayType(tyOf(x.expression)))
+      return `(Int.ofNat (List.length ${expr(x.expression, env)}))`;
+    reject(e, "BigInt(…) only of an array's length");
   }
   if (ts.isIdentifier(e.expression) && e.expression.text === "String" && e.arguments.length === 1) {
     const t = tyOf(e.arguments[0]);
@@ -707,11 +782,29 @@ function update(ss, i, env, tail) {
   return null;   // not an update statement
 }
 
+/** `{ a, b: c }` → [[local, field], …] (no defaults, rest or nesting). */
+let freshN = 0;
+function bindingFields(pat) {
+  if (!ts.isObjectBindingPattern(pat)) reject(pat, "only object destructuring `{ a, b: c }` is in the subset");
+  return pat.elements.map((el) => {
+    if (el.dotDotDotToken || el.initializer || !ts.isIdentifier(el.name)) reject(el, "destructuring without defaults, rest or nesting");
+    const field = el.propertyName ? (ts.isIdentifier(el.propertyName) ? el.propertyName.text : reject(el, "plain field names only")) : el.name.text;
+    return [el.name.text, field];
+  });
+}
+
 function declare(s, env, k) {
   const isConst = (s.declarationList.flags & ts.NodeFlags.Const) !== 0, isLet = (s.declarationList.flags & ts.NodeFlags.Let) !== 0;
   if (!isConst && !isLet) reject(s, "`var` is not in the subset");
   let acc = "", env2 = new Map(env);
   for (const d of s.declarationList.declarations) {
+    if (ts.isObjectBindingPattern(d.name) && d.initializer && !isLet) {
+      if (!isStruct(tyOf(d.initializer)) || hasUndef(tyOf(d.initializer))) reject(d, "destructure a record value");
+      const tmp = `__d${freshN++}`;
+      acc += `let ${tmp} := ${expr(d.initializer, env2)}; `;
+      for (const [local, field] of bindingFields(d.name)) { acc += `let ${id(local)} := ${tmp}.${id(field)}; `; env2.set(local, { let: false, unwrapped: false }); }
+      continue;
+    }
     if (!ts.isIdentifier(d.name) || !d.initializer) reject(d, "declarations need a name and an initializer");
     const expected = d.type ? checker.getTypeFromTypeNode(d.type) : (isLet ? tyOf(d.name) : undefined);
     const ty = d.type ? ` : ${leanType(d.type)}` : isLet ? ` : ${typeToLean(tyOf(d.name), d)}` : "";
@@ -766,11 +859,20 @@ function doBlock(ss, env, ind, isUnit) {
       const isLet = (s.declarationList.flags & ts.NodeFlags.Let) !== 0;
       if (!isLet && !(s.declarationList.flags & ts.NodeFlags.Const)) reject(s, "`var` is not in the subset");
       for (const d of s.declarationList.declarations) {
+        if (ts.isObjectBindingPattern(d.name) && d.initializer && !isLet) {
+          if (!isStruct(tyOf(d.initializer)) || hasUndef(tyOf(d.initializer))) reject(d, "destructure a record value");
+          const tmp = `__d${freshN++}`;
+          L.push(`${pad}let ${tmp} := ${expr(d.initializer, env2)}`);
+          for (const [local, field] of bindingFields(d.name)) { L.push(`${pad}let ${id(local)} := ${tmp}.${id(field)}`); env2.set(local, { let: false, unwrapped: false }); }
+          continue;
+        }
         if (!ts.isIdentifier(d.name) || !d.initializer) reject(d, "declarations need a name and an initializer");
-        const expected = d.type ? checker.getTypeFromTypeNode(d.type) : isLet ? tyOf(d.name) : undefined;
-        const ty = d.type ? ` : ${leanType(d.type)}` : isLet ? ` : ${typeToLean(tyOf(d.name), d)}` : "";
-        L.push(`${pad}let ${isLet ? "mut " : ""}${id(d.name.text)}${ty} := ${exprC(d.initializer, env2, expected)}`);
-        env2.set(d.name.text, { let: isLet, mut: isLet, unwrapped: false });
+        // a local array that is pushed to is mutable in Lean, even when declared const in TS
+        const mut = isLet || curPushed.has(d.name.text);
+        const expected = d.type ? checker.getTypeFromTypeNode(d.type) : mut ? tyOf(d.name) : undefined;
+        const ty = d.type ? ` : ${leanType(d.type)}` : mut ? ` : ${typeToLean(tyOf(d.name), d)}` : "";
+        L.push(`${pad}let ${mut ? "mut " : ""}${id(d.name.text)}${ty} := ${exprC(d.initializer, env2, expected)}`);
+        env2.set(d.name.text, { let: isLet, mut, unwrapped: false });
       }
     } else if (ts.isExpressionStatement(s)) {
       const x = s.expression;
@@ -779,10 +881,18 @@ function doBlock(ss, env, ind, isUnit) {
         const rhs = exprC(x.right, env2, declaredType(x.left));
         const op = { [ts.SyntaxKind.PlusEqualsToken]: "+", [ts.SyntaxKind.MinusEqualsToken]: "-", [ts.SyntaxKind.AsteriskEqualsToken]: "*" }[x.operatorToken.kind];
         L.push(`${pad}${id(x.left.text)} := ${op ? `${id(x.left.text)} ${op} ${rhs}` : rhs}`);
+      } else if (ts.isCallExpression(x) && ts.isPropertyAccessExpression(x.expression) && x.expression.name.text === "sort"
+                 && x.arguments.length === 1 && ts.isIdentifier(x.expression.expression) && env2.get(x.expression.expression.text)?.mut) {
+        const v = x.expression.expression.text;
+        L.push(`${pad}${id(v)} := ${sortBy(id(v), x.arguments[0], env2)}`);
       } else if (ts.isCallExpression(x) && ts.isPropertyAccessExpression(x.expression) && x.expression.name.text === "push"
                  && ts.isIdentifier(x.expression.expression) && env2.get(x.expression.expression.text)?.mut) {
         const v = x.expression.expression.text;
         L.push(`${pad}${id(v)} := ${id(v)} ++ [${x.arguments.map((a) => exprC(a, env2)).join(", ")}]`);
+      } else if ((ts.isPostfixUnaryExpression(x) || ts.isPrefixUnaryExpression(x)) && ts.isIdentifier(x.operand)
+                 && [ts.SyntaxKind.PlusPlusToken, ts.SyntaxKind.MinusMinusToken].includes(x.operator)) {
+        if (!env2.get(x.operand.text)?.mut || !isBig(tyOf(x.operand))) reject(x, "`++`/`--` only on a `let` bigint");
+        L.push(`${pad}${id(x.operand.text)} := ${id(x.operand.text)} ${x.operator === ts.SyntaxKind.PlusPlusToken ? "+" : "-"} 1`);
       } else if (ts.isAwaitExpression(x) || ts.isCallExpression(x)) {
         L.push(`${pad}let _ ← ${ts.isAwaitExpression(x) ? expr(x.expression, env2) : expr(x, env2).replace(/^\(← (.*)\)$/s, "$1")}`);
       } else reject(s, "expression statement outside the subset (assignment, push, or an effectful call)");
@@ -794,6 +904,16 @@ function doBlock(ss, env, ind, isUnit) {
         const alt = doBlock(th, env2, 0, isUnit)[0].trim();
         L.push(`${pad}let some ${id(u[0])} := ${id(u[0])} | ${alt}`);
         env2.set(u[0], { ...env2.get(u[0]), unwrapped: true });
+        continue;
+      }
+      if (u) {
+        // if (x !== undefined/null) { … x … } else { … }: match, with x unwrapped where it is present
+        const [x, isUndef] = u;
+        const [presentB, absentB] = isUndef ? [s.elseStatement, s.thenStatement] : [s.thenStatement, s.elseStatement];
+        const arm = (b, envA) => (b ? nested(b, envA) : [" ".repeat(ind + 2) + "pure ()"]);
+        L.push(`${pad}match ${id(x)} with`,
+          `${pad}| some ${id(x)} => do`, ...arm(presentB, unwrap(env2, x)),
+          `${pad}| none => do`, ...arm(absentB, env2));
         continue;
       }
       L.push(`${pad}if ${expr(s.expression, env2)} then`, ...nested(s.thenStatement, env2));
@@ -831,6 +951,7 @@ function doBlock(ss, env, ind, isUnit) {
 }
 
 // ── functions ────────────────────────────────────────────────────────────────────────────────
+let curPushed = new Set();
 const calls = new Map();   // own function name -> Set(own callees)
 const defs = [];
 for (const [decl, f] of funcs) {
@@ -846,23 +967,50 @@ for (const [decl, f] of funcs) {
       if (tp.constraint || tp.default) reject(tp, "type parameters without constraints/defaults only");
       typeParams.add(tp.name.text);
     }
+    const pbinds = [];
     const ps = decl.parameters.map((p) => {
-      if (!ts.isIdentifier(p.name) || !p.type || p.questionToken || p.initializer || p.dotDotDotToken) reject(p, "parameters need a name and a type (no optional/default/rest; use `T | undefined`)");
-      return [p.name.text, p.type];
+      if (!p.type || p.questionToken || p.initializer || p.dotDotDotToken) reject(p, "parameters need a name and a type (no optional/default/rest; use `T | undefined`)");
+      if (ts.isIdentifier(p.name)) return [p.name.text, p.type];
+      const tmp = `__p${freshN++}`;
+      for (const [local, field] of bindingFields(p.name)) pbinds.push([local, `${tmp}.${id(field)}`]);
+      return [tmp, p.type];
     });
+    // locals that are pushed to (const xs: T[] = []; xs.push(…)) are mutable in Lean
+    curPushed = new Set();
+    const scanPush = (n) => {
+      if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && ["push", "sort"].includes(n.expression.name.text)
+          && ts.isIdentifier(n.expression.expression) && ts.isExpressionStatement(n.parent))
+        curPushed.add(n.expression.expression.text);
+      ts.forEachChild(n, scanPush);
+    };
+    scanPush(decl.body);
     const tps = (eff ? "{σ : Type} " : "") + [...typeParams].map((t) => `{${id(t)} : Type} `).join("");
     const retNode = promiseArg(decl.type) ?? decl.type;
     const retLean = leanType(retNode);
     const sig = tps + ps.map(([n, t]) => `(${id(n)} : ${leanType(t)})`).join(" ") + ` : ${eff ? `PDD.Eff.M σ ${retLean}` : retLean}`;
     const env = new Map(ps.map(([n]) => [n, { let: false, unwrapped: false }]));
+    for (const [local] of pbinds) env.set(local, { let: false, unwrapped: false });
+    const pLetsDo = pbinds.map(([local, rhs]) => `  let ${id(local)} := ${rhs}`);
+    const pLets = pbinds.map(([local, rhs]) => `let ${id(local)} := ${rhs}; `).join("");
     let body;
     if (eff) {
       env.set("__do", true);
-      const lines = doBlock([...decl.body.statements], env, 2, retLean === "Unit");
+      const lines = [...pLetsDo, ...doBlock([...decl.body.statements], env, 2, retLean === "Unit")];
       const last = decl.body.statements.at(-1);
       if (retLean === "Unit" && !(last && (ts.isReturnStatement(last) || ts.isThrowStatement(last)))) lines.push("  pure ()");
       body = "do\n" + lines.join("\n");
-    } else body = block([...decl.body.statements], 0, env);
+    } else {
+      try {
+        if (curPushed.size) throw new Reject("push");
+        body = pLets ? `(${pLets}${block([...decl.body.statements], 0, env)})` : block([...decl.body.statements], 0, env);
+      } catch (err) {
+        if (!(err instanceof Reject)) throw err;
+        // imperative style (push, break/continue, return inside a loop, nested updates): Lean
+        // do-notation in the identity monad, which is still a pure function
+        const lines = [...pLetsDo, ...doBlock([...decl.body.statements], env, 2, false)];
+        body = "Id.run do\n" + lines.join("\n");
+      }
+    }
     const cs = new Set();
     const visit = (n) => {
       if (ts.isCallExpression(n) && ts.isIdentifier(n.expression)) { const g = funcs.get(declOfNode(n.expression)); if (g?.pkg === pkg) cs.add(g.name); }
@@ -955,7 +1103,7 @@ if (conformN > 0) {
   let small = false; // builtins (e.g. range) are sampled with small values only
   const gen = (t0) => {
     const t = strip(t0);
-    if (ts.isUnionTypeNode(t)) return rnd() < 0.3 ? undefined : gen(t.types.find((m) => !isUndefNode(m)));
+    if (ts.isUnionTypeNode(t)) return rnd() < 0.3 ? (t.types.some(isNullNode) ? null : undefined) : gen(t.types.find((m) => !isUndefNode(m)));
     if (isArr(t)) return Array.from({ length: Math.floor(rnd() * 6) }, () => gen(elemOf(t)));
     switch (t.kind) {
       case ts.SyntaxKind.VoidKeyword: return undefined;
@@ -968,7 +1116,7 @@ if (conformN > 0) {
   };
   const show = (v, t0) => {
     const t = strip(t0);
-    if (ts.isUnionTypeNode(t)) { const b = t.types.find((m) => !isUndefNode(m)); return v === undefined ? `(none : Option ${leanType(b)})` : `(some ${show(v, b)})`; }
+    if (ts.isUnionTypeNode(t)) { const b = t.types.find((m) => !isUndefNode(m)); return v === undefined || v === null ? `(none : Option ${leanType(b)})` : `(some ${show(v, b)})`; }
     if (isArr(t)) return `([${v.map((x) => show(x, elemOf(t))).join(", ")}] : List ${leanType(elemOf(t))})`;
     switch (t.kind) {
       case ts.SyntaxKind.VoidKeyword: return "()";

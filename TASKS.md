@@ -114,7 +114,8 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · 🔒 blocked on approva
 - [x] TP.14a Spec review (delegated): 42 specs approved after falsify/witness checks; regexdemo#R2 strengthened to the design; findash Plaid mapping into the core (M1-M3 proven); pdd-ts: conditional branches take the conditional's type
 - [x] TP.14b Month figures and drill-downs in the app core (MS1–MS4, Q6 proven, approved); checked periodTxns query; pdd-sql escapes keyword parameter names
 - [x] TP.14c One spending definition across the app (SP1–SP4 proven, approved); pdd-ts escapes all Lean reserved words
-- [ ] TP.15 pdd-ts framework gaps (G25): `let`/`for` in pure functions (Id.run do), `null` as Option, destructuring, `Map`/`Set`, safe-integer `number`
+- [x] TP.15 pdd-ts v2 (G25): imperative pure functions (Id.run do: push, break/continue, early return, ++, in-place sort of locals), `null` as Option (never mixed with undefined; kind-checked tests), one-level `?.`, object destructuring (declarations, parameters, callbacks), sorting with -1/0/1 comparators (stable mergeSort), `xs.length` vs 0 and `BigInt(xs.length)`; ts/lang2 conformance package; provability split into supported/other blockers
+- [ ] TP.16 pdd-ts: `Map`/`Set` (insertion-ordered association lists); `number` stays out (unsound as Int: values may be fractional) — refactor to bigint (R1)
 - [ ] TP.14 findash slice 4: TypeScript lib code in bigint cents (R1) and inline SQL into queries.sql (R2) for budget/spending/month — the large provability step; then the server move
 - [ ] T7.6 Spec the multi-user server version of findash (isolation per operation with PDD.DB, Coinbase sync), then prove the fixes
 

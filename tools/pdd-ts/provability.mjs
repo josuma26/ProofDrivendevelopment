@@ -108,7 +108,8 @@ for (const f of fns) {
   if (sig && isNumberType(checker.getReturnTypeOfSignature(sig))) add("number", n0.type ?? n0);
   for (const p of n0.parameters ?? []) {
     if (isNumberType(checker.getTypeAtLocation(p))) add("number", p);
-    if (!ts.isIdentifier(p.name) || p.dotDotDotToken) add("destructuring", p);
+    if (p.dotDotDotToken || p.initializer || ts.isArrayBindingPattern(p.name)) add("destructuring-other", p);
+    else if (!ts.isIdentifier(p.name)) add("destructuring", p);
     if (p.type && /\b(any|unknown)\b/.test(p.type.getText())) add("untyped", p);
   }
   const visit = (n) => {
@@ -117,7 +118,9 @@ for (const f of fns) {
       case ts.SyntaxKind.AwaitExpression: add("async-io", n); break;
       case ts.SyntaxKind.ThrowStatement: case ts.SyntaxKind.TryStatement: add("exceptions", n); break;
       case ts.SyntaxKind.WhileStatement: case ts.SyntaxKind.DoStatement: case ts.SyntaxKind.ForStatement: case ts.SyntaxKind.ForInStatement:
-      case ts.SyntaxKind.BreakStatement: case ts.SyntaxKind.ContinueStatement: case ts.SyntaxKind.LabeledStatement: add("loops", n); break;
+        add("loops-other", n); break;
+      case ts.SyntaxKind.LabeledStatement: add("loops-other", n); break;
+      case ts.SyntaxKind.BreakStatement: case ts.SyntaxKind.ContinueStatement: add(n.label ? "loops-other" : "loops", n); break;
       case ts.SyntaxKind.RegularExpressionLiteral: {
         let inSubset = true;
         try { parseRegex(n.text); } catch { inSubset = false; }
@@ -125,16 +128,20 @@ for (const f of fns) {
         break;
       }
       case ts.SyntaxKind.NullKeyword: add("nullable", n); break;
-      case ts.SyntaxKind.NonNullExpression: add("nullable", n); break;
+      case ts.SyntaxKind.NonNullExpression: add("nullable-other", n); break;
       case ts.SyntaxKind.ThisKeyword: case ts.SyntaxKind.ClassDeclaration: case ts.SyntaxKind.ClassExpression: add("oop", n); break;
       case ts.SyntaxKind.JsxElement: case ts.SyntaxKind.JsxSelfClosingElement: case ts.SyntaxKind.JsxFragment: add("ui", n); break;
       case ts.SyntaxKind.AnyKeyword: case ts.SyntaxKind.UnknownKeyword: add("untyped", n); break;
-      case ts.SyntaxKind.ObjectBindingPattern: case ts.SyntaxKind.ArrayBindingPattern: add("destructuring", n); break;
+      case ts.SyntaxKind.ObjectBindingPattern:
+        add(n.elements.some((el) => el.dotDotDotToken || el.initializer || !ts.isIdentifier(el.name)) ? "destructuring-other" : "destructuring", n); break;
+      case ts.SyntaxKind.ArrayBindingPattern: add("destructuring-other", n); break;
       case ts.SyntaxKind.TemplateExpression: if (!SQL_RE.test(n.getText().slice(1))) add("strings", n); break;
       case ts.SyntaxKind.IfStatement: case ts.SyntaxKind.ConditionalExpression: f.logic++; break;
     }
     if (ts.isAsExpression(n) && n.type.getText() !== "const") add("untyped", n);
-    if (ts.isPropertyAccessExpression(n) && n.questionDotToken) add("nullable", n);
+    if (ts.isPropertyAccessExpression(n) && n.questionDotToken)
+      add(ts.isPropertyAccessExpression(n.parent) && n.parent.expression === n ? "nullable-other" : "nullable", n);
+    if ((ts.isElementAccessExpression(n) || ts.isCallExpression(n)) && n.questionDotToken) add("nullable-other", n);
     if (ts.isBinaryExpression(n)) {
       const k = n.operatorToken.kind;
       if ([ts.SyntaxKind.PlusToken, ts.SyntaxKind.MinusToken, ts.SyntaxKind.AsteriskToken, ts.SyntaxKind.SlashToken, ts.SyntaxKind.PercentToken,
@@ -143,7 +150,7 @@ for (const f of fns) {
       if ((k === ts.SyntaxKind.SlashToken || k === ts.SyntaxKind.AsteriskAsteriskToken) && isNumberType(checker.getTypeAtLocation(n.left))) add("float-math", n);
       if ([ts.SyntaxKind.PlusToken, ts.SyntaxKind.MinusToken, ts.SyntaxKind.AsteriskToken].includes(k) && isNumberType(checker.getTypeAtLocation(n.left))) add("number", n);
       if (k === ts.SyntaxKind.EqualsToken || (k >= ts.SyntaxKind.FirstCompoundAssignment && k <= ts.SyntaxKind.LastCompoundAssignment)) {
-        if (!ts.isIdentifier(n.left)) add("mutation", n);
+        if (!ts.isIdentifier(n.left)) add("mutation-other", n);
       }
     }
     if (ts.isPrefixUnaryExpression(n) || ts.isPostfixUnaryExpression(n)) {
@@ -152,7 +159,11 @@ for (const f of fns) {
     // integer literals as string indices (s.slice(0, 4), padStart(2, "0")) are in the subset
     const idxArg = (x) => ts.isCallExpression(x.parent) && x.parent.arguments.includes(x) && ts.isPropertyAccessExpression(x.parent.expression)
       && ["slice", "padStart"].includes(x.parent.expression.name.text) && isStringType(checker.getTypeAtLocation(x.parent.expression.expression));
-    if (ts.isNumericLiteral(n) && !(idxArg(n) && /^\d+$/.test(n.text))) add("number", n);
+    // literals pdd-ts accepts: comparator results (-1/0/1 inside a sort/toSorted callback) and
+    // `xs.length === 0` / `> 0` on arrays
+    const inComparator = (x) => { for (let p = x.parent; p; p = p.parent) { if (ts.isCallExpression(p) && ts.isPropertyAccessExpression(p.expression) && ["sort", "toSorted"].includes(p.expression.name.text)) return true; if (ts.isFunctionDeclaration(p)) return false; } return false; };
+    const lenZero = (x) => x.text === "0" && ts.isBinaryExpression(x.parent) && x.parent.right === x && ts.isPropertyAccessExpression(x.parent.left) && x.parent.left.name.text === "length" && checker.isArrayType(checker.getTypeAtLocation(x.parent.left.expression));
+    if (ts.isNumericLiteral(n) && !(idxArg(n) && /^\d+$/.test(n.text)) && !(inComparator(n) && ["0", "1"].includes(n.text)) && !lenZero(n)) add("number", n);
     if (ts.isNewExpression(n)) {
       const c = n.expression.getText();
       if (c === "Date") add("time", n);
@@ -177,7 +188,8 @@ for (const f of fns) {
         const m = callee.name.text, rt = checker.getTypeAtLocation(callee.expression), rts = typeStr(callee.expression);
         if (["prepare", "exec", "pragma", "transaction"].includes(m) && /Database|Statement/.test(rts)) add("sql", n);
         if (["run", "all", "get", "iterate"].includes(m) && /Statement/.test(rts)) add("sql", n);
-        if (MUTATING.has(m) && (checker.isArrayType(rt) || /^(Map|Set)</.test(rts))) add("mutation", n);
+        if (MUTATING.has(m) && (checker.isArrayType(rt) || /^(Map|Set)</.test(rts)))
+          add((m === "push" || m === "sort") && checker.isArrayType(rt) && (ts.isIdentifier(callee.expression) || ts.isArrayLiteralExpression(callee.expression)) ? "mutation" : "mutation-other", n);
         if (/^(Map|Set|ReadonlyMap|ReadonlySet)</.test(rts)) add("collections", n);
         if (isStringType(rt) && (STRING_METHODS.has(m) || ["replace", "replaceAll", "match", "matchAll", "search", "includes"].includes(m))) {
           add(STRING_SUPPORTED.has(m) ? "strings" : "strings-other", n);

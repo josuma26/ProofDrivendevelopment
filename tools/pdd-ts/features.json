@@ -56,16 +56,14 @@
    "mechanical": true
   },
   "loops": {
-   "feature": "bounded loops: for\u2026of over range(n) with break/continue (effectful functions); folds elsewhere",
-   "status": "available",
-   "recipe": "R7 loops-as-folds",
-   "mechanical": true
+   "feature": "for\u2026of with break/continue and early return (pure and effectful functions)",
+   "status": "supported",
+   "recipe": "R7 loops-as-folds"
   },
   "mutation": {
-   "feature": "local mutation (do-notation)",
-   "status": "planned",
-   "recipe": "R7 loops-as-folds",
-   "mechanical": true
+   "feature": "local mutation: let accumulators, ++/--, push onto local arrays (do-notation; pure functions as Id.run do)",
+   "status": "supported",
+   "recipe": "R7 loops-as-folds"
   },
   "collections": {
    "feature": "Map / Set",
@@ -80,10 +78,9 @@
    "mechanical": true
   },
   "nullable": {
-   "feature": "null / optional chaining",
-   "status": "none",
-   "recipe": "R10 null-to-undefined",
-   "mechanical": true
+   "feature": "null as absence (Option): T | null, === null, ??, one-level ?. (never mixed with undefined)",
+   "status": "supported",
+   "recipe": "R10 null-to-undefined"
   },
   "untyped": {
    "feature": "any / unknown / casts",
@@ -92,10 +89,9 @@
    "mechanical": true
   },
   "destructuring": {
-   "feature": "destructuring",
-   "status": "none",
-   "recipe": "R12 small-syntax",
-   "mechanical": true
+   "feature": "object destructuring { a, b: c } in declarations, parameters and callbacks",
+   "status": "supported",
+   "recipe": "R12 small-syntax"
   },
   "oop": {
    "feature": "classes / this",
@@ -144,6 +140,26 @@
    "status": "none",
    "recipe": "R6 regex-subset",
    "mechanical": true
+  },
+  "mutation-other": {
+   "feature": "other mutation: field assignment, sort/splice/pop/shift/unshift/reverse/fill, Map/Set set/add/delete",
+   "status": "none",
+   "recipe": "R7 loops-as-folds"
+  },
+  "loops-other": {
+   "feature": "while/do/for(;;)/for\u2026in, labelled break",
+   "status": "none",
+   "recipe": "R7 loops-as-folds"
+  },
+  "nullable-other": {
+   "feature": "non-null assertion (!), optional chaining chains/calls/indexing",
+   "status": "none",
+   "recipe": "R10 null-to-undefined"
+  },
+  "destructuring-other": {
+   "feature": "array destructuring, rest, defaults, nested patterns",
+   "status": "none",
+   "recipe": "R12 small-syntax"
   }
  },
  "shell": [

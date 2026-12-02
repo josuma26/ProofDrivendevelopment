@@ -1,0 +1,1 @@
+{ "name": "lang2", "private": true, "type": "module", "description": "pdd-ts v2 language features: imperative pure functions, null, destructuring, optional chaining" }
