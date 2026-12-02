@@ -51,3 +51,12 @@ actions, Plaid/market I/O) that stays trusted and thin.
 3. R3: `syncItem` → `planSync` + `applyPlan` (effects); `buildFacts`/`runDrill` → load + compute.
 4. Prove: Q1–Q10 directly on the extracted core (today they are proven on a model), then the
    server's isolation rules per query.
+
+## Progress
+- **2026-12-02, f0f9175 (branch pdd/design-and-fixes):** `src/core/portfolio.ts` +
+  `src/core/connections.ts` (R3 + R1 on `buildDashboard`, `investmentItems`): extracted as
+  `ts/findash_app` (480 conformance cases), A1–A3 (= Q1, Q7, Q9) proven on the app's own code.
+  Behaviour pinned by `test/refactor-dashboard.test.ts` (frozen legacy vs new, 300 random DBs
+  each). Provable: 94 → 135 lines. Next: sync/apply as plan + effects (Q2, Q4, Q10), rules.ts
+  upsert into queries.sql (Q3, D2/D3 already proven on the findash_core copy), then integer
+  cents in the schema.

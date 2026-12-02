@@ -7,6 +7,7 @@ import Spec.DijkstraPrecise
 import Spec.DijkstraVague
 import Spec.Factorial
 import Spec.Findash
+import Spec.FindashApp
 import Spec.FindashCore
 import Spec.Fixmat
 import Spec.Ledger

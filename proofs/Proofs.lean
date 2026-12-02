@@ -5,6 +5,7 @@ import Proofs.Cmdlink
 import Proofs.DijkstraPrecise
 import Proofs.Factorial
 import Proofs.Findash
+import Proofs.FindashApp
 import Proofs.FindashCore
 import Proofs.Fixmat
 import Proofs.Ledger

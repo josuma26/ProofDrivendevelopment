@@ -108,6 +108,8 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · 🔒 blocked on approva
 - [x] TP.8 Language-agnostic SQL & IO layers: PDD.SQLLemmas (generic query lemmas), PDD.Eff reasoning (Ok, ok_bind, ok_forIn), pdd-sql typed query ports in Lean (rows, decoders, Queries/ofDB; nullability inferred and checked) + language-neutral JSON; TypeScript binding (bind-ts.mjs); pdd-ts @pddType/@pddPort. findash_core D1 (Q1: no open account of a disconnected connection) proven end to end over TS + SQL
 - [x] TP.9 Generic SQL lemmas for upserts (all three outcomes), inner joins and aggregates; PDD.Eff consequence rule (ok_mono); findash_core D2/D3 (Q3: rules never un-exclude, never touch manual overrides) proven end to end over the TypeScript loop + the upsert SQL, and the original buggy query shown to violate D2; pdd sql regenerates bindings
 - [ ] TP.10 LEFT JOIN / GROUP BY lemmas, generic column lookup, key-uniqueness invariants (G16); early return in loops (G15); second binding (Kotlin/Python)
+- [x] TP.11 findash refactor, slice 1: finance-dashboard `src/core` (portfolio, connections) extracted from the app (ts/findash_app) and A1–A3 (Q1, Q7, Q9) proven on it; behaviour pinned old ≡ new; pdd-ts accepts a linked app source dir
+- [ ] TP.12 findash refactor, slice 2: sync/apply as planSync + effects (Q2, Q4, Q10); rules.ts upsert via queries.sql + port (Q3); integer cents in the schema
 - [ ] T7.6 Spec the multi-user server version of findash (isolation per operation with PDD.DB, Coinbase sync), then prove the fixes
 
 ## Round 2 (post-MVP, see PLAN §9 — not started)

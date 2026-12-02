@@ -4,3 +4,4 @@ rust/*/target/
 __pycache__/
 node_modules/
 kotlin/*/target/
+ts/findash_app/src

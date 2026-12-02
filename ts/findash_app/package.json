@@ -1,0 +1,1 @@
+{ "name": "findash_app", "private": true, "type": "module", "description": "finance-dashboard src/core (the real app code), linked: ts/findash_app/src -> <finance-dashboard>/src/core" }
