@@ -398,4 +398,167 @@ theorem _root_.Spec.FindashApp.Q4_proof : Spec.FindashApp.Q4 := by
           Option.bind, reduceCtorEq, beq_iff_eq, Int.reduceNeg, Bool.bne_false, bne_iff_ne, ne_eq] at * <;>
         (try obtain ⟨_, _, _⟩ := hdec) <;> (try simp_all (config := { decide := true }) [compare_gt_iff_gt, compare_lt_iff_lt, eval, hx, hm, arith, Value.asOptInt]) <;> (try split_ifs at hdec) <;> (try simp_all) <;> omega
 
+/-! ## M1–M3: what the app makes of Plaid's data -/
+
+
+theorem _root_.Spec.FindashApp.M1_proof : Spec.FindashApp.M1 := by
+  intro accts hs
+  refine ⟨?_, ?_, ?_⟩
+  · intro a ha
+    simp only [snapshotAccounts, List.mem_map, List.mem_filter] at ha
+    obtain ⟨p, ⟨hp, hb⟩, rfl⟩ := ha
+    refine ⟨p, hp, hb, rfl, ?_⟩
+    simp only [balanceOf]
+    cases p.currentCents <;> cases p.availableCents <;> rfl
+  · intro p hp hb
+    exact ⟨_, List.mem_map.mpr ⟨p, List.mem_filter.mpr ⟨hp, hb⟩, rfl⟩, rfl⟩
+  · intro p _
+    simp [hasBalance]
+
+theorem _root_.Spec.FindashApp.M3_proof : Spec.FindashApp.M3 := by
+  intro t
+  refine ⟨by simp [toTxnRef], fun h => by simp [toTxnRef, h], fun h => by simp [toTxnRef, h]⟩
+
+/-- The basis of a list of holdings: the sum when all have one. -/
+def basisSum : List HoldingIn → Option Int
+  | [] => some 0
+  | h :: hs => match h.basisCents, basisSum hs with
+    | some x, some y => some (x + y)
+    | _, _ => none
+
+theorem basisSum_append (F : List HoldingIn) (h : HoldingIn) :
+    basisSum (F ++ [h]) = (match basisSum F, h.basisCents with | some x, some y => some (x + y) | _, _ => none) := by
+  induction F with
+  | nil => cases hb : h.basisCents <;> simp [basisSum, hb]
+  | cons k F ih =>
+    simp only [List.cons_append, basisSum, ih]
+    cases k.basisCents <;> cases basisSum F <;> cases h.basisCents <;> simp <;> ring
+
+theorem basisSum_some (F : List HoldingIn) (h : ∀ k ∈ F, k.basisCents.isSome) :
+    basisSum F = some (F.map (·.basisCents.getD 0)).sum := by
+  induction F with
+  | nil => rfl
+  | cons k F ih =>
+    have hk := h k (by simp)
+    obtain ⟨x, hx⟩ := Option.isSome_iff_exists.mp hk
+    simp [basisSum, hx, ih (fun k' hk' => h k' (by simp [hk']))]
+
+theorem basisSum_none (F : List HoldingIn) (h : ∃ k ∈ F, k.basisCents = none) : basisSum F = none := by
+  induction F with
+  | nil => simp at h
+  | cons k F ih =>
+    simp only [List.mem_cons] at h
+    obtain ⟨k', hk', hn⟩ := h
+    rcases hk' with rfl | hk'
+    · simp [basisSum, hn]
+    · simp only [basisSum, ih ⟨k', hk', hn⟩]; cases k.basisCents <;> rfl
+
+def Good (hs : List HoldingIn) (gs : List MergedPosition) : Prop :=
+  (∀ g ∈ gs, g.valueCents = ((hs.filter (samePosition g ·)).map (·.valueCents)).sum ∧
+      g.basisCents = basisSum (hs.filter (samePosition g ·))) ∧
+  (∀ h ∈ hs, ∃ g ∈ gs, samePosition g h = true)
+
+theorem samePosition_congr {g g' : MergedPosition} (ha : g'.accountId = g.accountId) (hs : g'.symbol = g.symbol) :
+    samePosition g' = samePosition g := by
+  funext h; simp [samePosition, ha, hs]
+
+def freshOf (h : HoldingIn) : MergedPosition :=
+  { accountId := h.accountId, symbol := h.symbol, members := [h.idx], valueCents := h.valueCents, basisCents := h.basisCents }
+
+def joined (g : MergedPosition) (h : HoldingIn) : MergedPosition :=
+  { accountId := g.accountId, symbol := g.symbol, members := g.members ++ [h.idx],
+    valueCents := g.valueCents + h.valueCents,
+    basisCents := match g.basisCents with
+      | none => none
+      | some gb => match h.basisCents with | none => none | some hb => some (gb + hb) }
+
+theorem filter_snoc_true {p : HoldingIn → Bool} {hs : List HoldingIn} {h : HoldingIn} (hp : p h = true) :
+    (hs ++ [h]).filter p = hs.filter p ++ [h] := by simp [List.filter_append, hp]
+
+theorem filter_snoc_false {p : HoldingIn → Bool} {hs : List HoldingIn} {h : HoldingIn} (hp : p h = false) :
+    (hs ++ [h]).filter p = hs.filter p := by simp [List.filter_append, hp]
+
+theorem good_add (hs : List HoldingIn) (gs : List MergedPosition) (h : HoldingIn) (hg : Good hs gs) :
+    Good (hs ++ [h]) (addHolding gs h) := by
+  obtain ⟨hv, hc⟩ := hg
+  by_cases hany : gs.any (samePosition · h) = true
+  · have hadd : addHolding gs h = gs.map (fun g => if samePosition g h then joined g h else g) := by
+      simp only [addHolding, hany, Bool.not_true, Bool.false_eq_true, ite_false]
+      congr 1; funext g
+      by_cases hs : samePosition g h = true <;> simp [hs, joined]
+      all_goals (cases g.basisCents <;> cases h.basisCents <;> rfl)
+    rw [hadd]
+    refine ⟨?_, ?_⟩
+    · intro g' hg'
+      obtain ⟨g, hg, rfl⟩ := List.mem_map.mp hg'
+      obtain ⟨hv1, hb1⟩ := hv g hg
+      by_cases hs : samePosition g h = true
+      · simp only [hs, ite_true]
+        have hp : samePosition (joined g h) = samePosition g := samePosition_congr rfl rfl
+        rw [hp, filter_snoc_true hs]
+        refine ⟨?_, ?_⟩
+        · simp [joined, hv1, List.sum_append]
+        · rw [basisSum_append, ← hb1]
+          simp only [joined]
+          cases g.basisCents <;> cases h.basisCents <;> rfl
+      · have hs' : samePosition g h = false := by simpa using hs
+        simp only [hs', Bool.false_eq_true, ite_false]
+        rw [filter_snoc_false hs']
+        exact ⟨hv1, hb1⟩
+    · intro k hk
+      simp only [List.mem_append, List.mem_singleton] at hk
+      rcases hk with hk | rfl
+      · obtain ⟨g, hg, hgk⟩ := hc k hk
+        refine ⟨_, List.mem_map_of_mem hg, ?_⟩
+        split
+        · rw [samePosition_congr rfl rfl]; exact hgk
+        · exact hgk
+      · obtain ⟨g, hg, hgh⟩ := List.any_eq_true.mp hany
+        refine ⟨_, List.mem_map_of_mem hg, ?_⟩
+        simp only [hgh, ite_true]; rw [samePosition_congr rfl rfl]; exact hgh
+  · have hnone : ∀ g ∈ gs, samePosition g h = false := by
+      intro g hg; by_contra hne; exact hany (List.any_eq_true.mpr ⟨g, hg, by simpa using hne⟩)
+    have hadd : addHolding gs h = gs ++ [freshOf h] := by
+      simp only [addHolding, hany, Bool.not_false, ite_true]; rfl
+    rw [hadd]
+    have hself : samePosition (freshOf h) h = true := by simp [samePosition, freshOf]
+    have hfresh : hs.filter (samePosition (freshOf h) ·) = [] := by
+      rw [List.filter_eq_nil_iff]
+      intro k hk hks
+      obtain ⟨g, hg, hgk⟩ := hc k hk
+      have := hnone g hg
+      simp only [samePosition, freshOf, Bool.and_eq_true, beq_iff_eq, Bool.and_eq_false_imp] at hks hgk this
+      have h2 := this (hgk.1.trans hks.1.symm)
+      rw [beq_eq_false_iff_ne] at h2
+      exact h2 (hgk.2.trans hks.2.symm)
+    refine ⟨?_, ?_⟩
+    · intro g hg
+      simp only [List.mem_append, List.mem_singleton] at hg
+      rcases hg with hg | rfl
+      · rw [filter_snoc_false (hnone g hg)]; exact hv g hg
+      · rw [filter_snoc_true hself, hfresh]
+        refine ⟨by simp [freshOf], ?_⟩
+        cases hb : h.basisCents <;> simp [basisSum, freshOf, hb]
+    · intro k hk
+      simp only [List.mem_append, List.mem_singleton] at hk
+      rcases hk with hk | rfl
+      · obtain ⟨g, hg, hgk⟩ := hc k hk
+        exact ⟨g, List.mem_append_left _ hg, hgk⟩
+      · exact ⟨_, List.mem_append_right _ (List.mem_singleton_self _), hself⟩
+
+theorem good_merge (hs : List HoldingIn) : Good hs (mergeHoldings hs) := by
+  induction hs using List.reverseRecOn with
+  | nil => exact ⟨by simp [mergeHoldings], by simp⟩
+  | append_singleton hs h ih =>
+    have : mergeHoldings (hs ++ [h]) = addHolding (mergeHoldings hs) h := by
+      simp [mergeHoldings, List.foldl_append]
+    rw [this]; exact good_add _ _ _ ih
+
+theorem _root_.Spec.FindashApp.M2_proof : Spec.FindashApp.M2 := by
+  intro hs
+  obtain ⟨hv, hc⟩ := good_merge hs
+  refine ⟨fun g hg => ⟨(hv g hg).1, fun hall => ?_, fun hex => ?_⟩, hc⟩
+  · rw [(hv g hg).2]; exact basisSum_some _ hall
+  · rw [(hv g hg).2]; exact basisSum_none _ hex
+
 end Proofs.FindashApp

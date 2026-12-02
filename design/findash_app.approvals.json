@@ -23,6 +23,30 @@
     "note": "Reviewed statement vs design text; falsify PASS or, where untestable, non-vacuity witnessed in proofs/Proofs/Witnesses.lean; regexdemo#R2 strengthened to the design's wording before approval",
     "scheme": 2
   },
+  "M1": {
+    "at": "2026-12-02T15:20:45",
+    "by": "claude (delegated by the owner, 2026-12-02)",
+    "decision": "approved",
+    "hash": "6a7efb70894fd974",
+    "note": "Reviewed against docs/system-design.md Plaid section; falsify PASS",
+    "scheme": 2
+  },
+  "M2": {
+    "at": "2026-12-02T15:20:45",
+    "by": "claude (delegated by the owner, 2026-12-02)",
+    "decision": "approved",
+    "hash": "88377d70b12c1ca7",
+    "note": "Reviewed against docs/system-design.md Plaid section; falsify PASS",
+    "scheme": 2
+  },
+  "M3": {
+    "at": "2026-12-02T15:20:45",
+    "by": "claude (delegated by the owner, 2026-12-02)",
+    "decision": "approved",
+    "hash": "cf17c49e5244bb3c",
+    "note": "Reviewed against docs/system-design.md Plaid section; falsify PASS",
+    "scheme": 2
+  },
   "Q4": {
     "at": "2026-12-02T15:05:51",
     "by": "claude (delegated by the owner, 2026-12-02)",

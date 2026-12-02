@@ -79,4 +79,31 @@ the same expression as the app's `v_txns` view). -/
 def Q4 : Prop := ∀ (db : PDD.SQL.DB) (r : sql.findash_app.shownAmount_Row), r ∈ sql.findash_app.shownAmount_t db →
   ∀ a, r.amount_cents = some a → r.original_cents < 0 → r.original_cents ≤ a
 
+/-- M1: a Plaid snapshot records exactly the accounts with some balance, with the balance Plaid
+reports (current, else available); an account with no balance is left out. -/
+@[req "findash_app#M1"]
+def M1 : Prop := ∀ (accts : List PlaidAccountIn) (hs : List HoldingIn),
+  (∀ a ∈ snapshotAccounts accts hs, ∃ p ∈ accts, hasBalance p = true ∧ a.accountId = p.accountId ∧
+      a.balanceCents = (match p.currentCents with | some c => c | none => p.availableCents.getD 0)) ∧
+  (∀ p ∈ accts, hasBalance p = true → ∃ a ∈ snapshotAccounts accts hs, a.accountId = p.accountId) ∧
+  (∀ p ∈ accts, hasBalance p = true ↔ (p.currentCents.isSome ∨ p.availableCents.isSome))
+
+/-- M2: merged positions: the value is the sum of the merged holdings' values, the cost basis
+their sum when every one has a basis and unknown otherwise; every holding is in a merged position. -/
+@[req "findash_app#M2"]
+def M2 : Prop := ∀ hs : List HoldingIn,
+  (∀ g ∈ mergeHoldings hs,
+    g.valueCents = ((hs.filter (samePosition g ·)).map (·.valueCents)).sum ∧
+    ((∀ h ∈ hs.filter (samePosition g ·), h.basisCents.isSome) →
+      g.basisCents = some ((hs.filter (samePosition g ·)).map (·.basisCents.getD 0)).sum) ∧
+    ((∃ h ∈ hs.filter (samePosition g ·), h.basisCents = none) → g.basisCents = none)) ∧
+  (∀ h ∈ hs, ∃ g ∈ mergeHoldings hs, samePosition g h = true)
+
+/-- M3: money out is stored negative; paying your own card is its own category. -/
+@[req "findash_app#M3"]
+def M3 : Prop := ∀ t : PlaidTxnIn,
+  (toTxnRef t).amountCents = - t.plaidAmountCents ∧
+  (t.detailedCategory = some "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT" → (toTxnRef t).category = some "CREDIT_CARD_PAYMENT") ∧
+  (t.detailedCategory ≠ some "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT" → (toTxnRef t).category = t.primaryCategory)
+
 end Spec.FindashApp

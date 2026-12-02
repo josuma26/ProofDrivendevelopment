@@ -71,6 +71,93 @@ structure LinkedAccount where
   closed : Bool
   deriving DecidableEq, Repr, Inhabited, Hashable
 
+/-- ts/findash_app/src/sync.ts:12:1 -/
+structure TxnRef where
+  id : String
+  accountId : String
+  date : String
+  description : String
+  amountCents : Int
+  category : (Option String)
+  merchant : (Option String)
+  pending : Int
+  pendingId : (Option String)
+  deriving DecidableEq, Repr, Inhabited, Hashable
+
+/-- ts/findash_app/src/sync.ts:26:1 -/
+structure Carry where
+  «from» : String
+  «to» : String
+  deriving DecidableEq, Repr, Inhabited, Hashable
+
+/-- ts/findash_app/src/sync.ts:28:1 -/
+structure SyncPlan where
+  upserts : (List TxnRef)
+  carries : (List Carry)
+  parks : (List String)
+  deletes : (List String)
+  deriving DecidableEq, Repr, Inhabited, Hashable
+
+/-- ts/findash_app/src/plaid.ts:8:1 -/
+structure PlaidAccountIn where
+  accountId : String
+  name : String
+  mask : (Option String)
+  type : String
+  subtype : (Option String)
+  currentCents : (Option Int)
+  availableCents : (Option Int)
+  deriving DecidableEq, Repr, Inhabited, Hashable
+
+/-- ts/findash_app/src/plaid.ts:18:1 -/
+structure SecurityIn where
+  type : (Option String)
+  cashEquivalent : Bool
+  deriving DecidableEq, Repr, Inhabited, Hashable
+
+/-- ts/findash_app/src/plaid.ts:21:1 -/
+structure HoldingIn where
+  idx : Int
+  accountId : String
+  symbol : String
+  valueCents : Int
+  basisCents : (Option Int)
+  deriving DecidableEq, Repr, Inhabited, Hashable
+
+/-- ts/findash_app/src/plaid.ts:30:1 -/
+structure MergedPosition where
+  accountId : String
+  symbol : String
+  members : (List Int)
+  valueCents : Int
+  basisCents : (Option Int)
+  deriving DecidableEq, Repr, Inhabited, Hashable
+
+/-- ts/findash_app/src/plaid.ts:40:1 -/
+structure SnapAccount where
+  id : String
+  accountId : String
+  name : String
+  mask : (Option String)
+  type : AccountType
+  balanceCents : Int
+  positions : (List MergedPosition)
+  deriving DecidableEq, Repr, Inhabited, Hashable
+
+/-- ts/findash_app/src/plaid.ts:51:1 -/
+structure PlaidTxnIn where
+  id : String
+  accountId : String
+  date : String
+  name : String
+  plaidAmountCents : Int
+  primaryCategory : (Option String)
+  detailedCategory : (Option String)
+  merchant : (Option String)
+  pending : Bool
+  pendingId : (Option String)
+  deriving DecidableEq, Repr, Inhabited, Hashable
+
 /-- ts/findash_app/src/rules.ts:10:1 -/
 structure RuleSpec where
   «match» : String
@@ -102,33 +189,6 @@ structure RuleResult where
   matched : Bool
   override : (Option Override)
   tags : (List String)
-  deriving DecidableEq, Repr, Inhabited, Hashable
-
-/-- ts/findash_app/src/sync.ts:12:1 -/
-structure TxnRef where
-  id : String
-  accountId : String
-  date : String
-  description : String
-  amountCents : Int
-  category : (Option String)
-  merchant : (Option String)
-  pending : Int
-  pendingId : (Option String)
-  deriving DecidableEq, Repr, Inhabited, Hashable
-
-/-- ts/findash_app/src/sync.ts:26:1 -/
-structure Carry where
-  «from» : String
-  «to» : String
-  deriving DecidableEq, Repr, Inhabited, Hashable
-
-/-- ts/findash_app/src/sync.ts:28:1 -/
-structure SyncPlan where
-  upserts : (List TxnRef)
-  carries : (List Carry)
-  parks : (List String)
-  deletes : (List String)
   deriving DecidableEq, Repr, Inhabited, Hashable
 
 
@@ -185,6 +245,76 @@ def portfolio (accts : (List Holdings)) : Portfolio :=
 def investmentItemIds (itemIds : (List String)) (accounts : (List LinkedAccount)) : (List String) :=
   (List.filter (fun i => (List.any accounts (fun a => (((a.itemId == (some i)) && (!a.closed)) && ((a.type == AccountType.brokerage) || (a.type == AccountType.retirement)))))) itemIds)
 
+/-- ts/findash_app/src/sync.ts:37:1 -/
+def pendingOf (t : TxnRef) : String :=
+  (let p := t.pendingId; (match p with | none => "" | some p => p))
+
+/-- ts/findash_app/src/sync.ts:42:1 -/
+def planTxnChanges (knownAccounts : (List String)) (added : (List TxnRef)) (modified : (List TxnRef)) (removed : (List String)) : SyncPlan :=
+  (let upserts := (List.filter (fun t => (List.contains knownAccounts t.accountId)) (added ++ modified : (List TxnRef))); (let carries := (List.map (fun t => ({ «from» := (pendingOf t), «to» := t.id } : Carry)) (List.filter (fun t => (((pendingOf t) != "") && (List.any upserts (fun u => (u.id == t.id))))) added)); (let parks := (List.filter (fun id => (!(List.any carries (fun c => (c.«from» == id))))) removed); ({ upserts := upserts, carries := carries, parks := parks, deletes := removed } : SyncPlan))))
+
+/-- ts/findash_app/src/sync.ts:58:1 -/
+def writeUpserts {σ : Type} (q : (sql.findash_app.Queries σ)) (plan : SyncPlan) : PDD.Eff.M σ Unit :=
+  do
+  for t in plan.upserts do
+    let _ ← (q.upsertTxn t.id t.accountId t.date t.description t.amountCents t.category t.merchant t.pending)
+  pure ()
+
+/-- ts/findash_app/src/sync.ts:65:1 -/
+def writeDeletes {σ : Type} (q : (sql.findash_app.Queries σ)) (plan : SyncPlan) : PDD.Eff.M σ Unit :=
+  do
+  for id in plan.deletes do
+    let _ ← (q.deleteTxn id)
+  pure ()
+
+/-- ts/findash_app/src/plaid.ts:65:1 -/
+def savingsSubtypes  : (List String) :=
+  (["savings", "money market", "cd", "hsa", "cash management"] : (List String))
+
+/-- ts/findash_app/src/plaid.ts:69:1 -/
+def retirementSubtypes  : (List String) :=
+  (["401a", "401k", "403B", "403b", "457b", "529", "ira", "roth", "roth 401k", "sep ira", "simple ira", "sarsep", "keogh", "pension", "profit sharing plan", "retirement", "thrift savings plan", "lif", "lira", "lrif", "lrsp", "prif", "rdsp", "resp", "rlif", "rrif", "rrsp", "tfsa", "non-taxable brokerage account", "other annuity", "fixed annuity", "variable annuity", "life insurance", "other insurance"] : (List String))
+
+/-- ts/findash_app/src/plaid.ts:108:1 -/
+def accountType (type : String) (subtype : (Option String)) : AccountType :=
+  (let st := subtype; (let sub := (match st with | none => "" | some st => (PDD.Str.toLowerCase st)); (if (type == "depository") then (if (List.contains (savingsSubtypes ) sub) then AccountType.savings else AccountType.checking) else (if (type == "credit") then AccountType.credit_card else (if (type == "loan") then AccountType.loan else (if ((type == "investment") || (type == "brokerage")) then (if (sub == "crypto exchange") then AccountType.crypto else (if (List.contains (retirementSubtypes ) sub) then AccountType.retirement else AccountType.brokerage)) else AccountType.other))))))
+
+/-- ts/findash_app/src/plaid.ts:129:1 -/
+def assetClassOf (sec : (Option SecurityIn)) : AssetClass :=
+  (match sec with | none => AssetClass.other | some sec => (if sec.cashEquivalent then AssetClass.cash else (let st := sec.type; (let t := (match st with | none => "" | some st => (PDD.Str.toLowerCase st)); (if (((t == "equity") || (t == "etf")) || (t == "mutual fund")) then AssetClass.stocks else (if (t == "fixed income") then AssetClass.bonds else (if (t == "cash") then AssetClass.cash else (if (t == "cryptocurrency") then AssetClass.crypto else AssetClass.other))))))))
+
+/-- ts/findash_app/src/plaid.ts:153:1 -/
+def plaidAccountId (accountId : String) : String :=
+  ("plaid-" ++ accountId)
+
+/-- ts/findash_app/src/plaid.ts:158:1 -/
+def hasBalance (a : PlaidAccountIn) : Bool :=
+  ((Option.isSome a.currentCents) || (Option.isSome a.availableCents))
+
+/-- ts/findash_app/src/plaid.ts:163:1 -/
+def balanceOf (a : PlaidAccountIn) : Int :=
+  (let c := a.currentCents; (let v := a.availableCents; (match c with | none => (match v with | none => (0 : Int) | some v => v) | some c => c)))
+
+/-- ts/findash_app/src/plaid.ts:169:1 -/
+def samePosition (g : MergedPosition) (h : HoldingIn) : Bool :=
+  ((g.accountId == h.accountId) && (g.symbol == h.symbol))
+
+/-- ts/findash_app/src/plaid.ts:174:1 -/
+def addHolding (gs : (List MergedPosition)) (h : HoldingIn) : (List MergedPosition) :=
+  (if (!(List.any gs (fun g => (samePosition g h)))) then (let fresh : MergedPosition := ({ accountId := h.accountId, symbol := h.symbol, members := ([h.idx] : (List Int)), valueCents := h.valueCents, basisCents := h.basisCents } : MergedPosition); (gs ++ [fresh] : (List MergedPosition))) else (List.map (fun g => (if (!(samePosition g h)) then g else (let gb := g.basisCents; (let hb := h.basisCents; ({ accountId := g.accountId, symbol := g.symbol, members := (g.members ++ [h.idx] : (List Int)), valueCents := (g.valueCents + h.valueCents), basisCents := (match gb with | none => (none : (Option Int)) | some gb => (match hb with | none => (none : (Option Int)) | some hb => (some (gb + hb)))) } : MergedPosition))))) gs))
+
+/-- ts/findash_app/src/plaid.ts:201:1 -/
+def mergeHoldings (hs : (List HoldingIn)) : (List MergedPosition) :=
+  (List.foldl (fun gs h => (addHolding gs h)) ([] : (List MergedPosition)) hs)
+
+/-- ts/findash_app/src/plaid.ts:207:1 -/
+def snapshotAccounts (accounts : (List PlaidAccountIn)) (holdings : (List HoldingIn)) : (List SnapAccount) :=
+  (let merged := (mergeHoldings holdings); (List.map (fun a => ({ id := (plaidAccountId a.accountId), accountId := a.accountId, name := a.name, mask := a.mask, type := (accountType a.type a.subtype), balanceCents := (balanceOf a), positions := (List.filter (fun g => (g.accountId == a.accountId)) merged) } : SnapAccount)) (List.filter (fun a => (hasBalance a)) accounts)))
+
+/-- ts/findash_app/src/plaid.ts:223:1 -/
+def toTxnRef (t : PlaidTxnIn) : TxnRef :=
+  (let category := (if (t.detailedCategory == (some "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT")) then (some "CREDIT_CARD_PAYMENT") else t.primaryCategory); ({ id := t.id, accountId := (plaidAccountId t.accountId), date := t.date, description := t.name, amountCents := ((0 : Int) - t.plaidAmountCents), category := category, merchant := t.merchant, pending := (if t.pending then (1 : Int) else (0 : Int)), pendingId := t.pendingId } : TxnRef))
+
 /-- ts/findash_app/src/rules.ts:44:1 -/
 def normalizeMatch (s : String) : String :=
   (PDD.Str.toLowerCase (PDD.Str.trim s))
@@ -212,28 +342,6 @@ def writeRuleOverride {σ : Type} (q : (sql.findash_app.Queries σ)) (txnId : St
   let some o := o | return ()
   if (res.matched && o.byRule) then
     let _ ← (q.ruleOverride txnId o.category o.merchant o.excluded)
-  pure ()
-
-/-- ts/findash_app/src/sync.ts:37:1 -/
-def pendingOf (t : TxnRef) : String :=
-  (let p := t.pendingId; (match p with | none => "" | some p => p))
-
-/-- ts/findash_app/src/sync.ts:42:1 -/
-def planTxnChanges (knownAccounts : (List String)) (added : (List TxnRef)) (modified : (List TxnRef)) (removed : (List String)) : SyncPlan :=
-  (let upserts := (List.filter (fun t => (List.contains knownAccounts t.accountId)) (added ++ modified : (List TxnRef))); (let carries := (List.map (fun t => ({ «from» := (pendingOf t), «to» := t.id } : Carry)) (List.filter (fun t => (((pendingOf t) != "") && (List.any upserts (fun u => (u.id == t.id))))) added)); (let parks := (List.filter (fun id => (!(List.any carries (fun c => (c.«from» == id))))) removed); ({ upserts := upserts, carries := carries, parks := parks, deletes := removed } : SyncPlan))))
-
-/-- ts/findash_app/src/sync.ts:58:1 -/
-def writeUpserts {σ : Type} (q : (sql.findash_app.Queries σ)) (plan : SyncPlan) : PDD.Eff.M σ Unit :=
-  do
-  for t in plan.upserts do
-    let _ ← (q.upsertTxn t.id t.accountId t.date t.description t.amountCents t.category t.merchant t.pending)
-  pure ()
-
-/-- ts/findash_app/src/sync.ts:65:1 -/
-def writeDeletes {σ : Type} (q : (sql.findash_app.Queries σ)) (plan : SyncPlan) : PDD.Eff.M σ Unit :=
-  do
-  for id in plan.deletes do
-    let _ ← (q.deleteTxn id)
   pure ()
 
 end ts.findash_app

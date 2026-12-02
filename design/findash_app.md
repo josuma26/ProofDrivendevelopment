@@ -23,3 +23,10 @@ the app's own code rather than a model of it. Amounts are whole cents.
   account that the sync did not remove has a row in the transactions table.
 - The amount a split charge counts for (the user's share) is never more money out than the charge
   itself, also after the bank lowers the charge.
+- A Plaid snapshot records the balance of each account for which Plaid reports a balance (its
+  current balance, else its available one), and leaves out an account with no balance at all, so
+  its last known balance stands instead of a false $0.
+- Positions of the same symbol within an account are merged: values add, and the cost basis adds
+  only if every part has one (otherwise it is unknown). Every position belongs to a merged one.
+- Transactions are stored with money out negative (Plaid reports money out as positive); paying
+  your own credit card is its own category.

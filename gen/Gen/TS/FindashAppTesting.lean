@@ -18,6 +18,24 @@ deriving instance Arbitrary for Portfolio
 instance : Shrinkable Portfolio := ⟨fun _ => []⟩
 deriving instance Arbitrary for LinkedAccount
 instance : Shrinkable LinkedAccount := ⟨fun _ => []⟩
+deriving instance Arbitrary for TxnRef
+instance : Shrinkable TxnRef := ⟨fun _ => []⟩
+deriving instance Arbitrary for Carry
+instance : Shrinkable Carry := ⟨fun _ => []⟩
+deriving instance Arbitrary for SyncPlan
+instance : Shrinkable SyncPlan := ⟨fun _ => []⟩
+deriving instance Arbitrary for PlaidAccountIn
+instance : Shrinkable PlaidAccountIn := ⟨fun _ => []⟩
+deriving instance Arbitrary for SecurityIn
+instance : Shrinkable SecurityIn := ⟨fun _ => []⟩
+deriving instance Arbitrary for HoldingIn
+instance : Shrinkable HoldingIn := ⟨fun _ => []⟩
+deriving instance Arbitrary for MergedPosition
+instance : Shrinkable MergedPosition := ⟨fun _ => []⟩
+deriving instance Arbitrary for SnapAccount
+instance : Shrinkable SnapAccount := ⟨fun _ => []⟩
+deriving instance Arbitrary for PlaidTxnIn
+instance : Shrinkable PlaidTxnIn := ⟨fun _ => []⟩
 deriving instance Arbitrary for RuleSpec
 instance : Shrinkable RuleSpec := ⟨fun _ => []⟩
 deriving instance Arbitrary for TxnText
@@ -26,12 +44,6 @@ deriving instance Arbitrary for Override
 instance : Shrinkable Override := ⟨fun _ => []⟩
 deriving instance Arbitrary for RuleResult
 instance : Shrinkable RuleResult := ⟨fun _ => []⟩
-deriving instance Arbitrary for TxnRef
-instance : Shrinkable TxnRef := ⟨fun _ => []⟩
-deriving instance Arbitrary for Carry
-instance : Shrinkable Carry := ⟨fun _ => []⟩
-deriving instance Arbitrary for SyncPlan
-instance : Shrinkable SyncPlan := ⟨fun _ => []⟩
 deriving instance Arbitrary for sql.findash_app.knownAccounts_Row
 instance : Shrinkable sql.findash_app.knownAccounts_Row := ⟨fun _ => []⟩
 deriving instance Arbitrary for sql.findash_app.shownAmount_Row

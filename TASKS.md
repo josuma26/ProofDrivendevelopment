@@ -111,6 +111,7 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · 🔒 blocked on approva
 - [x] TP.11 findash refactor, slice 1: finance-dashboard `src/core` (portfolio, connections) extracted from the app (ts/findash_app) and A1–A3 (Q1, Q7, Q9) proven on it; behaviour pinned old ≡ new; pdd-ts accepts a linked app source dir
 - [x] TP.12 findash refactor, slice 2: sync plan (S1–S3 = Q2, Q10) and rule decisions (R1–R3 = Q3) in the app's src/core, proven; executors pinned old ≡ new
 - [x] TP.13 findash slice 3: money as INTEGER cents in the whole schema (one-time migration with backup); pdd-sql sync bindings (`--sync`, binding.json) and nullable `:name?` parameters; the app's core writes through checked queries (sql/queries.sql); S4 (sync writes keep every added transaction) and Q4 (split share never more than the charge) proven; generic SQL lemmas (column lookup, plain SELECT rows, upsert cases, names, delete)
+- [x] TP.14a Spec review (delegated): 42 specs approved after falsify/witness checks; regexdemo#R2 strengthened to the design; findash Plaid mapping into the core (M1-M3 proven); pdd-ts: conditional branches take the conditional's type
 - [ ] TP.14 findash slice 4: TypeScript lib code in bigint cents (R1) and inline SQL into queries.sql (R2) for budget/spending/month — the large provability step; then the server move
 - [ ] T7.6 Spec the multi-user server version of findash (isolation per operation with PDD.DB, Coinbase sync), then prove the fixes
 

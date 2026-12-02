@@ -71,3 +71,9 @@ actions, Plaid/market I/O) that stays trusted and thin.
   and Q4 proven. Provable TypeScript: 198 → 221 lines. Most of `lib/` still converts cents back to
   float dollars on read, so the next large step is R1 in TypeScript (bigint cents in lib functions)
   together with R2 (their inline SQL into queries.sql).
+- **2026-12-02, 045a8a6:** Plaid mapping (account types, asset classes, snapshot accounts, merging
+  positions, transaction sign/category) in `src/core/plaid.ts`; M1–M3 proven. Provable TypeScript:
+  221 → 375 lines (4%). Recurring detection was left as is: the design puts its heuristics out of
+  scope, so moving it would add lines with nothing to prove. Next with rules behind it: the
+  spending definition and the month/drill-down figures (Q6), which need the spending SQL as checked
+  queries plus GROUP BY/aggregate lemmas.

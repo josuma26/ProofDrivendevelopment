@@ -328,9 +328,12 @@ function expr(e, env) {
       if (u) {
         const [x, isUndef] = u;
         const [noneB, someB] = isUndef ? [e.whenTrue, e.whenFalse] : [e.whenFalse, e.whenTrue];
-        return `(match ${id(x)} with | none => ${exprC(noneB, env)} | some ${id(x)} => ${exprC(someB, unwrap(env, x))})`;
+        // branches take the conditional's own type: a plain value next to an optional one becomes `some`
+        const ty = checker.getContextualType(e) ?? tyOf(e);
+        return `(match ${id(x)} with | none => ${exprC(noneB, env, ty)} | some ${id(x)} => ${exprC(someB, unwrap(env, x), ty)})`;
       }
-      return `(if ${expr(e.condition, env)} then ${exprC(e.whenTrue, env)} else ${exprC(e.whenFalse, env)})`;
+      const ty = checker.getContextualType(e) ?? tyOf(e);
+      return `(if ${expr(e.condition, env)} then ${exprC(e.whenTrue, env, ty)} else ${exprC(e.whenFalse, env, ty)})`;
     }
     case ts.SyntaxKind.PropertyAccessExpression: {
       if (e.questionDotToken) reject(e, "optional chaining is not in the subset; narrow with `if (x === undefined) return …`");
