@@ -1,0 +1,32 @@
+[
+  {
+    "line": 6,
+    "kind": "sequenceDiagram",
+    "nodes": {
+      "Planner": "Planner",
+      "RouteFinder": "RouteFinder",
+      "Ranker": "Ranker"
+    },
+    "edges": [
+      {
+        "src": "Planner",
+        "dst": "RouteFinder",
+        "label": "distances(graph, start)",
+        "line": 8
+      },
+      {
+        "src": "RouteFinder",
+        "dst": "Planner",
+        "label": "list of distances",
+        "line": 9
+      },
+      {
+        "src": "Planner",
+        "dst": "Ranker",
+        "label": "rank(distances)",
+        "line": 10
+      }
+    ],
+    "members": []
+  }
+]

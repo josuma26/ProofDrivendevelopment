@@ -93,6 +93,11 @@ pub fn accept(g: &mut Gate, m: Msg) -> Option<i64> {
     Some(m.value)
 }
 
+/// Whether the stop is latched (for callers outside this crate).
+pub fn is_stopped(g: &Gate) -> bool {
+    g.stopped
+}
+
 /// E-stop button handler (runs on the controller, never blocked by the queue).
 pub fn emergency_stop(g: &mut Gate) {
     g.stopped = true;

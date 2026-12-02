@@ -1,0 +1,116 @@
+[
+  {
+    "line": 10,
+    "kind": "flowchart",
+    "nodes": {
+      "OP": "Operator",
+      "CL": "Command link",
+      "ES": "E-stop button",
+      "PL": "Planner",
+      "SN": "Distance sensor",
+      "SV": "Safety supervisor",
+      "MO": "Motor",
+      "KN": "Kinematics"
+    },
+    "edges": [
+      {
+        "src": "OP",
+        "dst": "CL",
+        "label": "speed commands",
+        "line": 12
+      },
+      {
+        "src": "ES",
+        "dst": "CL",
+        "label": "stop request",
+        "line": 13
+      },
+      {
+        "src": "CL",
+        "dst": "PL",
+        "label": "commanded speed",
+        "line": 14
+      },
+      {
+        "src": "SN",
+        "dst": "SV",
+        "label": "distance ahead",
+        "line": 15
+      },
+      {
+        "src": "PL",
+        "dst": "SV",
+        "label": "desired speed",
+        "line": 16
+      },
+      {
+        "src": "SV",
+        "dst": "MO",
+        "label": "speed",
+        "line": 17
+      },
+      {
+        "src": "MO",
+        "dst": "KN",
+        "label": "position update",
+        "line": 18
+      }
+    ],
+    "members": []
+  },
+  {
+    "line": 44,
+    "kind": "stateDiagram-v2",
+    "nodes": {
+      "Idle": "Idle",
+      "Driving": "Driving",
+      "Slowing": "Slowing",
+      "Stopped": "Stopped"
+    },
+    "edges": [
+      {
+        "src": "[*]",
+        "dst": "Idle",
+        "label": "",
+        "line": 46
+      },
+      {
+        "src": "Idle",
+        "dst": "Driving",
+        "label": "operator sets a speed",
+        "line": 47
+      },
+      {
+        "src": "Driving",
+        "dst": "Slowing",
+        "label": "obstacle near",
+        "line": 48
+      },
+      {
+        "src": "Slowing",
+        "dst": "Driving",
+        "label": "path clear",
+        "line": 49
+      },
+      {
+        "src": "Driving",
+        "dst": "Stopped",
+        "label": "E-stop",
+        "line": 50
+      },
+      {
+        "src": "Slowing",
+        "dst": "Stopped",
+        "label": "E-stop",
+        "line": 51
+      },
+      {
+        "src": "Stopped",
+        "dst": "Idle",
+        "label": "operator reset",
+        "line": 52
+      }
+    ],
+    "members": []
+  }
+]

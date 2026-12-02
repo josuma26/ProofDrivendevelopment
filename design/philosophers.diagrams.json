@@ -1,0 +1,38 @@
+[
+  {
+    "line": 11,
+    "kind": "stateDiagram-v2",
+    "nodes": {
+      "thinking": "thinking",
+      "hungry": "hungry",
+      "eating": "eating"
+    },
+    "edges": [
+      {
+        "src": "[*]",
+        "dst": "thinking",
+        "label": "",
+        "line": 13
+      },
+      {
+        "src": "thinking",
+        "dst": "hungry",
+        "label": "pick up first fork (if free)",
+        "line": 14
+      },
+      {
+        "src": "hungry",
+        "dst": "eating",
+        "label": "pick up second fork (if free)",
+        "line": 15
+      },
+      {
+        "src": "eating",
+        "dst": "thinking",
+        "label": "put both forks down",
+        "line": 16
+      }
+    ],
+    "members": []
+  }
+]

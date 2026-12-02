@@ -184,14 +184,20 @@ def accept (g : Gate) (m : Msg) : Result ((Option Std.I64) × Gate) := do
                 then ok (none, g)
                 else ok (some m.value, { g with last_seq := m.seq })
 
-/-- [cmdlink::emergency_stop]:
+/-- [cmdlink::is_stopped]:
     Source: 'src/lib.rs', lines 97:0-99:1
+    Visibility: public -/
+def is_stopped (g : Gate) : Result Bool := do
+  ok g.stopped
+
+/-- [cmdlink::emergency_stop]:
+    Source: 'src/lib.rs', lines 102:0-104:1
     Visibility: public -/
 def emergency_stop (g : Gate) : Result Gate := do
   ok { g with stopped := true }
 
 /-- [cmdlink::step]:
-    Source: 'src/lib.rs', lines 102:0-116:1
+    Source: 'src/lib.rs', lines 107:0-121:1
     Visibility: public -/
 def step
   (q : Queue) (g : Gate) (stop_pending : Bool) (vel : Std.I64) :

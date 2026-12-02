@@ -1,0 +1,61 @@
+[
+  {
+    "line": 11,
+    "kind": "flowchart-algorithm",
+    "nodes": {
+      "A": "lo = 0, hi = len",
+      "B": "lo < hi?",
+      "N": "not found",
+      "M": "mid = middle of lo..hi",
+      "C": "a[mid",
+      "F": "found mid",
+      "L": "lo = mid + 1",
+      "H": "hi = mid"
+    },
+    "edges": [
+      {
+        "src": "A",
+        "dst": "B",
+        "label": "",
+        "line": 13
+      },
+      {
+        "src": "B",
+        "dst": "N",
+        "label": "no",
+        "line": 14
+      },
+      {
+        "src": "B",
+        "dst": "M",
+        "label": "yes",
+        "line": 15
+      },
+      {
+        "src": "M",
+        "dst": "C",
+        "label": "",
+        "line": 16
+      },
+      {
+        "src": "C",
+        "dst": "F",
+        "label": "equal",
+        "line": 17
+      },
+      {
+        "src": "C",
+        "dst": "L",
+        "label": "less",
+        "line": 18
+      },
+      {
+        "src": "C",
+        "dst": "H",
+        "label": "greater",
+        "line": 19
+      }
+    ],
+    "members": []
+  }
+]

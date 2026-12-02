@@ -38,3 +38,13 @@ unchanged.
    - state machine ↔ code: every Rust state/enum variant appears in the diagram and vice versa
 6. **Provenance.** Requirements derived (fully or partly) from a diagram are labeled `from-diagram`
    in reqs.md and in `pdd review`, so the user sees inferred meaning explicitly (lesson 1.4).
+
+## Tooling (`tools/pdd diagrams [doc] [--code]`)
+Extracts every Mermaid block into `design/<x>.diagrams.json` and reports UNDEFINED / UNDIAGRAMMED
+components, UNLABELED edges, CONFLICTs (neighbours differ between flowcharts; "Only X may … Y"
+contradicted by an edge into Y), CLOSED? (closed-world reading not stated) and ROLE? (algorithm
+flowcharts: normative or illustrative?). Turn each finding into a question or a doc fix.
+`--code` checks the closed-world reading against the Rust call graph (Charon LLBC): components map
+to modules by name, and a component defined as another doc's system (`- **Command link**: …
+design/cmdlink.md`) maps to that crate. A call between two components without an edge is an ARCH
+violation. Validate with a mutant (one forbidden call), which must be reported.

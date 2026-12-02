@@ -1,0 +1,54 @@
+[
+  {
+    "line": 9,
+    "kind": "flowchart",
+    "nodes": {
+      "OP": "Operator",
+      "Q": "Queue",
+      "AT": "Attacker",
+      "ES": "E-stop button",
+      "C": "Controller step",
+      "G": "Gate",
+      "M": "Motor"
+    },
+    "edges": [
+      {
+        "src": "OP",
+        "dst": "Q",
+        "label": "messages",
+        "line": 11
+      },
+      {
+        "src": "AT",
+        "dst": "Q",
+        "label": "messages",
+        "line": 12
+      },
+      {
+        "src": "ES",
+        "dst": "C",
+        "label": "stop request",
+        "line": 13
+      },
+      {
+        "src": "Q",
+        "dst": "C",
+        "label": "oldest message",
+        "line": 14
+      },
+      {
+        "src": "C",
+        "dst": "G",
+        "label": "check",
+        "line": 15
+      },
+      {
+        "src": "C",
+        "dst": "M",
+        "label": "velocity",
+        "line": 16
+      }
+    ],
+    "members": []
+  }
+]

@@ -2,7 +2,7 @@
      IDs are stable: a requirement keeps its ID while its source quote still matches. -->
 # Requirements: cmdlink
 source: design/cmdlink.md
-source-hash: 2af8c133a55f6882
+source-hash: c345aeda149d39ef
 
 ## R1
 - kind: assumption

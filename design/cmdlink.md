@@ -11,10 +11,13 @@ flowchart LR
   OP[Operator] -->|messages| Q[(Queue)]
   AT[Attacker] -->|messages| Q
   ES[E-stop button] -->|stop request| C
-  Q --> C[Controller step]
+  Q -->|oldest message| C[Controller step]
   C -->|check| G{Gate}
   C -->|velocity| M[Motor]
 ```
+
+The diagram shows every interaction (closed world): in particular, the operator and the attacker
+reach the motor only through the queue, the controller step and the gate.
 
 ## Threat model
 - The network transport tells us **who sent each message** (for example mutual TLS); a sender

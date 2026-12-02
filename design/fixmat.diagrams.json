@@ -1,0 +1,19 @@
+[
+  {
+    "line": 18,
+    "kind": "classDiagram",
+    "nodes": {
+      "Matrix": "Matrix"
+    },
+    "edges": [],
+    "members": [
+      "rows",
+      "cols",
+      "data",
+      "add",
+      "mul",
+      "transpose",
+      "identity"
+    ]
+  }
+]
