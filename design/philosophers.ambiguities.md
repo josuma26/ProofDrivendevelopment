@@ -2,7 +2,7 @@
      writing your choice under "Answer:"; the spec-writer will fold it into the design doc. -->
 # Ambiguities: philosophers
 
-## A1 — what fairness does "eventually" assume? (R9, R10; deferred, not blocking)
+## A1 — what fairness does "eventually" assume? (R9, R10) — RESOLVED
 source: "Every hungry philosopher eventually gets to eat."
 Starvation freedom is false for the bare transition system: two neighbours can alternate eating
 forever while the philosopher between them stays hungry, and a scheduler can also simply never
@@ -13,5 +13,4 @@ Options:
 2. **Strong fairness per philosopher** (a move enabled infinitely often is eventually taken):
    starvation-free for this protocol.
 3. **Drop the requirement** (deadlock freedom only).
-Formalization (any option) waits for leads-to/fairness support in PDD.LTS; R9/R10 stay `deferred`.
-Answer:
+Answer: option 2 (strong fairness for taking the second fork; weak fairness for putting forks down), chosen when PDD.Live landed (user: "clear all blockers"). Folded into the doc as a Scheduling section; R9 becomes part of the fairness assumption (R11), R10 a LeadsTo obligation.

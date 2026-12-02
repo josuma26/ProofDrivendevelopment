@@ -19,13 +19,20 @@ eventually" behaviour over time: concurrency, protocols, controllers (robot E-st
   accepted final state (`fun _ => False` if none).
 - Parameterised systems: state for **all** sizes, `∀ n, Assumption n → …`. Falsify
   instantiates `n = 0 … 6` (small-scope hypothesis) and explores each instance exhaustively.
-- Liveness ("eventually", "every request is answered") is `deferred` until PDD.LTS has
-  leads-to + fairness. Always ask which **fairness** the scheduler guarantees (none / weak /
-  strong). Without fairness most liveness claims are false.
+- Liveness ("eventually", "every request is answered"): `M.LeadsTo F P Q` (PDD.Live) — on every
+  infinite execution fair w.r.t. `F`, each `P` state is followed by a `Q` state. Always ask which
+  **fairness** the scheduler guarantees; write it as `F : Fairness A` (`weak`/`strong` lists of
+  `A → Bool` action classes) and as its own `assumption` requirement (a membership `Prop`), so
+  the reviewer approves the fairness separately. Without fairness most liveness claims are
+  false. Weak = "continuously enabled ⇒ eventually taken"; strong = "enabled infinitely often ⇒
+  taken" (needed when a competitor can repeatedly disable the action, e.g. a shared fork).
+- Executions are infinite, so pair liveness with `DeadlockFree` (else it is vacuous on stuck runs).
+- Falsify: `#pdd_explore` searches for a **fair lasso** (a reachable cycle avoiding `Q`, fair
+  for `F`). Validate with mutants that drop or weaken one fairness class: each must give a lasso.
 
 ## Testability
 - Every quantifier inside an invariant must be bounded (`∀ f < n`, not `∀ f : ℕ`), and named
   predicates need `Decidable` instances (`inferInstanceAs`), so `#pdd_explore` can evaluate them.
-- `S` needs `DecidableEq`, `Hashable`, `Repr`; `A` needs `Repr` (`deriving`).
+- `S` needs `DecidableEq`, `Hashable`, `Repr` (and `Inhabited` for `LeadsTo`); `A` needs `Repr` (`deriving`).
 - Sanity-check the explorer with a **mutant** (e.g. the naive protocol). It must produce a
   counterexample trace, otherwise the property or the model is too weak.

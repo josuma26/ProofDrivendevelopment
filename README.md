@@ -44,7 +44,7 @@ flowchart LR
 | **fixmat** (Q47.16 fixed-point matrices) | linear-algebra theorems over Mathlib `Matrix`, overflow, rounding | **16/16** proven: add/transpose/identity/mul correct, commutativity, associativity of +, identity laws, `(AB)ᵀ = BᵀAᵀ`, 1-ulp error bound, overflow never unnoticed. Falsify showed the doc's claim "multiplication is associative" was **false** under rounding (counterexample), and the claim was dropped |
 | **cmdlink** (robot command link: queue, gate, E-stop) | security against an attacker who injects and replays messages; code ↔ model refinement | **20/20** proven: the Rust ring buffer, gate and controller step compute exactly their models and never panic on any input; against every attacker behaviour, for every capacity and speed limit, the queue stays bounded, only operator commands move the robot, no command runs twice, speed stays within limits, stopped means still, and the E-stop always works; the implementation refines the model and never crashes. Falsify caught a planted one-message DoS (`-i64::MIN`); a delegated spec review rejected a too-weak attacker model |
 | **rover** (robot simulator, M6) | elicitation of vague safety requirements, diagrams as spec, composing verified crates | deliberately vague doc → 4 questions → precise doc; **17/17** proven: E-stop latch (position frozen), slowing zones, never hits a (static) obstacle, speed limits, only operator commands move it, bounded travel, its command link inherits every cmdlink security property, the running Rust rover refines the model and never crashes. Its Rust code calls the *verified* cmdlink and fixmat extractions (no axioms). Diagram checks found an undefined component and unlabeled edges; the call-graph check caught a planner→motor shortcut |
-| **philosophers** (dining philosophers) | concurrency at the protocol level: transition systems, deadlock | mutual exclusion and deadlock freedom proven **for every table size n ≥ 2**; the naive "left fork first" mutant is caught with a 2-step deadlock trace; starvation freedom deferred (needs fairness) |
+| **philosophers** (dining philosophers) | concurrency at the protocol level: transition systems, deadlock | mutual exclusion and deadlock freedom proven **for every table size n ≥ 2**; the naive "left fork first" mutant is caught with a 2-step deadlock trace; under a stated fairness (strong for the second fork, weak for release) **starvation freedom is proven** for every n ≥ 2; with only weak fairness the explorer prints the starvation loop |
 
 `tools/pdd report` currently shows 101 proven statements and 0 errors (about 4,100 lines of
 proof). See [TASKS.md](TASKS.md) for milestones M0–M6 and [PLAN.md](PLAN.md) for the design
@@ -156,6 +156,7 @@ Outcomes: `PASS`, `PASS*` (edge phase inconclusive), `COUNTER` (with the counter
 | `Falsify` | makes Aeneas triples `f x ⦃ r => P r ⦄` and partial-correctness statements decidable; random generators for Rust scalars and slices |
 | `Exec` | testing variants of specs: oracles, generators, quantifier normalisation, `decide` wrapping, trivialisation for vacuity, `pdd_case` streaming |
 | `LTS` | labelled transition systems: `Reachable`, `Invariant`, `DeadlockFree`, inductive-invariant rule, refinement with invariant transfer; executable systems with BFS exploration and exhaustive-search-as-proof (`invariant_of_closed`) |
+| `Live` | liveness: fair infinite executions, `LeadsTo` under weak/strong fairness, proof rules WF1, SF1, PSP, well-founded chains; fair-lasso search (Emerson–Lei) finds starvation loops |
 | `LTSExec` | `#pdd_explore`: falsify protocol requirements by state-space search; small-scope instantiation of `∀ n : ℕ` and of `@[pdd_values]` parameters; `@[pdd_explore_model]` finite samples of infinite systems (soundness = a `SubsystemOf` obligation) |
 
 Specs are written against abstract models (`Nat.factorial`, Mathlib `Matrix`, shortest paths,
@@ -168,7 +169,7 @@ another verifier) only has to replace the refinement proofs.
   It works from an ambiguity checklist (quantifiers, overflow, ties, empty input, termination,
   units, fairness…), diagram rules (every component defined, every edge meaningful,
   closed-world reading), testability rules (oracles, generators, no vacuous specs) and protocol
-  rules (transition systems, liveness deferred). It never approves on the user's behalf.
+  rules (transition systems, liveness under explicit fairness). It never approves on the user's behalf.
 - **lean-prover** proves *only* approved, pending items, never edits specs, generated code or
   the design, and stops with a counterexample when a spec looks false. Its playbook collects what
   worked: Aeneas `step`/`scalar_tac`, loop invariants, a partial-correctness layer for "if it
@@ -191,10 +192,16 @@ What a "✔ approved & proven" requirement means, and what it relies on:
   mutability or threads; limited traits and closures. Integer overflow is modelled as a panic
   (Rust debug semantics), so release builds must keep `overflow-checks = true` (fixmat does).
 - **The Lean kernel and Mathlib**; no other axioms are allowed in proofs.
+- **Fairness assumptions** of liveness requirements are approved as separate `assumption`
+  requirements; the scheduler (OS, runtime) must actually provide them.
+- **Thread runtimes** (`rust/rover_rt`, marked `NOEXTRACT`) are outside Aeneas' subset. They are
+  small, and tested rather than proven: `tools/pdd runtime-test` runs loom (all interleavings of
+  the mutex-protected queue), shuttle (random and PCT schedules, including the E-stop), a
+  lost-E-stop mutant that the tests must catch, and Miri for data races/UB. loom itself reports
+  an impossible outcome for an atomic swap racing a store
+  ([reproducer](notes/loom-rmw-reproducer.rs)), so the E-stop flag relies on shuttle and Miri.
 - **Not covered yet**: running time (binary search's O(log n) is deferred until there is a cost
-  model), liveness ("eventually", which needs fairness), concurrency at the code level
-  (protocols are verified as transition systems; the Rust actor link is next), and languages
-  other than Rust.
+  model), proofs (rather than tests) about thread runtimes, and languages other than Rust.
 
 Every Aeneas friction point hit so far is logged in
 [notes/aeneas-limitations.md](notes/aeneas-limitations.md).
@@ -203,7 +210,7 @@ Every Aeneas friction point hit so far is logged in
 
 - **M5, concurrency** (decision D5): protocol models as transition systems (done: dining
   philosophers), Rust components as actors whose step functions are verified by Aeneas and refine
-  the model, a small runtime tested with loom/shuttle, then fairness and liveness. See
+  the model, a small runtime tested with loom/shuttle, fairness and liveness (all done). See
   [notes/concurrency-survey.md](notes/concurrency-survey.md), including the long-term
   language strategy (stay in Lean, track Iris-Lean, one backend per language).
 - **M6, robot simulator**: built on the matrix library, with deliberately vague safety

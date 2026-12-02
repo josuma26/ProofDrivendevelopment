@@ -2,7 +2,7 @@
      IDs are stable: a requirement keeps its ID while its source quote still matches. -->
 # Requirements: rover
 source: design/rover.md
-source-hash: 56576c017beea0e9
+source-hash: 30709b9837ae2cff
 
 ## R1
 - kind: definition
@@ -152,4 +152,19 @@ source-hash: 56576c017beea0e9
 - source: "until the operator resets it."
 - statement: The rover's command link refines the verified command-link system, so all cmdlink security requirements (only the operator can reset a stop, no replay, bounded queue, …) hold for the rover. Added in delegated review (G1): R11 alone did not say who may clear the stop.
 - lean: Spec.Rover.R20
+- status: formalized
+
+## R21
+- kind: assumption
+- source: "The control loop keeps running: however busy the network is, control cycles keep happening."
+- statement: Weak fairness of control cycles: a cycle is always possible, so one eventually happens, whatever the operator and attacker do.
+- lean: Spec.Rover.R21
+- status: formalized
+- on-violation: unspecified — a starved control loop never handles the E-stop (R22 false)
+
+## R22
+- kind: behavior
+- source: "Every E-stop press is eventually handled: the rover then is stopped with speed 0."
+- statement: Under R21, whenever an E-stop request is pending, eventually the rover is stopped with speed 0 (and by R11 stays still until the operator resets).
+- lean: Spec.Rover.R22
 - status: formalized

@@ -262,3 +262,21 @@ precise went from >90 min to 87 s, and fixmat runs 18 obligations in 20 s.
   R18 then gets those bounds from bounded travel (R16) applied to the model's *next* state.
 - omega needs syntactically identical atoms: `generalize` a model expression that appears in two
   forms (cycleModel vs the next state's field) before calling it.
+
+## 11. Liveness and the thread runtime (M5 T5.2c/T5.3c)
+- **Fairness is a requirement, not a footnote.** Written as its own `assumption` (a `Fairness`
+  value plus a membership `Prop`), the reviewer sees exactly what the scheduler must provide.
+  The explorer showed why it matters: with weak fairness for taking the second fork, philosopher
+  0 starves while 1 loops pick/take/release forever; without fairness for release, a neighbour
+  eats forever; without fairness for the rover's control loop, E-stop presses are never handled.
+- **Fair-lasso search is cheap.** All philosopher instances up to n = 4 and the rover sample
+  (1,648 states) are checked in seconds; mutants give 3–6 step lassos.
+- **The starvation-freedom proof was the classic one**: induction on fork index from the top,
+  SF1 for taking, WF1 for releasing, and PSP to keep "i is still hungry" across the holder's
+  progress. Building the rules first (Live.lean) made the proof ~120 lines.
+- **Test the testers.** loom (every version tried, 0.5.6–0.7.3) reports a C11-impossible outcome
+  for `swap` racing a `store` and then a load after `join`; a 10-line reproducer settled it
+  before we "fixed" a correct runtime. A mutant that the tests must catch (the lost E-stop
+  press) is what shows the remaining tools (shuttle, Miri) actually see the bug.
+- `set -o pipefail` + `cargo test … | grep -q` misreports: grep exits early (SIGPIPE) and an
+  expected test failure fails the pipeline. Capture output first, then grep.

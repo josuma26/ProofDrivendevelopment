@@ -1,4 +1,5 @@
 import PDD.LTS
+import PDD.Live
 import PDD.Trace
 /-!
 # PDD.LTSExec — `#pdd_explore`: falsify protocol requirements by state-space search
@@ -40,7 +41,8 @@ initialize registerBuiltinAttribute {
     modifyEnv (sampleExt.addEntry · (sys, decl))
 }
 
-/-- Build the `bad` predicate and the system for an LTS requirement. -/
+/-- The rendered result (a `String` expression) of exploring an LTS requirement:
+`Invariant`, `DeadlockFree` (state search) or `LeadsTo` (fair-lasso search). -/
 private def exploreExpr (stmt : Expr) (maxStates : Nat) : MetaM Expr := do
   let stmt ← whnfR stmt
   let fn := stmt.getAppFn
@@ -56,13 +58,21 @@ private def exploreExpr (stmt : Expr) (maxStates : Nat) : MetaM Expr := do
   if fn.isConstOf ``LTS.Invariant && args.size == 4 then
     let E ← getExec args[2]!
     let bad ← mkAppOptM ``ExecLTS.violates #[args[0]!, args[3]!, none]
-    mkAppOptM ``ExecLTS.explore #[none, none, none, none, E, bad, toExpr maxStates]
+    let res ← mkAppOptM ``ExecLTS.explore #[none, none, none, none, E, bad, toExpr maxStates]
+    mkAppM ``ExecLTS.ExploreResult.render #[res]
   else if fn.isConstOf ``LTS.DeadlockFree && args.size == 4 then
     let E ← getExec args[2]!
     let bad ← mkAppOptM ``ExecLTS.stuck #[none, none, E, args[3]!, none]
-    mkAppOptM ``ExecLTS.explore #[none, none, none, none, E, bad, toExpr maxStates]
+    let res ← mkAppOptM ``ExecLTS.explore #[none, none, none, none, E, bad, toExpr maxStates]
+    mkAppM ``ExecLTS.ExploreResult.render #[res]
+  else if fn.isConstOf ``LTS.LeadsTo && args.size == 6 then
+    let E ← getExec args[2]!
+    let P ← mkAppOptM ``ExecLTS.holds #[args[0]!, args[4]!, none]
+    let Q ← mkAppOptM ``ExecLTS.holds #[args[0]!, args[5]!, none]
+    let res ← mkAppOptM ``ExecLTS.fairLasso #[none, none, none, none, none, E, args[3]!, P, Q, toExpr maxStates]
+    mkAppM ``ExecLTS.LassoResult.render #[res]
   else
-    throwError "#pdd_explore: expected `LTS.Invariant (E.toLTS) P` or `LTS.DeadlockFree (E.toLTS) final`, got{indentExpr stmt}"
+    throwError "#pdd_explore: expected `LTS.Invariant`, `LTS.DeadlockFree` or `LTS.LeadsTo` over `E.toLTS`, got{indentExpr stmt}"
 
 unsafe def evalStr (e : Expr) : TermElabM String := Meta.evalExpr String (mkConst ``String) e
 
@@ -139,8 +149,7 @@ elab_rules : command
       let stmt := d.value
       let mut msgs := #[]
       for (label, inst) in ← unsafe instances stmt 6 do
-        let res ← exploreExpr inst maxStates
-        let str ← mkAppM ``ExecLTS.ExploreResult.render #[res]
+        let str ← exploreExpr inst maxStates
         let m ← unsafe evalStr str
         let m := if label.isEmpty then m else s!"[{label}] {m}"
         if m.contains "Found a counter-example" then return (#[m], true)

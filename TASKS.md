@@ -53,11 +53,11 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · 🔒 blocked on approva
 - [x] T5.2 D5 approved (Phase 2a: LTS + actors; 2b shared memory deferred)
 - [x] T5.2a `PDD.LTS`: LTS, Reachable, Invariant, DeadlockFree, inductive-invariant rule, refinement + invariant transfer, ExecLTS, BFS `explore` with traces, `invariant_of_closed` / `deadlockFree_of_closed` (model checking as proof)
 - [x] T5.2b `#pdd_explore` + falsify integration (small-scope instantiation of `∀ n`); deadlocking mutant caught with a 2-step trace
-- [ ] T5.2c Liveness: leads-to under weak/strong fairness (philosophers R9/R10, A1)
+- [x] T5.2c Liveness: PDD.Live (fair executions, `LeadsTo`, WF1/SF1/PSP/well-founded rules; fair-lasso search in `#pdd_explore`). Philosophers starvation freedom R10 (+R11 fairness, R12) and rover E-stop response R22 (+R21) proven; mutants without the needed fairness give lassos
 - [x] T5.2d Actor refinement: Rust step function (Aeneas) implements an LTS action (done in cmdlink R25; the runtime part is T5.3c)
 - [x] T5.3a Dining philosophers: design → 10 reqs → specs, falsify exhaustive n=2..6 (mutant deadlock caught), E1/R2/R7/R8 proven for all n ≥ 2 (R7 inductive invariant, R8 highest-held-fork argument); R9/R10 liveness deferred (A1 fairness)
 - [x] T5.3b cmdlink (producer/consumer + security, for M6) — reviewed (delegated; R3 rejected+revised, R25–R27 added) and **all 20 obligations proven** (643 lines): bounded ring-buffer queue, gate (auth, replay, validation, E-stop latch), controller step in Rust; 25 reqs: code-level refinement (R11–R16) + system invariants vs an attacker (R17–R23); falsify caught a planted i64::MIN DoS, exploration exhaustive for 27 parameter combos (≤ 28k states), replay/auth mutants caught with attack traces; A1 (flooding starves operator) accepted as limitation (R24)
-- [ ] T5.3c Actor runtime (threads/channels) around `step`, tested with loom/shuttle (trusted base)
+- [x] T5.3c Actor runtime `rust/rover_rt` (Mutex queue + atomic E-stop around verified `rover::cycle`), `tools/pdd runtime-test`: loom (queue, all interleavings, preemption ≤ 3), shuttle random+PCT (incl. E-stop), lost-press mutant caught, Miri 16 seeds. loom mis-models an RMW racing a store (notes/loom-rmw-reproducer.rs), so the E-stop flag is covered by shuttle/Miri only
 - [x] T5.2e Framework: `SubsystemOf` + `@[pdd_explore_model]` (finite samples of infinite systems), multi-parameter small scope, honest vacuity check (no `Inhabited` → unavailable instead of false VACUOUS?), `pdd report` lists axioms in extracted code
 
 ## M6 — Robot simulator & change propagation
@@ -68,6 +68,7 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · 🔒 blocked on approva
 
 ## Follow-ups (post-MVP)
 - [ ] TR.2 `tools/pdd approve` takes several requirement ids in one call (each call rebuilds the report today: 21 approvals took >10 min)
+- [ ] TF.3 Falsify: assumption requirements that are pure fairness memberships show as UNTESTABLE; mark them `kind: assumption` = expected
 - [ ] TF.2 Falsify: flag approved-but-UNTESTABLE obligations in review (cmdlink/rover C1 slipped through review as untestable and turned out false; found only while proving)
 - [x] TR.1 Approval hashes cover the definitions a statement depends on (transitively within the spec namespace); today editing `Step`/`system` does not invalidate approvals of invariants about them (found in cmdlink review, F5) — lessons-driven, see notes/lessons.md
 - [ ] T3.5 A* with admissible-heuristic assumption (punted from M3)

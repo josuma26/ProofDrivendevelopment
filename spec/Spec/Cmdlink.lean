@@ -29,7 +29,7 @@ structure M where
   seq : ℕ
   kind : ℕ
   value : ℤ
-  deriving DecidableEq, Repr, Hashable
+  deriving DecidableEq, Repr, Hashable, Inhabited
 
 /-- The gate's state: operator id, maximum speed, highest accepted sequence number, stopped. -/
 structure G where
@@ -37,7 +37,7 @@ structure G where
   maxSpeed : ℤ
   lastSeq : ℕ
   stopped : Bool
-  deriving DecidableEq, Repr, Hashable
+  deriving DecidableEq, Repr, Hashable, Inhabited
 
 def absMsg (m : cmdlink.Msg) : M := ⟨m.sender.val, m.seq.val, m.kind.val, m.value.val⟩
 def absGate (g : cmdlink.Gate) : G := ⟨g.operator.val, g.max_speed.val, g.last_seq.val, g.stopped⟩
@@ -192,7 +192,7 @@ structure Sys where
   vel : ℤ
   sent : List M
   applied : List M
-  deriving DecidableEq, Repr, Hashable
+  deriving DecidableEq, Repr, Hashable, Inhabited
 
 inductive Act where
   | send (m : M) | inject (m : M) | replay (m : M) | estop | control

@@ -22,6 +22,12 @@ picks up the **lower-numbered** of their two forks first, then the higher-number
 can only be picked up when no one is holding it. A philosopher who is eating eventually puts
 both forks down and goes back to thinking.
 
+## Scheduling
+The scheduler is fair in two ways. A philosopher who is eating is never ignored forever: it
+eventually gets to put its forks down. And a hungry philosopher whose second fork keeps becoming
+free is not ignored forever either: it eventually gets to pick it up. Thinking philosophers may
+think forever.
+
 ## Requirements
 - A fork is never held by two philosophers at the same time.
 - The system never gets stuck: in every situation, some philosopher can make a move.

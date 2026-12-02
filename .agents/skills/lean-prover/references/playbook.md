@@ -140,3 +140,15 @@ see `proofs/Proofs/Fixmat.lean`:
   next state when the bound is about the result.
 - Multi-line `{ s with … }` inside tactic blocks may not parse; use anonymous constructors.
 - `generalize` shared subterms before `omega` when they occur in different syntactic forms.
+
+## Liveness (PDD.Live)
+- `wf1` (weak fairness of `p`): give (1) `P` preserved unless `Q`, (2) a `p`-step from `P` gives
+  `Q`, (3) `p` enabled in `P ∧ ¬Q`. `sf1` (strong): (3) becomes `P ∧ ¬Q ~> EnabledBy p ∨ Q`.
+- Chain with `leadsTo_trans/or/mono/exists`; use `leadsTo_of_invariant` to get the inductive
+  invariant (lengths, mutual exclusion) inside the leads-to.
+- **PSP** (`psp`): when a wait is proven by a chain about *someone else* (the fork holder eats,
+  releases), carry the waiting party's stable state along: `P ∧ R ~> (Q ∧ R) ∨ R'`.
+- Waiting chains (resource ordering): strong induction on a measure (`n - secondFork i`); the
+  holder of my resource waits for a strictly higher one.
+- A per-actor "what a step does to `k`" lemma (`step_phase`: unchanged or `k`'s own move) makes
+  every `hstep` a 4-line `rcases`. Rover R22 (E-stop eventually handled) was a 15-line `wf1`.

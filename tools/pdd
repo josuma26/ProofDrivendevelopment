@@ -19,7 +19,9 @@ aggregate() {
   done
 }
 aggregate
-crates=("$@"); if [ ${#crates[@]} -eq 0 ] && [[ $cmd == check || $cmd == extract ]]; then crates=($(ls "$ROOT/rust")); fi
+crates=("$@"); if [ ${#crates[@]} -eq 0 ] && [[ $cmd == check || $cmd == extract ]]; then
+  # crates marked NOEXTRACT (thread runtimes, …) are outside Aeneas' subset; tested by runtime-test
+  crates=($(for c in $(ls "$ROOT/rust"); do [ -e "$ROOT/rust/$c/NOEXTRACT" ] || echo "$c"; done)); fi
 
 camel() { echo "$1" | awk -F_ '{for(i=1;i<=NF;i++) printf toupper(substr($i,1,1)) substr($i,2)}'; }
 
@@ -79,6 +81,24 @@ case $cmd in
     python3 "$ROOT/tools/pdd_falsify.py" ${crates[@]+"${crates[@]}"} ;;
   diagrams)
     python3 "$ROOT/tools/pdd_diagrams.py" ${crates[@]+"${crates[@]}"} ;;
+  runtime-test)
+    # trusted runtimes (crates marked NOEXTRACT): concurrency tests + a mutant that must be caught
+    rc=0
+    for c in $(ls "$ROOT/rust"); do
+      [ -e "$ROOT/rust/$c/NOEXTRACT" ] || continue
+      d="$ROOT/rust/$c"; echo "── runtime $c"
+      (cd "$d" && RUSTFLAGS="--cfg loom" cargo test -q --release --test concurrency 2>&1 | grep -c "test result: ok" >/dev/null) \
+        && echo "  ✔ loom: all interleavings (queue/mutex)" || { echo "  ✖ loom"; rc=1; }
+      (cd "$d" && cargo test -q --release --features shuttle --test concurrency 2>&1 | grep -c "test result: ok" >/dev/null) \
+        && echo "  ✔ shuttle: random + PCT schedules (incl. E-stop)" || { echo "  ✖ shuttle"; rc=1; }
+      out=$(cd "$d" && RUSTFLAGS="--cfg mutant_lost_estop" cargo test -q --release --features shuttle --test concurrency 2>&1 || true)
+      grep -q "E-stop press lost" <<<"$out" \
+        && echo "  ✔ mutant (lost E-stop) caught" || { echo "  ✖ mutant NOT caught: tests too weak"; rc=1; }
+      out=$(cd "$d" && MIRIFLAGS="-Zmiri-many-seeds=0..16" cargo +nightly-2026-11-25 miri test -q --test sequential 2>&1 || true)
+      if grep -qiE "undefined behavior|data race|test result: FAILED|^error" <<<"$out" || ! grep -q "test result: ok" <<<"$out"; then
+        echo "  ✖ miri"; rc=1; else echo "  ✔ miri: no data race / UB (16 seeds, weak memory)"; fi
+    done
+    exit $rc ;;
   panics)
     "$0" report >/dev/null 2>&1 || true; python3 "$ROOT/tools/pdd_panics.py" ;;
   review|approve|reject|pending|migrate)
@@ -94,6 +114,7 @@ usage: pdd <cmd>
   reject doc#Rn "why" [--by WHO]              reject a spec (spec-writer revises)
   pending [doc]        approved-but-unproven specs (lean-prover work queue)
   panics               panic paths in extracted code vs requirements (coverage gaps)
+  runtime-test         concurrency tests of trusted runtimes (loom, shuttle, mutant, miri)
   diagrams [doc] [--code]  extract Mermaid diagrams, check them (and the call graph vs the component diagram)
   falsify [doc] [--all]  search counterexamples by running extracted code (before proving)
 USAGE

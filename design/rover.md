@@ -56,6 +56,7 @@ The states describe the rover: **Idle** means not stopped and not moving; **Driv
 with no obstacle nearer than `D_slow`; **Slowing** means an obstacle is nearer than `D_slow`;
 **Stopped** means the command link's stop is latched.
 
+The control loop keeps running: however busy the network is, control cycles keep happening.
 Each control cycle the rover runs one command-link step, reads the sensor, runs the planner and the
 supervisor, and moves. The supervisor commands speed 0 if the rover is stopped or the distance
 ahead is below `D_stop`; otherwise the desired speed, but at most `V_slow` if the distance is below
@@ -63,6 +64,7 @@ ahead is below `D_stop`; otherwise the desired speed, but at most `V_slow` if th
 by exactly the distance the rover drives.
 
 ## Safety
+- Every E-stop press is eventually handled: the rover then is stopped with speed 0.
 - Once an E-stop press has been handled by a control cycle, the rover does not move in any later
   cycle (its speed is 0 and its position does not change) until the operator resets it.
 - Near obstacles the rover slows down: its speed is 0 below `D_stop` and at most `V_slow` below

@@ -1,6 +1,7 @@
 import PDD
 import PDD.LTS
 import PDD.LTSExec
+import PDD.Live
 import Spec.Cmdlink
 import Gen.Rover.Funs
 /-!
@@ -164,7 +165,7 @@ structure RState where
   prevPos : ℤ × ℤ
   d0 : ℤ
   pos0 : ℤ × ℤ
-  deriving DecidableEq, Repr, Hashable
+  deriving DecidableEq, Repr, Hashable, Inhabited
 
 inductive RAct where
   | link (a : Act) | cycle
@@ -304,6 +305,25 @@ def R18 : Prop :=
       (∀ rm, ∃ res, cmdlink.push s.r.q rm = .ok res) ∧
       ∃ (dI : I64), ∃ res, dI.val = s.dist ∧
         rover.cycle s.r.q s.r.g s.r.sp s.r.vel lim dI s.pos.deref hs = .ok res
+
+/-! ## Liveness -/
+
+/-- R21 (assumption): the control loop is weakly fair: if control cycles stay possible (they
+always are), one eventually happens, however many messages arrive. -/
+def roverFairness : Fairness RAct where
+  weak := [fun a => decide (a = .cycle)]
+
+/-- R22: under R21, every E-stop press is eventually handled: whenever a stop request is pending,
+eventually the rover is stopped and its speed is 0. -/
+@[req "rover#R22"]
+def R22 : Prop :=
+  ∀ C K c h, CfgOk c → HeadingOk h →
+    (roverSystem C K c h).LeadsTo roverFairness (fun s => s.link.pending = true)
+      (fun s => s.link.gate.stopped = true ∧ s.speed = 0)
+
+/-- R21 (assumption, as a checkable statement): control cycles are weakly fair. -/
+@[req "rover#R21"]
+def R21 : Prop := (fun a => decide (a = RAct.cycle)) ∈ roverFairness.weak
 
 /-! ## Finite sample for exploration -/
 

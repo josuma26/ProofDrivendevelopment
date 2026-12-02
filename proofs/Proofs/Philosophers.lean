@@ -1,6 +1,6 @@
 import Spec.Philosophers
 import Mathlib.Data.Finset.Max
-/-! Proofs for `Spec.Philosophers` (approved: E1, R2, R7, R8). -/
+/-! Proofs for `Spec.Philosophers` (E1, R2, R7, R8; liveness R10, R12). -/
 
 namespace Proofs.Philosophers
 open PDD Spec.Philosophers
@@ -230,5 +230,172 @@ theorem _root_.Spec.Philosophers.R8_proof : Spec.Philosophers.R8 := by
       fun hf => nostep (.pick 0) _ ⟨h0, hp, hf, rfl⟩
     obtain ⟨j, hj, hjH, _⟩ := notFree _ hblocked
     exact hne ⟨j, by simp [H, hj, hjH]⟩
+
+/-! ## Liveness (R10, R12) under the fairness of R11 -/
+
+/-- What a step does to philosopher `k`'s phase: nothing, or `k`'s own move. -/
+theorem step_phase {n : ℕ} {s t : List Phase} {a : Act} (k : ℕ) (h : Step n s a t) :
+    t[k]? = s[k]? ∨ (a = .pick k ∧ s[k]? = some .thinking ∧ t[k]? = some .hungry) ∨
+      (a = .take k ∧ s[k]? = some .hungry ∧ t[k]? = some .eating) ∨
+      (a = .release k ∧ s[k]? = some .eating ∧ t[k]? = some .thinking) := by
+  cases a with
+  | pick i =>
+    obtain ⟨hi, hs, _, rfl⟩ := h
+    by_cases hik : i = k
+    · subst hik; right; left
+      exact ⟨rfl, hs, by simp [List.getElem?_set, (List.getElem?_eq_some_iff.mp hs).1]⟩
+    · left; simp [List.getElem?_set, hik]
+  | take i =>
+    obtain ⟨hi, hs, _, rfl⟩ := h
+    by_cases hik : i = k
+    · subst hik; right; right; left
+      exact ⟨rfl, hs, by simp [List.getElem?_set, (List.getElem?_eq_some_iff.mp hs).1]⟩
+    · left; simp [List.getElem?_set, hik]
+  | release i =>
+    obtain ⟨hi, hs, rfl⟩ := h
+    by_cases hik : i = k
+    · subst hik; right; right; right
+      exact ⟨rfl, hs, by simp [List.getElem?_set, (List.getElem?_eq_some_iff.mp hs).1]⟩
+    · left; simp [List.getElem?_set, hik]
+
+theorem inv_of_reach {n : ℕ} {s : List Phase} (h : (table n).toLTS.Reachable s) : Inv n s :=
+  (table n).toLTS.invariant_of_inductive (inv_inductive n) (fun _ h => h) s h
+
+theorem release_weak {n i : ℕ} (hi : i < n) :
+    (fun a => decide (a = Act.release i)) ∈ (fairness n).weak := by
+  simp only [fairness, List.mem_map, List.mem_range]; exact ⟨i, hi, rfl⟩
+
+theorem take_strong {n i : ℕ} (hi : i < n) :
+    (fun a => decide (a = Act.take i)) ∈ (fairness n).strong := by
+  simp only [fairness, List.mem_map, List.mem_range]; exact ⟨i, hi, rfl⟩
+
+/-- An eating philosopher eventually puts its forks down (weak fairness of `release`); at that
+moment each fork `g` it held is free (mutual exclusion). -/
+theorem eating_frees {n j g : ℕ} (hj : j < n) (hg : g = firstFork n j ∨ g = secondFork n j) :
+    (table n).toLTS.LeadsTo (fairness n) (fun s => s[j]? = some .eating) (fun s => Free n s g) := by
+  have rel_free : ∀ s t, Inv n s → s[j]? = some .eating → Step n s (.release j) t → Free n t g := by
+    rintro s t ⟨hl, hmx⟩ hs ⟨-, -, rfl⟩ k _ hh
+    rw [holds_set (hl ▸ hj)] at hh
+    split at hh
+    · exact holdsP_thinking hh
+    · next hkj => exact hkj (hmx k j g hh (Or.inr ⟨hs, hg⟩))
+  apply LTS.wf1 (release_weak hj)
+  · intro s a t hr hp _ hst
+    rw [step_iff] at hst
+    rcases step_phase j hst with h | ⟨rfl, h, _⟩ | ⟨rfl, h, _⟩ | ⟨rfl, -, _⟩
+    · left; rw [h]; exact hp
+    · simp_all
+    · simp_all
+    · right; exact rel_free s t (inv_of_reach hr) hp hst
+  · intro s a t hr hp _ ha hst
+    simp only [decide_eq_true_eq] at ha; subst ha
+    exact rel_free s t (inv_of_reach hr) hp ((step_iff ..).mp hst)
+  · intro s _ hp _
+    exact ⟨.release j, _, by simp, (step_iff ..).mpr ⟨hj, hp, rfl⟩⟩
+
+/-- Starvation freedom, by induction on the second fork from the top: a hungry `i` waits for its
+second fork `g`; its holder `j` is eating (and releases) or hungry holding `g` as its *first* fork,
+so `j` waits for a higher fork and eats by induction, then releases. Strong fairness of `take i`
+does the rest, since `g` keeps becoming free while `i` stays hungry. -/
+theorem hungry_eats {n : ℕ} (hn : 2 ≤ n) : ∀ d i, i < n → n - secondFork n i = d →
+    (table n).toLTS.LeadsTo (fairness n) (fun s => s[i]? = some .hungry)
+      (fun s => s[i]? = some .eating) := by
+  intro d
+  induction d using Nat.strong_induction_on with
+  | _ d ih =>
+  intro i hi hd
+  set g := secondFork n i with hgdef
+  have hg : g < n := second_lt hn hi
+  -- the holder of `g` eventually lets it go
+  have holds_free : ∀ j, j < n →
+      (table n).toLTS.LeadsTo (fairness n) (fun s => Holds n s j g) (fun s => Free n s g) := by
+    intro j hj
+    have heat := eating_frees (n := n) (g := g) hj
+    by_cases hgj : g = firstFork n j
+    · have hlt : n - secondFork n j < d := by
+        have := first_lt_second hn hj; have := second_lt hn hj; omega
+      have hhun := LTS.leadsTo_trans (ih _ hlt j hj rfl) (heat (Or.inl hgj))
+      refine LTS.leadsTo_mono (LTS.leadsTo_or hhun (heat (Or.inl hgj))) ?_ (fun _ h => h)
+      rintro s (⟨h, _⟩ | ⟨h, _⟩)
+      · exact Or.inl h
+      · exact Or.inr h
+    · have hsec : g = secondFork n j ∨ ¬ (g = firstFork n j ∨ g = secondFork n j) := by tauto
+      rcases hsec with hsec | hno
+      · refine LTS.leadsTo_mono (heat (Or.inr hsec)) ?_ (fun _ h => h)
+        rintro s (⟨_, h⟩ | ⟨h, _⟩)
+        · exact absurd h hgj
+        · exact h
+      · refine LTS.leadsTo_mono (LTS.leadsTo_of_imp (P := fun _ => False) (Q := fun s => Free n s g) (fun _ _ h => h.elim))
+          ?_ (fun _ h => h)
+        rintro s (⟨_, h⟩ | ⟨_, h⟩)
+        · exact hgj h
+        · exact hno h
+  -- `i` stays hungry until it eats
+  have stays : ∀ s a t, (table n).toLTS.Reachable s → s[i]? = some .hungry →
+      ¬ s[i]? = some .eating → (table n).toLTS.step s a t →
+      t[i]? = some .hungry ∨ t[i]? = some .eating := by
+    intro s a t _ hp _ hst
+    rw [step_iff] at hst
+    rcases step_phase i hst with h | ⟨rfl, h, _⟩ | ⟨rfl, -, h⟩ | ⟨rfl, h, _⟩
+    · left; rw [h]; exact hp
+    · simp_all
+    · right; exact h
+    · simp_all
+  apply LTS.sf1 (take_strong hi) stays
+  · intro s a t hr hp _ ha hst
+    simp only [decide_eq_true_eq] at ha; subst ha
+    obtain ⟨-, -, -, rfl⟩ := (step_iff ..).mp hst
+    simp [List.getElem?_set, (inv_of_reach hr).1, hi]
+  · -- eventually `take i` is enabled (g free while i hungry) or i eats
+    apply LTS.leadsTo_of_invariant (I := Inv n)
+      (fun s h => inv_of_reach h)
+    have cover : ∀ s, (Inv n s ∧ s[i]? = some .hungry ∧ ¬ s[i]? = some .eating) →
+        (Free n s g ∧ s[i]? = some .hungry) ∨ ∃ j, (j < n ∧ Holds n s j g) ∧ s[i]? = some .hungry := by
+      rintro s ⟨_, hp, _⟩
+      by_cases hf : Free n s g
+      · exact Or.inl ⟨hf, hp⟩
+      · right
+        simp only [Free, not_forall, not_not] at hf
+        obtain ⟨j, hj, hh⟩ := hf
+        exact ⟨j, ⟨hj, hh⟩, hp⟩
+    have enabled : ∀ s, Free n s g ∧ s[i]? = some .hungry →
+        (table n).toLTS.EnabledBy (fun a => decide (a = Act.take i)) s ∨ s[i]? = some .eating :=
+      fun s ⟨hf, hp⟩ => Or.inl ⟨.take i, _, by simp, (step_iff ..).mpr ⟨hi, hp, hf, rfl⟩⟩
+    refine LTS.leadsTo_mono (P := fun s => (Free n s g ∧ s[i]? = some .hungry) ∨
+        ∃ j, (j < n ∧ Holds n s j g) ∧ s[i]? = some .hungry) ?_ cover (fun _ h => h)
+    refine LTS.leadsTo_or (LTS.leadsTo_of_imp fun s _ h => enabled s h) ?_
+    refine LTS.leadsTo_exists fun j => ?_
+    have hj' : (table n).toLTS.LeadsTo (fairness n) (fun s => j < n ∧ Holds n s j g)
+        (fun s => Free n s g) := by
+      by_cases hj : j < n
+      · exact LTS.leadsTo_mono (holds_free j hj) (fun _ h => h.2) (fun _ h => h)
+      · exact LTS.leadsTo_of_imp fun _ _ h => (hj h.1).elim
+    exact LTS.leadsTo_mono (LTS.psp (R := fun s => s[i]? = some .hungry)
+        (R' := fun s => s[i]? = some .eating) hj' stays) (fun _ h => h)
+      (fun s h => h.elim (fun h => enabled s h) Or.inr)
+
+theorem _root_.Spec.Philosophers.R11_proof : Spec.Philosophers.R11 :=
+  fun _ _ hi => ⟨release_weak hi, take_strong hi⟩
+
+theorem _root_.Spec.Philosophers.R10_proof : Spec.Philosophers.R10 :=
+  fun _ i hn hi => hungry_eats hn _ i hi rfl
+
+/-- R12: weak fairness of `release` alone. -/
+theorem _root_.Spec.Philosophers.R12_proof : Spec.Philosophers.R12 := by
+  intro n i _ hi
+  apply LTS.wf1 (release_weak hi)
+  · intro s a t _ hp _ hst
+    rw [step_iff] at hst
+    rcases step_phase i hst with h | ⟨rfl, h, _⟩ | ⟨rfl, h, _⟩ | ⟨rfl, -, h⟩
+    · left; rw [h]; exact hp
+    · simp_all
+    · simp_all
+    · right; exact h
+  · intro s a t hr hp _ ha hst
+    simp only [decide_eq_true_eq] at ha; subst ha
+    obtain ⟨-, -, rfl⟩ := (step_iff ..).mp hst
+    simp [List.getElem?_set, (inv_of_reach hr).1, hi]
+  · intro s _ hp _
+    exact ⟨.release i, _, by simp, (step_iff ..).mpr ⟨hi, hp, rfl⟩⟩
 
 end Proofs.Philosophers

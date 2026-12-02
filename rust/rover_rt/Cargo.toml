@@ -1,0 +1,22 @@
+[package]
+name = "rover_rt"
+version = "0.1.0"
+edition = "2021"
+description = "Thread runtime around the verified rover: the trusted base, tested with loom and shuttle"
+
+[dependencies]
+cmdlink = { path = "../cmdlink" }
+rover = { path = "../rover" }
+shuttle = { version = "0.8", optional = true }
+
+[target.'cfg(loom)'.dependencies]
+loom = "0.7"
+
+[features]
+shuttle = ["dep:shuttle"]
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(loom)', 'cfg(loom_repro)', 'cfg(mutant_lost_estop)', 'cfg(miri)'] }
+
+[profile.release]
+overflow-checks = true

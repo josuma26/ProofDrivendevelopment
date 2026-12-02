@@ -2,7 +2,7 @@
      IDs are stable: a requirement keeps its ID while its source quote still matches. -->
 # Requirements: philosophers
 source: design/philosophers.md
-source-hash: 78cab27f2113fc85
+source-hash: 56743f70f9ea9f2a
 
 ## R1
 - kind: assumption
@@ -72,13 +72,28 @@ source-hash: 78cab27f2113fc85
 ## R9
 - kind: behavior
 - source: "A philosopher who is eating eventually puts both forks down and goes back to thinking."
-- statement: Liveness (an eating philosopher eventually releases). The meaning is clear, but PDD.LTS has no liveness/fairness reasoning yet. Deferred to the fairness extension (weak fairness on `release`).
-- lean: —
-- status: deferred
+- statement: An eating philosopher eventually puts its forks down. This is a property of the scheduler (philosophers are not forced by the protocol), so it is part of the fairness assumption R11 (weak fairness of release); R12 checks it as a LeadsTo.
+- lean: — (assumption, in Spec.Philosophers.fairness / R11; checked by R12)
+- status: informative
 
 ## R10
 - kind: behavior
 - source: "Every hungry philosopher eventually gets to eat."
-- statement: Starvation freedom (liveness). Needs a fairness assumption, see A1. Deferred until PDD.LTS supports leads-to under fairness; note that it is FALSE without fairness (a neighbour can keep eating forever).
-- lean: —
-- status: deferred
+- statement: Starvation freedom: under the fairness of R11, for every table of n ≥ 2 philosophers, every hungry philosopher eventually eats. False under weak fairness of take (a neighbour can re-take the shared fork every time; exploration shows the loop).
+- lean: Spec.Philosophers.R10
+- status: formalized
+
+## R11
+- kind: assumption
+- source: "The scheduler is fair in two ways."
+- statement: Scheduler fairness: release i is weakly fair and take i (second fork) is strongly fair for every philosopher; pick (first fork) is not fair (thinkers may think forever).
+- lean: Spec.Philosophers.R11
+- status: formalized
+- on-violation: unspecified — without it R10/R12 are false (starvation loops)
+
+## R12
+- kind: behavior
+- source: "A philosopher who is eating eventually puts both forks down and goes back to thinking."
+- statement: Under R11, an eating philosopher eventually thinks again (R9 as a checkable LeadsTo).
+- lean: Spec.Philosophers.R12
+- status: formalized

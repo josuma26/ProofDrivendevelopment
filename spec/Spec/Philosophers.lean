@@ -1,6 +1,7 @@
 import PDD
 import PDD.LTS
 import PDD.LTSExec
+import PDD.Live
 import Mathlib.Data.Finset.Insert
 /-!
 # Spec: philosophers   (from design/philosophers.md, requirements in design/philosophers.reqs.md)
@@ -18,7 +19,7 @@ namespace Spec.Philosophers
 
 inductive Phase where
   | thinking | hungry | eating
-  deriving DecidableEq, Repr, Hashable
+  deriving DecidableEq, Repr, Hashable, Inhabited
 
 /-- Actions: philosopher `i` picks up its first fork / picks up its second fork and starts
 eating / puts both forks down. -/
@@ -119,5 +120,36 @@ reachable state some philosopher can make a move. -/
 @[req "philosophers#R8"]
 def R8 : Prop :=
   ∀ n, EnoughPhilosophers n → (table n).toLTS.DeadlockFree fun _ => False
+
+/-! ## Liveness (PDD.Live) -/
+
+/-- R11 (assumption): the scheduler's fairness. Putting forks down (`release i`) is weakly fair
+for every philosopher (an eating philosopher is not ignored forever; this is R9), and picking up
+the second fork (`take i`) is strongly fair (a hungry philosopher whose second fork keeps becoming
+free eventually gets it). Picking up the first fork is not assumed fair: thinkers may think
+forever. -/
+def fairness (n : ℕ) : Fairness Act where
+  weak := (List.range n).map fun i a => decide (a = .release i)
+  strong := (List.range n).map fun i a => decide (a = .take i)
+
+/-- R11 (assumption, as a checkable statement): the fairness above, spelled out per philosopher. -/
+@[req "philosophers#R11"]
+def R11 : Prop :=
+  ∀ n i, i < n → (fun a => decide (a = Act.release i)) ∈ (fairness n).weak ∧
+    (fun a => decide (a = Act.take i)) ∈ (fairness n).strong
+
+/-- R10 (starvation freedom): for any table of at least two philosophers, under the fairness of
+R11, every hungry philosopher eventually eats. -/
+@[req "philosophers#R10"]
+def R10 : Prop :=
+  ∀ n i, EnoughPhilosophers n → i < n →
+    (table n).toLTS.LeadsTo (fairness n) (fun s => s[i]? = some .hungry) (fun s => s[i]? = some .eating)
+
+/-- R12 (R9 made checkable): under the fairness of R11, an eating philosopher eventually puts its
+forks down and thinks. -/
+@[req "philosophers#R12"]
+def R12 : Prop :=
+  ∀ n i, EnoughPhilosophers n → i < n →
+    (table n).toLTS.LeadsTo (fairness n) (fun s => s[i]? = some .eating) (fun s => s[i]? = some .thinking)
 
 end Spec.Philosophers

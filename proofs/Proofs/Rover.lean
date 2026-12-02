@@ -682,4 +682,32 @@ theorem _root_.Spec.Rover.R18_proof : Spec.Rover.R18 := by
 
 end Impl
 
+/-! ## Liveness (R22) -/
+
+theorem _root_.Spec.Rover.R21_proof : Spec.Rover.R21 := List.mem_singleton_self _
+
+open Spec.Cmdlink in
+/-- R22: a pending E-stop survives every operator/attacker/E-stop action, and the next control
+cycle (weakly fair, R21) handles it before anything else: stopped, speed 0. -/
+theorem _root_.Spec.Rover.R22_proof : Spec.Rover.R22 := by
+  intro C K c h _ _
+  apply LTS.wf1 (p := fun a => decide (a = RAct.cycle)) (by simp [roverFairness])
+  · -- P is preserved unless Q (a cycle always gives Q)
+    intro s a t _ hp _ hst
+    cases a with
+    | link a =>
+      left
+      obtain ⟨hne, l', hl, rfl⟩ := hst
+      cases a <;> simp_all [SysStep]
+    | cycle =>
+      right
+      obtain ⟨l', hl, rfl⟩ := hst
+      simp_all [SysStep, ctlStep, toCtl, limitModel]
+  · intro s a t _ hp _ ha hst
+    simp at ha; subst ha
+    obtain ⟨l', hl, rfl⟩ := hst
+    simp_all [SysStep, ctlStep, toCtl, limitModel]
+  · intro s _ _ _
+    exact ⟨.cycle, _, by simp, _, rfl, rfl⟩
+
 end Proofs.Rover

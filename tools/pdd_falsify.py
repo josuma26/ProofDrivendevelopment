@@ -54,7 +54,7 @@ def lean_path():
 def is_lts(r):
     """Protocol-level obligation (PDD.LTS): explored exhaustively/boundedly instead of sampled."""
     st = r["statement"]
-    return "PDD.LTS.Invariant" in st or "PDD.LTS.DeadlockFree" in st
+    return "PDD.LTS.Invariant" in st or "PDD.LTS.DeadlockFree" in st or "PDD.LTS.LeadsTo" in st
 
 def case_src(r, phase, n, prog, idx):
     rid = r["req"].split("#")[1]
