@@ -94,6 +94,57 @@ theorem exec_delete_shrinks {sch : List TableSchema} {db db' : DB} {ps : Params}
   subst h
   exact cascade_shrinks _ _ _ _ _
 
+/-! ## INSERT and upserts -/
+
+/-- No clash on any key: the proposed row is appended. -/
+theorem exec_insert_new {sch : List TableSchema} {db db' : DB} {ps : Params} {t : String}
+    {cols : List String} {vals : List Ex} {c : OnConflict}
+    (hc : clashes (schemaOf sch t) (rowsOf db t) (proposedRow sch db ps t cols vals) = [])
+    (h : exec sch db ps (.insert t cols vals c) = .ok db') :
+    db' = setRows db t (rowsOf db t ++ [proposedRow sch db ps t cols vals]) := by
+  simp only [exec] at h
+  obtain ⟨_, _, h2⟩ := except_ok_bind h
+  rw [hc] at h2
+  obtain ⟨_, _, h3⟩ := except_ok_bind h2
+  simpa [pure, Except.pure] using h3.symm
+
+/-- A clash with ON CONFLICT DO NOTHING: nothing changes. -/
+theorem exec_insert_nothing {sch : List TableSchema} {db db' : DB} {ps : Params} {t : String}
+    {cols : List String} {vals : List Ex} {target : List String} {old : Row} {rest : List Row}
+    (hc : clashes (schemaOf sch t) (rowsOf db t) (proposedRow sch db ps t cols vals) = old :: rest)
+    (h : exec sch db ps (.insert t cols vals (.nothing target)) = .ok db') : db' = db := by
+  simp only [exec] at h
+  obtain ⟨_, _, h2⟩ := except_ok_bind h
+  rw [hc] at h2
+  simpa [pure, Except.pure] using h2.symm
+
+/-- A clash with ON CONFLICT DO UPDATE: the first clashing row is replaced by the updated one when
+the WHERE holds; otherwise nothing changes. -/
+theorem exec_insert_update {sch : List TableSchema} {db db' : DB} {ps : Params} {t : String}
+    {cols : List String} {vals : List Ex} {target : List String} {sets : List (String × Ex)}
+    {w : Option Ex} {old : Row} {rest : List Row}
+    (hc : clashes (schemaOf sch t) (rowsOf db t) (proposedRow sch db ps t cols vals) = old :: rest)
+    (h : exec sch db ps (.insert t cols vals (.update target sets w)) = .ok db') :
+    ((w.map (holds ps (upsertEnv sch t old (proposedRow sch db ps t cols vals)))).getD true = true →
+      db' = setRows db t ((rowsOf db t).map fun x =>
+        if x == old then upsertRow sch ps t old (proposedRow sch db ps t cols vals) sets else x)) ∧
+    ((w.map (holds ps (upsertEnv sch t old (proposedRow sch db ps t cols vals)))).getD true = false →
+      db' = db) := by
+  simp only [exec] at h
+  obtain ⟨_, _, h2⟩ := except_ok_bind h
+  rw [hc] at h2
+  simp only at h2
+  constructor
+  · intro hw
+    rw [if_pos hw] at h2
+    split at h2
+    · cases h2
+    · obtain ⟨_, _, h3⟩ := except_ok_bind h2
+      simpa [pure, Except.pure] using h3.symm
+  · intro hw
+    rw [if_neg (by simp [hw])] at h2
+    simpa [pure, Except.pure] using h2.symm
+
 /-! ## SELECT over one table (no join, grouping, DISTINCT or LIMIT; any ORDER BY) -/
 
 theorem mem_runSelect_single {sch : List TableSchema} {db : DB} {ps : Params} {q : Select} {f : FromItem}
@@ -118,5 +169,58 @@ theorem mem_runSelect_single {sch : List TableSchema} {db : DB} {ps : Params} {q
   obtain ⟨hj1, hw⟩ := List.mem_filter.mp hj
   obtain ⟨row, hrow, rfl⟩ := List.mem_map.mp hj1
   exact ⟨row, hrow, hw, by simp⟩
+
+/-! ## Joins (two tables) -/
+
+/-- A row of an inner join: a pair of rows meeting the ON and WHERE conditions. -/
+theorem mem_runSelect_join {sch : List TableSchema} {db : DB} {ps : Params} {q : Select} {f g : FromItem}
+    (hf : q.from_ = [f, g]) (hleft : g.left = false) (hg : q.groupBy = []) (ha : q.aggregated = false)
+    (hd : q.distinct = false) (hl : q.limit = none) {r : Row} (hr : r ∈ runSelect sch db ps q) :
+    ∃ r1 ∈ rowsOf db f.table, ∃ r2 ∈ rowsOf db g.table,
+      let j := bind (schemaOf sch f.table) f.alias r1 ++ bind (schemaOf sch g.table) g.alias r2
+      (g.on.map (holds ps j)).getD true = true ∧ (q.where_.map (holds ps j)).getD true = true ∧
+      r = q.cols.map (eval ps [j] j) := by
+  simp only [runSelect, hf, hg, ha, hd, hl, joinRows, List.foldl_cons, List.foldl_nil, List.isEmpty_nil,
+    Bool.not_true, Bool.false_eq_true, ite_false, hleft, Bool.and_false] at hr
+  obtain ⟨x, hx, rfl⟩ := List.mem_map.mp hr
+  have hx' : x ∈ (List.map (fun g => (List.map (eval ps g (g.headD [])) q.cols,
+      List.map (fun y => (eval ps g (g.headD []) y.fst, y.snd)) q.orderBy))
+      (List.map (fun y => [y]) (List.filter (fun r => (Option.map (holds ps r) q.where_).getD true)
+        (List.flatMap (fun a => List.filterMap (fun b => if (Option.map (holds ps (a ++ b)) g.on).getD true = true
+            then some (a ++ b) else none) (List.map (bind (schemaOf sch g.table) g.alias) (rowsOf db g.table)))
+          (List.map (bind (schemaOf sch f.table) f.alias) (rowsOf db f.table)))))) := by
+    split at hx
+    · exact hx
+    · exact (List.mergeSort_perm _ _).mem_iff.mp hx
+  obtain ⟨gr, hgr, rfl⟩ := List.mem_map.mp hx'
+  obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hgr
+  obtain ⟨hj1, hw⟩ := List.mem_filter.mp hj
+  obtain ⟨a, ha', hja⟩ := List.mem_flatMap.mp hj1
+  obtain ⟨r1, hr1, rfl⟩ := List.mem_map.mp ha'
+  obtain ⟨b, hb, hbj⟩ := List.mem_filterMap.mp hja
+  obtain ⟨r2, hr2, rfl⟩ := List.mem_map.mp hb
+  split at hbj
+  · next hon =>
+    cases hbj
+    exact ⟨r1, hr1, r2, hr2, hon, hw, by simp⟩
+  · cases hbj
+
+/-! ## Aggregates over one table -/
+
+/-- An aggregate query over one table (no GROUP BY) returns exactly one row, computed over all the
+rows that meet WHERE. -/
+theorem runSelect_aggregated {sch : List TableSchema} {db : DB} {ps : Params} {q : Select} {f : FromItem}
+    (hf : q.from_ = [f]) (hg : q.groupBy = []) (ha : q.aggregated = true) (hd : q.distinct = false)
+    (hl : q.limit = none) :
+    let G := (List.map (bind (schemaOf sch f.table) f.alias) (rowsOf db f.table)).filter
+      fun r => (q.where_.map (holds ps r)).getD true
+    runSelect sch db ps q = [q.cols.map (eval ps G (G.headD []))] := by
+  simp only [runSelect, hf, hg, ha, hd, hl, joinRows, List.foldl_nil, List.isEmpty_nil, Bool.not_true,
+    Bool.false_eq_true, ite_false, ite_true, List.map_cons, List.map_nil]
+  split <;> simp [List.mergeSort]
+
+@[simp] theorem eval_count_star (ps : Params) (G : List JRow) (r : JRow) :
+    eval ps G r (.agg .count none) = .int G.length := by
+  simp [eval, aggregate]
 
 end PDD.SQL

@@ -9,7 +9,12 @@ import Gen.SQL.FindashCore
 
 namespace ts.findash_core
 
-
+/-- ts/findash_core/src/core.ts:23:1 -/
+structure RuleMatch where
+  txn : String
+  category : String
+  excluded : Int
+  deriving DecidableEq, Repr, Inhabited, Hashable
 
 
 
@@ -28,5 +33,12 @@ def openAccountCount {σ : Type} (q : (sql.findash_core.Queries σ)) : PDD.Eff.M
   for _ in rows do
     n := n + (1 : Int)
   return n
+
+/-- ts/findash_core/src/core.ts:30:1 -/
+def applyRules {σ : Type} (q : (sql.findash_core.Queries σ)) (ms : (List RuleMatch)) : PDD.Eff.M σ Unit :=
+  do
+  for m in ms do
+    let _ ← (q.ruleOverride m.txn m.category m.excluded)
+  pure ()
 
 end ts.findash_core

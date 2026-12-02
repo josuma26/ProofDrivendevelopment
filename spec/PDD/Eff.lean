@@ -40,6 +40,14 @@ theorem run_bind (m : M σ α) (f : α → M σ β) (s : σ) :
 theorem ok_pure {a : α} {s : σ} {Q : α → σ → Prop} (h : Q a s) : Ok (pure a) s Q := by
   intro a' s' hr; simp at hr; obtain ⟨rfl, rfl⟩ := hr; exact h
 
+/-- Consequence: a weaker postcondition. -/
+theorem ok_mono {m : M σ α} {s : σ} {P Q : α → σ → Prop} (h : Ok m s P) (hPQ : ∀ a s', P a s' → Q a s') :
+    Ok m s Q := fun a s' hr => hPQ a s' (h a s' hr)
+
+/-- Read off a successful run. -/
+theorem Ok.of_run {m : M σ α} {s s' : σ} {a : α} {Q : α → σ → Prop} (h : Ok m s Q) (hr : run m s = .ok (a, s')) :
+    Q a s' := h a s' hr
+
 theorem ok_bind {m : M σ α} {f : α → M σ β} {s : σ} {Q : β → σ → Prop}
     (h : Ok m s fun a s' => Ok (f a) s' Q) : Ok (m >>= f) s Q := by
   intro b s'' hr

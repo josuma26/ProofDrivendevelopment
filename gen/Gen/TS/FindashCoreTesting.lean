@@ -4,7 +4,8 @@ import Gen.TS.FindashCore
 import PDD.Falsify
 open Plausible PDD.Falsify.Data
 namespace ts.findash_core
-
+deriving instance Arbitrary for RuleMatch
+instance : Shrinkable RuleMatch := ⟨fun _ => []⟩
 deriving instance Arbitrary for sql.findash_core.openAccounts_Row
 instance : Shrinkable sql.findash_core.openAccounts_Row := ⟨fun _ => []⟩
 deriving instance Arbitrary for sql.findash_core.spentByCategory_Row

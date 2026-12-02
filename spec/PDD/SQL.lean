@@ -309,25 +309,41 @@ def updatedRows (sch : List TableSchema) (db : DB) (ps : Params) (t : String) (s
         | some (_, e) => eval ps [env] env e | none => getCol s r c.name
     else r
 
+/-- The row `INSERT INTO t (cols) VALUES (vals)` proposes (defaults, and the next rowid for an
+omitted INTEGER PRIMARY KEY). -/
+def proposedRow (sch : List TableSchema) (db : DB) (ps : Params) (t : String) (cols : List String)
+    (vals : List Ex) : Row :=
+  let s := schemaOf sch t
+  let given := cols.zip (vals.map (eval ps [] []))
+  let nextId : Int := ((rowsOf db t).map fun r => match getCol s r (s.key.headD "") with | .int v => v | _ => 0).foldl max 0 + 1
+  s.cols.map fun c =>
+    match given.find? (·.1 == c.name) with
+    | some (_, v) => if v == .null && s.rowidKey && s.key == [c.name] then .int nextId else v
+    | none => if s.rowidKey && s.key == [c.name] then .int nextId else c.default
+
+/-- What an upsert's DO UPDATE sees: the existing row under the table's name, the proposed one as
+`excluded`. -/
+def upsertEnv (sch : List TableSchema) (t : String) (old r : Row) : JRow :=
+  bind (schemaOf sch t) t old ++ bind (schemaOf sch t) "excluded" r
+
+/-- The row DO UPDATE SET writes in place of `old`. -/
+def upsertRow (sch : List TableSchema) (ps : Params) (t : String) (old r : Row) (sets : List (String × Ex)) : Row :=
+  let env := upsertEnv sch t old r
+  (schemaOf sch t).cols.map fun c => match sets.find? (·.1 == c.name) with
+    | some (_, e) => eval ps [env] env e | none => getCol (schemaOf sch t) old c.name
+
 def exec (sch : List TableSchema) (db : DB) (ps : Params) : Stmt → Except String DB
   | .insert t cols vals conflict => do
     let s := schemaOf sch t
-    let given := cols.zip (vals.map (eval ps [] []))
     let rs := rowsOf db t
-    let nextId : Int := (rs.map fun r => match getCol s r (s.key.headD "") with | .int v => v | _ => 0).foldl max 0 + 1
-    let r := s.cols.map fun c =>
-      match given.find? (·.1 == c.name) with
-      | some (_, v) => if v == .null && s.rowidKey && s.key == [c.name] then .int nextId else v
-      | none => if s.rowidKey && s.key == [c.name] then .int nextId else c.default
+    let r := proposedRow sch db ps t cols vals
     checkLocal s r
     match clashes s rs r, conflict with
     | [], _ => checkRow sch db s r; pure (setRows db t (rs ++ [r]))
     | _, .nothing _ => pure db
     | old :: _, .update _ sets w =>
-      let env := bind s t old ++ bind s "excluded" r
-      if (w.map (holds ps env)).getD true then
-        let new := s.cols.map fun c => match sets.find? (·.1 == c.name) with
-          | some (_, e) => eval ps [env] env e | none => getCol s old c.name
+      if (w.map (holds ps (upsertEnv sch t old r))).getD true then
+        let new := upsertRow sch ps t old r sets
         let others := rs.filter (· != old)
         if !(clashes s others new).isEmpty then throw s!"UNIQUE constraint failed: {t}"
         checkRow sch db s new

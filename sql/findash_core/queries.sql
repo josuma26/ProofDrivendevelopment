@@ -14,7 +14,7 @@ FROM transactions t LEFT JOIN txn_overrides o ON o.txn_id = t.id
 -- name: ruleOverride
 INSERT INTO txn_overrides (txn_id, category, excluded, source) VALUES (:txn, :category, :excluded, 'rule')
 ON CONFLICT (txn_id) DO UPDATE SET category = COALESCE(excluded.category, txn_overrides.category),
-  excluded = excluded.excluded
+  excluded = MAX(excluded.excluded, txn_overrides.excluded)
 WHERE txn_overrides.source = 'rule'
 
 -- name: closeItemAccounts

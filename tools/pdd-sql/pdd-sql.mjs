@@ -234,6 +234,18 @@ class Q extends P {
           let ty = "null"; for (const x of xs) ty = this.join(ty, x);
           return { e: `(Ex.coalesce [${xs.map((x) => x.e).join(", ")}])`, ty, nn: xs.some((x) => x.nn) };
         }
+        if ((f === "MAX" || f === "MIN") && !this.kw("DISTINCT")) {
+          // scalar max(a, b) / min(a, b): NULL if either is NULL (SQLite), else the larger/smaller
+          const save = this.i;
+          const a = this.expr();
+          if (this.eatOp(",")) {
+            const b = this.expr(); this.needOp(")");
+            this.unify(a, b);
+            const cmp = f === "MAX" ? "ge" : "le";
+            return { e: `(Ex.caseWhen [((Ex.isNull ${a.e} false), (Ex.lit .null)), ((Ex.isNull ${b.e} false), (Ex.lit .null)), ((Ex.bin .${cmp} ${a.e} ${b.e}), ${a.e})] ${b.e})`, ty: this.join("null", a), nn: !!(a.nn && b.nn) };
+          }
+          this.i = save;
+        }
         if (AGG.includes(f)) {
           this.hasAgg = true;
           if (f === "COUNT" && this.eatOp("*")) { this.needOp(")"); return { e: "(Ex.agg .count none)", ty: "int", nn: true }; }

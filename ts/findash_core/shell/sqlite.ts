@@ -20,7 +20,7 @@ export function sqliteQueries(db: Db): Queries {
       return db.prepare("SELECT t.id, CASE WHEN o.my_share IS NOT NULL AND t.amount < 0 THEN 0 - o.my_share ELSE t.amount END AS amount FROM transactions t LEFT JOIN txn_overrides o ON o.txn_id = t.id").all({  }).map((r) => ({ id: String(r["id"]), amount: optInt(r["amount"]) }));
     },
     async ruleOverride(txn: string, category: string, excluded: bigint): Promise<void> {
-      db.prepare("INSERT INTO txn_overrides (txn_id, category, excluded, source) VALUES (:txn, :category, :excluded, 'rule') ON CONFLICT (txn_id) DO UPDATE SET category = COALESCE(excluded.category, txn_overrides.category), excluded = excluded.excluded WHERE txn_overrides.source = 'rule'").run({ txn, category, excluded });
+      db.prepare("INSERT INTO txn_overrides (txn_id, category, excluded, source) VALUES (:txn, :category, :excluded, 'rule') ON CONFLICT (txn_id) DO UPDATE SET category = COALESCE(excluded.category, txn_overrides.category), excluded = MAX(excluded.excluded, txn_overrides.excluded) WHERE txn_overrides.source = 'rule'").run({ txn, category, excluded });
     },
     async closeItemAccounts(item: string): Promise<void> {
       db.prepare("UPDATE accounts SET closed = 1 WHERE item_id = :item").run({ item });
