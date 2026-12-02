@@ -40,11 +40,11 @@
     "scheme": 2
   },
   "R13": {
-    "at": "2026-12-01T20:15:01",
-    "by": "claude (delegated by josesulaimanmanzur)",
+    "at": "2026-12-01T22:16:18",
+    "by": "josesulaimanmanzur",
     "decision": "approved",
-    "hash": "de2337207d99fbe6",
-    "note": "reviewed: faithful to the doc (elaborated statement checked)",
+    "hash": "d8c323d50832b22b",
+    "note": "",
     "scheme": 2
   },
   "R14": {
@@ -125,6 +125,14 @@
     "decision": "approved",
     "hash": "1e725d62ca7cc403",
     "note": "user authorized approval of the proven liveness theorems; self-review checklist passed, falsify PASS, fairness mutants give lassos",
+    "scheme": 2
+  },
+  "R23": {
+    "at": "2026-12-01T22:16:18",
+    "by": "josesulaimanmanzur",
+    "decision": "approved",
+    "hash": "f0ca0300b062cc3b",
+    "note": "",
     "scheme": 2
   },
   "R3": {

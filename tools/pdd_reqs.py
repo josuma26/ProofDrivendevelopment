@@ -113,6 +113,12 @@ def reqs_index():
             out[f"{doc}#{rid}"] = f
     return out
 
+FALSIFY_RESULTS = ROOT / ".lake" / "falsify" / "results.json"
+
+def falsify_results():
+    """Last falsify verdict per requirement: {req: {status, hash, at}} (written by pdd_falsify)."""
+    return json.loads(FALSIFY_RESULTS.read_text()) if FALSIFY_RESULTS.exists() else {}
+
 def show(r, req):
     kind = "definition" if r.get("kind") == "predicate" else "obligation"
     print(f"\n━━ {r['req']}  [{kind}] ({approval_state(r)})  {r['spec']}")
@@ -121,6 +127,19 @@ def show(r, req):
         print(f"  requirement : {req.get('statement','')}")
     print(f"  spec says   : {r['doc']}")
     print("  Lean        : " + r["statement"].replace("\n", "\n                "))
+    fz = falsify_results().get(r["req"])
+    is_assumption = (req or {}).get("kind") == "assumption"
+    if fz is None and r.get("kind") != "predicate":
+        print("  falsify     : ⚠ never run → tools/pdd falsify " + r["req"].split("#")[0] + " --all")
+    elif fz:
+        st, stale = fz["status"], fz["hash"] != spec_hash(r)
+        icon = {"PASS": "✔", "PASS*": "✔", "COUNTER": "✖", "DIVERGE?": "✖", "VACUOUS?": "⚠"}.get(st, "?")
+        line = f"  falsify     : {icon} {st}" + ("  (spec changed since; re-run)" if stale else "")
+        if st == "UNTESTABLE":
+            line += ("  — expected for an assumption" if is_assumption else
+                     "  ⚠ NOT TESTED: nothing checked this statement; review it extra carefully "
+                     "(cmdlink/rover C1 slipped through like this)")
+        print(line)
     names = [n.split(".")[-1] for n in dep_names(r) if not n.split(".")[-1].startswith(("match_", "inst", "casesOn", "rec", "ctorIdx", "_"))]
     if names:
         print("  depends on  : " + ", ".join(names) + "  (covered by the approval)")
@@ -155,12 +174,15 @@ def _opt(args, name):
     return args[args.index(name) + 1] if name in args and args.index(name) + 1 < len(args) else None
 
 def approve(args) -> int:
-    """approve doc[#Rn] [--by WHO] [--note TEXT]. `--by` records a delegated reviewer
+    """approve doc[#Rn] [doc#Rm …] [--by WHO] [--note TEXT]. `--by` records a delegated reviewer
     (e.g. "claude (delegated by <user>)") instead of the OS user."""
     report = load_report()
-    tgt = args[0]
-    hits = [r for k, r in report.items() if k == tgt or k.split("#")[0] == tgt]
+    vals = {_opt(args, "--note"), _opt(args, "--by")} - {None}
+    tgts = [a for a in args if not a.startswith("--") and a not in vals]
+    hits = [r for k, r in report.items() if any(k == t or k.split("#")[0] == t for t in tgts)]
     hits = [r for r in hits if approval_state(r) != "approved"]
+    unknown = [t for t in tgts if not any(k == t or k.split("#")[0] == t for k in report)]
+    for t in unknown: print(f"✖ no such spec or doc: {t}")
     for r in hits:
         record(r, "approved", _opt(args, "--note") or "", _opt(args, "--by")); print(f"✔ approved {r['req']}")
     if not hits: print("nothing to approve")
@@ -227,6 +249,12 @@ def main() -> int:
     for s in ok: print("✔", s)
     for s in open_items: print("⚠", s)
     for s in errors: print("✖", s)
+    fz, idx = falsify_results(), reqs_index()
+    untested = [k for k, r in report.items() if approval_state(r) == "approved" and r.get("kind") != "predicate"
+                and fz.get(k, {}).get("status") == "UNTESTABLE" and idx.get(k, {}).get("kind") != "assumption"]
+    if untested:
+        print(f"ℹ {len(untested)} approved obligations were never tested by falsify (UNTESTABLE): "
+              + ", ".join(untested[:8]) + (" …" if len(untested) > 8 else ""))
     legacy = [k for k, r in report.items() if is_legacy(r) and approval_state(r) == "approved"]
     if legacy:
         print(f"ℹ {len(legacy)} legacy approvals do not cover their dependencies → tools/pdd migrate")

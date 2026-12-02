@@ -115,7 +115,7 @@ usage: pdd <cmd>
   extract [crate...]   Charon+Aeneas only
   report               coverage report (requirements ↔ approved specs ↔ proofs)
   review  [doc] [--list]  show specs awaiting approval; approve/reject interactively
-  approve doc[#Rn] [--by WHO] [--note TEXT]   approve spec(s) non-interactively
+  approve doc[#Rn] [doc#Rm …] [--by WHO] [--note TEXT]   approve spec(s) non-interactively
   reject doc#Rn "why" [--by WHO]              reject a spec (spec-writer revises)
   pending [doc]        approved-but-unproven specs (lean-prover work queue)
   panics               panic paths in extracted code vs requirements (coverage gaps)

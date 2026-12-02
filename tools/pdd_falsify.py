@@ -21,7 +21,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 REPORT = ROOT / ".lake" / "falsify" / "spec-report.json"   # spec-only (no proofs needed)
 OUT = ROOT / ".lake" / "falsify"
 sys.path.insert(0, str(ROOT / "tools"))
-from pdd_reqs import approval_state  # noqa: E402
+from pdd_reqs import approval_state, spec_hash  # noqa: E402
 
 import time
 
@@ -185,6 +185,8 @@ def run_doc(doc, mod, reqs, n, timeout):
 MAIN = {}
 TRIVIAL_PASS = {}
 
+FZ = ROOT / ".lake" / "falsify" / "results.json"
+
 def main(args):
     n, timeout, allflag = 300, 90, "--all" in args
     only = [a for a in args if not a.startswith("--")]
@@ -212,6 +214,12 @@ def main(args):
         t = time.time()
         res = run_doc(doc, mod, reqs, n, timeout)
         print(f"── {doc}: {len(reqs)} obligations, {time.time() - t:.0f}s")
+        store = json.loads(FZ.read_text()) if FZ.exists() else {}
+        for r in reqs:
+            store[r["req"]] = {"status": res[r["req"]][0], "hash": spec_hash(r),
+                               "at": time.strftime("%Y-%m-%dT%H:%M:%S")}
+        FZ.parent.mkdir(parents=True, exist_ok=True)
+        FZ.write_text(json.dumps(store, indent=1, sort_keys=True))
         for r in reqs:
             status, detail = res[r["req"]]
             icon = {"PASS": "✔", "PASS*": "✔", "VACUOUS?": "⚠", "COUNTER": "✖", "DIVERGE?": "✖", "UNTESTABLE": "?"}[status]
