@@ -102,6 +102,10 @@ case $cmd in
     python3 "$ROOT/tools/pdd_falsify.py" ${crates[@]+"${crates[@]}"} ;;
   diagrams)
     python3 "$ROOT/tools/pdd_diagrams.py" ${crates[@]+"${crates[@]}"} ;;
+  sql)
+    # pdd-sql: schema + named queries → PDD.SQL terms; checked against SQLite on random databases
+    d="$1"; shift || true; mod="Gen.SQL.$(camel "$(basename "$d")")"
+    (cd "$ROOT" && node tools/pdd-sql/pdd-sql.mjs "$d" "$mod" --check "${1:-150}") ;;
   provability)
     # how much of a TypeScript project can be proven as is, what blocks the rest, refactor size
     (cd "$ROOT/tools/pdd-ts" && [ -d node_modules/typescript ] || npm install --silent)
@@ -148,6 +152,7 @@ usage: pdd <cmd>
   reject doc#Rn "why" [--by WHO]              reject a spec (spec-writer revises)
   pending [doc]        approved-but-unproven specs (lean-prover work queue)
   panics               panic paths in extracted code vs requirements (coverage gaps)
+  sql <dir> [N]        pdd-sql: <dir>/schema.sql + queries.sql → Lean (PDD.SQL), checked vs SQLite (N dbs)
   provability <dir> [--src a,b] [--assume-planned] [--md f] [--json f]
                        provable / framework / refactor / mixed / shell, by function, with blockers
   conform [module…]    tier C: replay Lean-model vectors against kotlin/<module> (JUnit)

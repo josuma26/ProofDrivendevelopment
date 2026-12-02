@@ -14,8 +14,8 @@
    "mechanical": false
   },
   "sql": {
-   "feature": "pdd-sql (SQL subset semantics)",
-   "status": "planned",
+   "feature": "pdd-sql: schema.sql + named queries.sql \u2192 PDD.SQL semantics (SELECT/JOIN/LEFT JOIN/GROUP BY/aggregates/CASE/COALESCE/IN, INSERT/upsert, UPDATE, DELETE + cascades, NOT NULL/UNIQUE/FK/CHECK), \u2261 SQLite on random DBs",
+   "status": "available",
    "recipe": "R2 aggregation-out-of-sql",
    "mechanical": false
   },

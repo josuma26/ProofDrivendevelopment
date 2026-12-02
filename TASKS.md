@@ -103,7 +103,7 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · 🔒 blocked on approva
 - [x] TP.3 Dates prelude `ts/prelude` (LocalDate/Instant, Hinnant conversions, addMonths clamp, ISO, explicit offset; ≡ JS Date on 41,743 days; P1, P2, P5–P7 proven, P3/P4 round trips open: G13) and string prelude in pdd-ts (PDD.Str, JS semantics)
 - [x] TP.4 Regex subset: PDD.Regex (Matches semantics, derivative matcher proven equivalent: accepts_iff; chars_of_matches, length_of_matches, test_anchored), tools/pdd-ts/regex.mjs (parser ≡ JS RegExp on 30,000 random tests; precise rejections), `.test` on literals/top-level consts; ts/regexdemo: 2 parser properties proven
 - [x] TP.5 Effects: ports (interfaces → structures over σ), PDD.Eff.M = StateT σ (Except String), async/await (←), throw/try-catch, let mut, for…of/break/continue, push, `let some x := x | …` narrowing, builtins via @pddBuiltin (range); scripted-port conformance (Node ≡ Lean). ts/effdemo (paginated sync) extracted + 40 cases. Proof library for effectful loops open (G15)
-- [ ] TP.6 Framework: pdd-sql (schema → Lean tables; SELECT/INSERT/UPSERT/UPDATE/DELETE subset; NULL as Option; differential check vs SQLite)
+- [x] TP.6 pdd-sql (tools/pdd-sql, PDD.SQL deep embedding + evaluator; `tools/pdd sql <dir>`): sql/findash_core (5 tables, 8 queries incl. LEFT JOIN/GROUP BY/upsert/cascade/CHECK) ≡ SQLite on 2,400 random cases; mutants caught; the differential check found a real semantics subtlety (NOT NULL/CHECK before conflict resolution). Proof library (G16) and TS bridge (G17) open
 - [ ] TP.7 Re-measure findash with the extended framework → refactor size
 - [ ] T7.6 Spec the multi-user server version of findash (isolation per operation with PDD.DB, Coinbase sync), then prove the fixes
 
