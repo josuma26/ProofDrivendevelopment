@@ -5,7 +5,7 @@
 
 namespace ts.findash
 
-/-- ts/findash/src/findash.ts:5:1 -/
+/-- ts/findash/src/findash.ts:6:1 -/
 inductive AType where
   | checking
   | savings
@@ -20,7 +20,7 @@ inductive AType where
   | valuables
   deriving DecidableEq, Repr, Inhabited, Hashable
 
-/-- ts/findash/src/findash.ts:8:1 -/
+/-- ts/findash/src/findash.ts:9:1 -/
 inductive AClass where
   | cash
   | stocks
@@ -30,121 +30,132 @@ inductive AClass where
   | property
   deriving DecidableEq, Repr, Inhabited, Hashable
 
-/-- ts/findash/src/findash.ts:11:1 -/
+/-- ts/findash/src/findash.ts:13:1 -/
 structure Account where
   id : String
   itemId : String
   institution : String
   type : AType
+  closed : Bool
   deriving DecidableEq, Repr, Inhabited, Hashable
 
-/-- ts/findash/src/findash.ts:13:1 -/
+/-- ts/findash/src/findash.ts:21:1 -/
 structure Balance where
   seq : Int
   accountId : String
   cents : Int
   deriving DecidableEq, Repr, Inhabited, Hashable
 
-/-- ts/findash/src/findash.ts:14:1 -/
+/-- ts/findash/src/findash.ts:22:1 -/
 structure Item where
   id : String
   institution : String
   deriving DecidableEq, Repr, Inhabited, Hashable
 
-/-- ts/findash/src/findash.ts:52:1 -/
+/-- ts/findash/src/findash.ts:65:1 -/
 structure Pos where
   cls : AClass
   cents : Int
   deriving DecidableEq, Repr, Inhabited, Hashable
 
-/-- ts/findash/src/findash.ts:54:1 -/
+/-- ts/findash/src/findash.ts:67:1 -/
 structure Cur where
   type : AType
   cents : Int
   positions : (List Pos)
   deriving DecidableEq, Repr, Inhabited, Hashable
 
-/-- ts/findash/src/findash.ts:106:1 -/
+/-- ts/findash/src/findash.ts:125:1 -/
 structure Txn where
   id : String
   accountId : String
   cents : Int
+  pending : Bool
   pendingId : String
   deriving DecidableEq, Repr, Inhabited, Hashable
 
-/-- ts/findash/src/findash.ts:108:1 -/
+/-- ts/findash/src/findash.ts:133:1 -/
 structure Edit where
   txnId : String
   note : String
   share : Int
   deriving DecidableEq, Repr, Inhabited, Hashable
 
-/-- ts/findash/src/findash.ts:109:1 -/
+/-- ts/findash/src/findash.ts:134:1 -/
 structure Store where
   accounts : (List String)
   txns : (List Txn)
   edits : (List Edit)
+  parked : (List Edit)
   cursor : String
   deriving DecidableEq, Repr, Inhabited, Hashable
 
-/-- ts/findash/src/findash.ts:144:1 -/
+/-- ts/findash/src/findash.ts:183:1 -/
 structure Rule where
   category : String
   excluded : Bool
   deriving DecidableEq, Repr, Inhabited, Hashable
 
-/-- ts/findash/src/findash.ts:145:1 -/
+/-- ts/findash/src/findash.ts:184:1 -/
 structure RuleEdit where
   category : String
   excluded : Bool
   deriving DecidableEq, Repr, Inhabited, Hashable
 
-/-- ts/findash/src/findash.ts:16:1 -/
+/-- ts/findash/src/findash.ts:24:1 -/
 def isLiability (t : AType) : Bool :=
   ((t == AType.credit_card) || (t == AType.loan))
 
-/-- ts/findash/src/findash.ts:23:1 -/
+/-- ts/findash/src/findash.ts:31:1 -/
 def latestCents (bs : (List Balance)) (accountId : String) : (Option Int) :=
   (let found : Bool := false; (let seq : Int := (0 : Int); (let cents : Int := (0 : Int); (let ⟨found, seq, cents⟩ := List.foldl (fun (found, seq, cents) b => (let ⟨found, seq, cents⟩ := (if ((b.accountId == accountId) && ((!found) || (decide (b.seq ≥ seq)))) then (let found := true; (let seq := b.seq; (let cents := b.cents; (found, seq, cents)))) else (found, seq, cents)); (found, seq, cents))) (found, seq, cents) bs; (if (!found) then (none : (Option Int)) else (some cents))))))
 
-/-- ts/findash/src/findash.ts:41:1 -/
+/-- ts/findash/src/findash.ts:49:1 -/
 def netWorth (accounts : (List Account)) (bs : (List Balance)) : Int :=
-  (let total : Int := (0 : Int); (let total := List.foldl (fun total a => (let v := (latestCents bs a.id); (let total := (total + (match v with | none => (0 : Int) | some v => (if (isLiability a.type) then (-v) else v))); total))) total accounts; total))
+  (let total : Int := (0 : Int); (let total := List.foldl (fun total a => (let v := (latestCents bs a.id); (let total := (total + (if a.closed then (0 : Int) else (match v with | none => (0 : Int) | some v => (if (isLiability a.type) then (-v) else v)))); total))) total accounts; total))
 
-/-- ts/findash/src/findash.ts:56:1 -/
+/-- ts/findash/src/findash.ts:59:1 -/
+def closeItem (accounts : (List Account)) (itemId : String) : (List Account) :=
+  (List.map (fun a => (if (a.itemId == itemId) then ({ a with closed := true } : Account) else a)) accounts)
+
+/-- ts/findash/src/findash.ts:69:1 -/
 def defaultClass (t : AType) : AClass :=
   (if ((t == AType.checking) || (t == AType.savings)) then AClass.cash else (if ((t == AType.brokerage) || (t == AType.retirement)) then AClass.stocks else (if (t == AType.crypto) then AClass.crypto else (if (((t == AType.property) || (t == AType.vehicle)) || (t == AType.valuables)) then AClass.property else AClass.other))))
 
-/-- ts/findash/src/findash.ts:73:1 -/
+/-- ts/findash/src/findash.ts:86:1 -/
 def classPart (a : Cur) (k : AClass) : Int :=
-  (if (isLiability a.type) then (0 : Int) else (if (!(List.any a.positions (fun p => true))) then (if ((defaultClass a.type) == k) then a.cents else (0 : Int)) else (let held : Int := (0 : Int); (let inK : Int := (0 : Int); (let ⟨held, inK⟩ := List.foldl (fun (held, inK) p => (let held := (held + p.cents); (let inK := (inK + (if (p.cls == k) then p.cents else (0 : Int))); (held, inK)))) (held, inK) a.positions; (let rest := (a.cents - held); (inK + (if ((k == AClass.cash) && (decide (rest > (0 : Int)))) then rest else (0 : Int)))))))))
+  (if (isLiability a.type) then (0 : Int) else (if (!(List.any a.positions (fun p => true))) then (if ((defaultClass a.type) == k) then a.cents else (0 : Int)) else (let held : Int := (0 : Int); (let inK : Int := (0 : Int); (let ⟨held, inK⟩ := List.foldl (fun (held, inK) p => (let held := (held + p.cents); (let inK := (inK + (if (p.cls == k) then p.cents else (0 : Int))); (held, inK)))) (held, inK) a.positions; (let rest := (a.cents - held); (inK + (if (k == AClass.cash) then rest else (0 : Int)))))))))
 
-/-- ts/findash/src/findash.ts:90:1 -/
+/-- ts/findash/src/findash.ts:103:1 -/
 def classTotal (accts : (List Cur)) (k : AClass) : Int :=
   (List.foldl (fun s a => (s + (classPart a k))) (0 : Int) accts)
 
-/-- ts/findash/src/findash.ts:95:1 -/
+/-- ts/findash/src/findash.ts:108:1 -/
 def allocationTotal (accts : (List Cur)) : Int :=
   (let ks : (List AClass) := ([AClass.cash, AClass.stocks, AClass.crypto, AClass.bonds, AClass.other, AClass.property] : (List AClass)); (List.foldl (fun s k => (s + (if (decide ((classTotal accts k) > (0 : Int))) then (classTotal accts k) else (0 : Int)))) (0 : Int) ks))
 
-/-- ts/findash/src/findash.ts:100:1 -/
+/-- ts/findash/src/findash.ts:114:1 -/
+def allocationOffset (accts : (List Cur)) : Int :=
+  (let ks : (List AClass) := ([AClass.cash, AClass.stocks, AClass.crypto, AClass.bonds, AClass.other, AClass.property] : (List AClass)); (List.foldl (fun s k => (s + (if (decide ((classTotal accts k) > (0 : Int))) then (0 : Int) else (classTotal accts k)))) (0 : Int) ks))
+
+/-- ts/findash/src/findash.ts:119:1 -/
 def assets (accts : (List Cur)) : Int :=
   (List.foldl (fun s a => (s + (if (isLiability a.type) then (0 : Int) else a.cents))) (0 : Int) accts)
 
-/-- ts/findash/src/findash.ts:118:1 -/
-def applySync (st : Store) (added : (List Txn)) (modified : (List Txn)) (removed : (List String)) (nextCursor : String) : Store :=
-  (let incoming := (List.filter (fun t => (List.contains st.accounts t.accountId)) (added ++ modified : (List Txn))); (let txns1 := ((List.filter (fun t => (!(List.any incoming (fun n => (n.id == t.id))))) st.txns) ++ incoming : (List Txn)); (let edits : (List Edit) := st.edits; (let edits := List.foldl (fun edits t => (let edits := (if (((t.pendingId != "") && (List.any incoming (fun n => (n.id == t.id)))) && (!(List.any edits (fun e => (e.txnId == t.id))))) then (let edits := (List.map (fun e => (if (e.txnId == t.pendingId) then ({ e with txnId := t.id } : Edit) else e)) edits); edits) else edits); edits)) edits added; (let txns2 := (List.filter (fun t => (!(List.contains removed t.id))) txns1); (let edits2 := (List.filter (fun e => (List.any txns2 (fun t => (t.id == e.txnId)))) edits); ({ accounts := st.accounts, txns := txns2, edits := edits2, cursor := nextCursor } : Store)))))))
+/-- ts/findash/src/findash.ts:147:1 -/
+def applySync (st : Store) (linked : (List String)) (added : (List Txn)) (modified : (List Txn)) (removed : (List String)) (nextCursor : String) : Store :=
+  (let accounts := (st.accounts ++ linked : (List String)); (let incoming := (List.filter (fun t => (List.contains accounts t.accountId)) (added ++ modified : (List Txn))); (let txns1 := ((List.filter (fun t => (!(List.any incoming (fun n => (n.id == t.id))))) st.txns) ++ incoming : (List Txn)); (let edits : (List Edit) := st.edits; (let parked : (List Edit) := st.parked; (let ⟨edits, parked⟩ := List.foldl (fun (edits, parked) t => (let ⟨edits, parked⟩ := (if ((t.pendingId != "") && (List.any incoming (fun n => (n.id == t.id)))) then (let edits := (if (List.any edits (fun e => (e.txnId == t.id))) then edits else (List.map (fun e => (if (e.txnId == t.pendingId) then ({ e with txnId := t.id } : Edit) else e)) edits)); (let p := (List.find? (fun e => (e.txnId == t.pendingId)) parked); (let edits := (match p with | none => edits | some p => (if (List.any edits (fun e => (e.txnId == t.id))) then edits else (edits ++ [({ p with txnId := t.id } : Edit)] : (List Edit)))); (let parked := (List.filter (fun e => (e.txnId != t.pendingId)) parked); (edits, parked))))) else (edits, parked)); (edits, parked))) (edits, parked) added; (let postedNow := (List.map (fun t => t.pendingId) (List.filter (fun t => ((t.pendingId != "") && (List.any incoming (fun n => (n.id == t.id))))) added)); (let toPark := (List.filter (fun e => (((List.contains removed e.txnId) && (!(List.contains postedNow e.txnId))) && (List.any txns1 (fun t => ((t.id == e.txnId) && t.pending))))) edits); (let parked2 := ((List.filter (fun p => (!(List.any toPark (fun e => (e.txnId == p.txnId))))) parked) ++ toPark : (List Edit)); (let txns2 := (List.filter (fun t => (!(List.contains removed t.id))) txns1); (let edits2 := (List.filter (fun e => (List.any txns2 (fun t => (t.id == e.txnId)))) edits); ({ accounts := accounts, txns := txns2, edits := edits2, parked := parked2, cursor := nextCursor } : Store))))))))))))
 
-/-- ts/findash/src/findash.ts:134:1 -/
+/-- ts/findash/src/findash.ts:172:1 -/
 def shownCents (t : Txn) (edits : (List Edit)) : Int :=
-  (let e := (List.find? (fun x => (x.txnId == t.id)) edits); (match e with | none => t.cents | some e => (if ((decide (e.share > (0 : Int))) && (decide (t.cents < (0 : Int)))) then (-e.share) else t.cents)))
+  (let e := (List.find? (fun x => (x.txnId == t.id)) edits); (match e with | none => t.cents | some e => (if ((decide (e.share > (0 : Int))) && (decide (t.cents < (0 : Int)))) then (if (decide (e.share < (-t.cents))) then (-e.share) else t.cents) else t.cents)))
 
-/-- ts/findash/src/findash.ts:149:1 -/
+/-- ts/findash/src/findash.ts:188:1 -/
 def applyRules (rules : (List Rule)) : RuleEdit :=
-  (let category : String := ""; (let excluded : Bool := false; (let ⟨category, excluded⟩ := List.foldl (fun (category, excluded) r => (let category := (if (r.category != "") then r.category else category); (let excluded := r.excluded; (category, excluded)))) (category, excluded) rules; ({ category := category, excluded := excluded } : RuleEdit))))
+  (let category : String := ""; (let excluded : Bool := false; (let ⟨category, excluded⟩ := List.foldl (fun (category, excluded) r => (let category := (if (r.category != "") then r.category else category); (let excluded := (excluded || r.excluded); (category, excluded)))) (category, excluded) rules; ({ category := category, excluded := excluded } : RuleEdit))))
 
-/-- ts/findash/src/findash.ts:162:1 -/
+/-- ts/findash/src/findash.ts:201:1 -/
 def investmentItems (items : (List Item)) (accounts : (List Account)) : (List Item) :=
-  (List.filter (fun i => (List.any accounts (fun a => (((a.itemId != "") && ((a.type == AType.brokerage) || (a.type == AType.retirement))) && (a.institution == i.institution))))) items)
+  (List.filter (fun i => (List.any accounts (fun a => (((a.itemId == i.id) && (!a.closed)) && ((a.type == AType.brokerage) || (a.type == AType.retirement)))))) items)
 
 end ts.findash

@@ -45,12 +45,18 @@ const txn = (id: string, account_id: string, amount: number, pending = 0, pendin
 test("Q1: reconnecting a bank does not count its money twice", async () => {
   const db = await freshDb();
   const { buildDashboard } = await src("dashboard.ts");
+  const sync = await src("plaid/sync.ts");
+  // what a sync records: the account belongs to its connection (fixed code only)
+  const link = (id: string, item: string) => sync.linkAccounts?.(db, item, [{ id, institution: "Chase", name: id, type: "checking" }]);
   plaidItem(db, "item-1", "Chase");
   account(db, "plaid-old", "Chase", "checking");
+  link("plaid-old", "item-1");
   snapshot(db, "2026-11-01T10:00:00Z", [["plaid-old", 1000]]);
-  db.prepare(`DELETE FROM plaid_items WHERE item_id = 'item-1'`).run(); // what DELETE /api/plaid/items/[id] does
+  sync.closeItemAccounts?.(db, "item-1"); // what DELETE /api/plaid/items/[id] does (fixed code)
+  db.prepare(`DELETE FROM plaid_items WHERE item_id = 'item-1'`).run();
   plaidItem(db, "item-2", "Chase"); // reconnect: Plaid issues new account ids
   account(db, "plaid-new", "Chase", "checking");
+  link("plaid-new", "item-2");
   snapshot(db, "2026-11-02T10:00:00Z", [["plaid-new", 1000]]);
   assert.equal(buildDashboard(db).net_worth, 1000, "the same $1,000 checking account is counted twice");
 });
@@ -134,18 +140,22 @@ test("Q7: the allocation adds up to total assets", async () => {
   // margin: $1,500 of stock against $500 borrowed (balance $1,000); checking overdrawn by $50
   db.prepare(`INSERT INTO holdings (snapshot_id, account_id, symbol, asset_class, quantity, value_usd) VALUES (?, 'brk', 'VTI', 'stocks', 5, 1500)`).run(s);
   const d = buildDashboard(db);
-  const alloc = d.allocation.reduce((t: number, a: { value_usd: number }) => t + a.value_usd, 0);
+  const alloc =
+    d.allocation.reduce((t: number, a: { value_usd: number }) => t + a.value_usd, 0) + (d.allocation_offset ?? 0);
   assert.equal(alloc, d.assets, `allocation $${alloc} vs assets $${d.assets}`);
 });
 
 // ── Q9: connections matched by institution name ─────────────────────────────────────────────
 test("Q9: only the connection that has investments is refreshed (billed per call)", async () => {
   const db = await freshDb();
-  const { investmentItems } = await src("plaid/sync.ts");
+  const { investmentItems, linkAccounts } = await src("plaid/sync.ts");
   plaidItem(db, "item-brokerage", "Chase");
   plaidItem(db, "item-card", "Chase");
   account(db, "plaid-inv", "Chase", "brokerage");
   account(db, "plaid-card", "Chase", "credit_card");
+  // what a sync records (fixed code only): each account belongs to its connection
+  linkAccounts?.(db, "item-brokerage", [{ id: "plaid-inv", institution: "Chase", name: "x", type: "brokerage" }]);
+  linkAccounts?.(db, "item-card", [{ id: "plaid-card", institution: "Chase", name: "x", type: "credit_card" }]);
   const ids = investmentItems(db).map((i: { item_id: string }) => i.item_id).sort();
   assert.deepEqual(ids, ["item-brokerage"], `refreshes ${ids.join(", ")}`);
 });
@@ -205,6 +215,11 @@ test("Q8 (refutation): float sums of cent amounts round to the exact total", asy
 });
 
 // ── model ≡ code (must PASS): the counterexamples were found on a faithful model ─────────────
+const hasClosed = async () => {
+  const db = await freshDb();
+  return db.prepare(`PRAGMA table_info(accounts)`).all().some((c: { name: string }) => c.name === "closed_at");
+};
+
 test("model ≡ code: net worth", async () => {
   const { buildDashboard } = await src("dashboard.ts");
   const types: M.AType[] = ["checking", "savings", "brokerage", "credit_card", "loan", "property"];
@@ -212,9 +227,11 @@ test("model ≡ code: net worth", async () => {
     const db = await freshDb();
     const accts: M.Account[] = [];
     for (let i = 0; i < 4; i++) {
-      const a = { id: `a${i}`, itemId: "", institution: "Bank", type: types[Math.floor(rnd() * types.length)] };
+      const closed = (await hasClosed()) && rnd() < 0.3;
+      const a = { id: `a${i}`, itemId: "", institution: "Bank", type: types[Math.floor(rnd() * types.length)], closed };
       accts.push(a);
       account(db, a.id, a.institution, a.type);
+      if (closed) db.prepare(`UPDATE accounts SET closed_at = '2026-12-01T00:00:00Z' WHERE id = ?`).run(a.id);
     }
     const bs: M.Balance[] = [];
     for (let s = 0; s < 4; s++) {
@@ -243,5 +260,79 @@ test("model ≡ code: rules (category, excluded)", async () => {
     const v = db.prepare(`SELECT category, excluded FROM v_txns WHERE id = 't1'`).get();
     const m = M.applyRules(rules);
     assert.deepEqual({ category: v.category ?? "", excluded: v.excluded === 1 }, m);
+  }
+});
+
+test("model ≡ code: allocation (+ offset) and assets", async () => {
+  const { buildDashboard } = await src("dashboard.ts");
+  const types: M.AType[] = ["checking", "savings", "brokerage", "retirement", "crypto", "credit_card", "property", "other"];
+  const classes: M.AClass[] = ["cash", "stocks", "crypto", "bonds", "other", "property"];
+  for (let k = 0; k < 150; k++) {
+    const db = await freshDb();
+    const curs: M.Cur[] = [];
+    const s = snapshot(db, "2026-11-01T10:00:00Z", []);
+    for (let i = 0; i < 3; i++) {
+      const type = types[Math.floor(rnd() * types.length)];
+      const cents = Math.round((rnd() * 2 - 0.5) * 1e5);
+      account(db, `a${i}`, "Bank", type);
+      db.prepare(`INSERT INTO balances (snapshot_id, account_id, balance_usd) VALUES (?, ?, ?)`).run(s, `a${i}`, cents / 100);
+      const positions: M.Pos[] = [];
+      for (let j = 0; j < Math.floor(rnd() * 3); j++) {
+        const cls = classes[Math.floor(rnd() * classes.length)];
+        const pc = Math.round(rnd() * 1e5);
+        positions.push({ cls, cents: BigInt(pc) });
+        db.prepare(
+          `INSERT INTO holdings (snapshot_id, account_id, symbol, asset_class, quantity, value_usd) VALUES (?, ?, ?, ?, 1, ?)`,
+        ).run(s, `a${i}`, `S${j}`, cls, pc / 100);
+      }
+      curs.push({ type, cents: BigInt(cents), positions });
+    }
+    const d = buildDashboard(db);
+    const slices = d.allocation.reduce((t: number, a: { value_usd: number }) => t + a.value_usd, 0);
+    assert.equal(BigInt(Math.round(d.assets * 100)), M.assets(curs));
+    assert.equal(BigInt(Math.round(slices * 100)), M.allocationTotal(curs));
+    assert.equal(BigInt(Math.round(d.allocation_offset * 100)), M.allocationOffset(curs));
+  }
+});
+
+test("model ≡ code: shown amount of a split charge (v_txns)", async () => {
+  const { applyTransactionChanges } = await src("plaid/apply.ts");
+  for (let k = 0; k < 150; k++) {
+    const db = await freshDb();
+    account(db, "acc", "Bank", "credit_card");
+    const cents = Math.round((rnd() * 2 - 1.5) * 1e4);
+    const share = Math.round(rnd() * 1.5e4);
+    applyTransactionChanges(db, [txn("t1", "acc", cents / 100)], [], []);
+    if (share > 0) db.prepare(`INSERT INTO txn_overrides (txn_id, my_share, source) VALUES ('t1', ?, 'manual')`).run(share / 100);
+    const v = db.prepare(`SELECT amount FROM v_txns WHERE id = 't1'`).get();
+    const t: M.Txn = { id: "t1", accountId: "acc", cents: BigInt(cents), pending: false, pendingId: "" };
+    const edits: M.Edit[] = share > 0 ? [{ txnId: "t1", note: "", share: BigInt(share) }] : [];
+    assert.equal(BigInt(Math.round(v.amount * 100)), M.shownCents(t, edits));
+  }
+});
+
+test("model ≡ code: investment refresh picks connections", async () => {
+  const { investmentItems } = await src("plaid/sync.ts");
+  const types: M.AType[] = ["brokerage", "retirement", "checking", "credit_card"];
+  for (let k = 0; k < 100; k++) {
+    const db = await freshDb();
+    const items: M.Item[] = [];
+    const accts: M.Account[] = [];
+    for (let i = 0; i < 3; i++) {
+      const it = { id: `item${i}`, institution: rnd() < 0.5 ? "Chase" : "Ally" };
+      items.push(it);
+      plaidItem(db, it.id, it.institution);
+    }
+    for (let j = 0; j < 4; j++) {
+      const it = items[Math.floor(rnd() * 3)];
+      const type = types[Math.floor(rnd() * types.length)];
+      const closed = rnd() < 0.25;
+      accts.push({ id: `plaid-${j}`, itemId: it.id, institution: it.institution, type, closed });
+      db.prepare(`INSERT INTO accounts (id, institution, name, type, item_id, closed_at) VALUES (?, ?, ?, ?, ?, ?)`).run(
+        `plaid-${j}`, it.institution, "x", type, it.id, closed ? "2026-12-01" : null);
+    }
+    const code = investmentItems(db).map((i: { item_id: string }) => i.item_id).sort();
+    const model = M.investmentItems(items, accts).map((i) => i.id).sort();
+    assert.deepEqual(code, model);
   }
 });

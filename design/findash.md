@@ -83,7 +83,9 @@ flowchart LR
   as cash; an account without holdings contributes its balance to its type's default class
   (checking and savings → cash, brokerage and retirement → stocks, crypto → crypto, property,
   vehicle and valuables → property, other → other). **(Q7)** The allocation always adds up to
-  total assets.
+  total assets: money borrowed against positions (margin) and overdrafts net against cash, and a
+  class that nets below zero (which a chart can't draw) is reported as a separate offset, so the
+  slices plus the offset equal total assets.
 - **Hand-entered assets and loans** are ordinary accounts whose ids start with `manual-`. Saving
   a value adds a snapshot (so history keeps old values); the value must be between $0 and $1B.
   Deleting one removes it and its whole history, including from past net worth.

@@ -1,5 +1,9 @@
 # maxly/finance-dashboard @ c972b68 — bugs found with PDD
 
+**Update 2026-12-02:** all 8 fixed on branch `pdd/design-and-fixes` (b583405) with regression tests
+(`test/fixes.test.ts`); the rules are proven on a model of the fixed code (`proofs/Proofs/Findash.lean`)
+and the harness passes 15/15 on that branch. Gaps: `notes/verification-gaps.md`.
+
 Status: 2026-12-02. Design: `design/findash.md` (revised with the owner: server-side multi-user
 service, Coinbase via its API). Method, per suspected bug:
 
