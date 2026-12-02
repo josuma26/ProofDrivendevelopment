@@ -11,5 +11,6 @@ import Spec.Fixmat
 import Spec.Ledger
 import Spec.Philosophers
 import Spec.Prelude
+import Spec.Regexdemo
 import Spec.Rover
 import Spec.Store

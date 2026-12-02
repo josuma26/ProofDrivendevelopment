@@ -1,0 +1,1 @@
+{ "name": "regexdemo", "version": "0.1.0", "private": true, "type": "module", "description": "pdd-ts regex subset: parsers in the style of finance-dashboard (forms.ts, p2p.ts)." }

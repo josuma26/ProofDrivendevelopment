@@ -9,5 +9,6 @@ import Proofs.Fixmat
 import Proofs.Ledger
 import Proofs.Philosophers
 import Proofs.Prelude
+import Proofs.Regexdemo
 import Proofs.Rover
 import Proofs.Store

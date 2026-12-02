@@ -1,5 +1,5 @@
 {
- "_comment": "Provability registry: what pdd-ts supports. Each blocker kind found by provability.mjs maps to a framework feature (status: supported | planned | none) and a refactoring recipe (.agents/skills/provable-refactor/references/recipes.md). Update `status` when the framework gains a feature; the report then reclassifies code automatically.",
+ "_comment": "Provability registry: what pdd-ts supports. Each blocker kind found by provability.mjs maps to a framework feature (status: supported = translates as written | available = the framework has a replacement, a mechanical recipe switches to it | planned | none) and a refactoring recipe (.agents/skills/provable-refactor/references/recipes.md). Update `status` when the framework gains a feature; the report then reclassifies code automatically.",
  "blockers": {
   "number": {
    "feature": "safe-integer number / Cents",
@@ -33,18 +33,18 @@
   },
   "time": {
    "feature": "dates prelude (ts/prelude: LocalDate, Instant, explicit offset)",
-   "status": "supported",
+   "status": "available",
    "recipe": "R5 inject-time",
    "mechanical": true
   },
   "regex": {
-   "feature": "regex subset",
-   "status": "planned",
+   "feature": "regex subset (PDD.Regex: verified derivative matcher; .test on literals / top-level consts)",
+   "status": "supported",
    "recipe": "R6 regex-subset",
    "mechanical": false
   },
   "strings": {
-   "feature": "string prelude (PDD.Str: trim, case (ASCII), includes, split, slice, padStart, templates, String(n))",
+   "feature": "string prelude (PDD.Str): trim, toLowerCase/UpperCase (ASCII), startsWith/endsWith/includes, split(literal), slice/padStart (literal indices), templates, String(n)",
    "status": "supported",
    "recipe": "R6 regex-subset",
    "mechanical": false
@@ -132,6 +132,18 @@
    "status": "none",
    "recipe": "shell",
    "mechanical": false
+  },
+  "strings-other": {
+   "feature": "other string APIs (replace, match, localeCompare, normalize, indexOf, charCodeAt, JSON, Number/parseInt)",
+   "status": "none",
+   "recipe": "R6 regex-subset",
+   "mechanical": true
+  },
+  "regex-other": {
+   "feature": "regexes outside the subset (\\\\b, lookaround, backreferences, g/y/m/s/u flags)",
+   "status": "none",
+   "recipe": "R6 regex-subset",
+   "mechanical": true
   }
  },
  "shell": [

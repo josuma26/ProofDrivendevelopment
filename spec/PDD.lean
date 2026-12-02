@@ -6,4 +6,5 @@ import PDD.LTS
 import PDD.Live
 import PDD.DB
 import PDD.Str
+import PDD.Regex
 import PDD.LTSExec

@@ -16,6 +16,7 @@
 import ts from "typescript";
 import fs from "node:fs";
 import path from "node:path";
+import { parseRegex } from "./regex.mjs";
 
 const args = process.argv.slice(2);
 const opt = (k) => (args.includes(k) ? args[args.indexOf(k) + 1] : undefined);
@@ -23,6 +24,7 @@ const root = path.resolve(args[0] ?? ".");
 const srcDirs = (opt("--src") ?? "src").split(",").map((d) => path.join(root, d));
 const assumePlanned = args.includes("--assume-planned");
 const registry = JSON.parse(fs.readFileSync(new URL("./features.json", import.meta.url), "utf8"));
+// "available" means the framework has a replacement but the code must switch to it (a recipe)
 const supported = (k) => {
   const s = registry.blockers[k]?.status;
   return s === "supported" || (assumePlanned && s === "planned");
@@ -74,6 +76,8 @@ const SQL_RE = /^\s*(SELECT|INSERT|UPDATE|DELETE|WITH|CREATE|DROP|ALTER|PRAGMA)\
 const IO_MODULES = new Set(["fs", "node:fs", "fs/promises", "node:fs/promises", "child_process", "node:child_process", "node:crypto", "crypto", "net", "http", "https", "node:http", "node:https", "path", "node:path", "os", "node:os"]);
 const MUTATING = new Set(["push", "pop", "shift", "unshift", "splice", "sort", "reverse", "fill", "copyWithin", "set", "delete", "add", "clear"]);
 const STRING_METHODS = new Set(["toLowerCase", "toUpperCase", "trim", "trimStart", "trimEnd", "split", "slice", "substring", "substr", "padStart", "padEnd", "startsWith", "endsWith", "localeCompare", "normalize", "charAt", "charCodeAt", "indexOf", "lastIndexOf", "repeat", "concat", "at"]);
+// what PDD.Str implements (anything else on a string is "strings-other")
+const STRING_SUPPORTED = new Set(["toLowerCase", "toUpperCase", "trim", "split", "slice", "padStart", "startsWith", "endsWith", "includes", "toString"]);
 const FLOAT_MATH = new Set(["round", "floor", "ceil", "sqrt", "pow", "log", "exp", "trunc", "sign", "max", "min", "abs", "hypot"]);
 const DATE_METHODS = /^(get|set)(UTC)?(FullYear|Month|Date|Day|Hours|Minutes|Seconds|Milliseconds|Time|TimezoneOffset)$|^to(ISO|LocaleDate|LocaleTime|Locale|UTC|Date|Time)String$|^valueOf$/;
 
@@ -111,7 +115,12 @@ for (const f of fns) {
       case ts.SyntaxKind.ThrowStatement: case ts.SyntaxKind.TryStatement: add("exceptions", n); break;
       case ts.SyntaxKind.WhileStatement: case ts.SyntaxKind.DoStatement: case ts.SyntaxKind.ForStatement: case ts.SyntaxKind.ForInStatement:
       case ts.SyntaxKind.BreakStatement: case ts.SyntaxKind.ContinueStatement: case ts.SyntaxKind.LabeledStatement: add("loops", n); break;
-      case ts.SyntaxKind.RegularExpressionLiteral: add("regex", n); break;
+      case ts.SyntaxKind.RegularExpressionLiteral: {
+        let inSubset = true;
+        try { parseRegex(n.text); } catch { inSubset = false; }
+        add(inSubset ? "regex" : "regex-other", n);
+        break;
+      }
       case ts.SyntaxKind.NullKeyword: add("nullable", n); break;
       case ts.SyntaxKind.NonNullExpression: add("nullable", n); break;
       case ts.SyntaxKind.ThisKeyword: case ts.SyntaxKind.ClassDeclaration: case ts.SyntaxKind.ClassExpression: add("oop", n); break;
@@ -137,7 +146,10 @@ for (const f of fns) {
     if (ts.isPrefixUnaryExpression(n) || ts.isPostfixUnaryExpression(n)) {
       if (n.operator === ts.SyntaxKind.PlusPlusToken || n.operator === ts.SyntaxKind.MinusMinusToken) add("mutation", n);
     }
-    if (ts.isNumericLiteral(n)) add("number", n);
+    // integer literals as string indices (s.slice(0, 4), padStart(2, "0")) are in the subset
+    const idxArg = (x) => ts.isCallExpression(x.parent) && x.parent.arguments.includes(x) && ts.isPropertyAccessExpression(x.parent.expression)
+      && ["slice", "padStart"].includes(x.parent.expression.name.text) && isStringType(checker.getTypeAtLocation(x.parent.expression.expression));
+    if (ts.isNumericLiteral(n) && !(idxArg(n) && /^\d+$/.test(n.text))) add("number", n);
     if (ts.isNewExpression(n)) {
       const c = n.expression.getText();
       if (c === "Date") add("time", n);
@@ -154,8 +166,9 @@ for (const f of fns) {
       else if (/^Math\./.test(text) && FLOAT_MATH.has(text.slice(5))) add("float-math", n);
       if (/^(Date)\.(now|parse|UTC)$/.test(text)) add("time", n);
       if (/^console\./.test(text) || text === "fetch" || text === "require") add("io", n);
-      if (text === "JSON.parse" || text === "JSON.stringify") add("strings", n);
-      if (text === "Number" || text === "parseInt" || text === "parseFloat" || text === "String") add("strings", n);
+      if (text === "JSON.parse" || text === "JSON.stringify") add("strings-other", n);
+      if (text === "Number" || text === "parseInt" || text === "parseFloat") add("strings-other", n);
+      if (text === "String") add("strings", n);
       for (const a of n.arguments) if ((ts.isStringLiteral(a) || ts.isNoSubstitutionTemplateLiteral(a) || ts.isTemplateExpression(a)) && SQL_RE.test(a.getText().slice(1))) add("sql", n);
       if (ts.isPropertyAccessExpression(callee)) {
         const m = callee.name.text, rt = checker.getTypeAtLocation(callee.expression), rts = typeStr(callee.expression);
@@ -163,8 +176,8 @@ for (const f of fns) {
         if (["run", "all", "get", "iterate"].includes(m) && /Statement/.test(rts)) add("sql", n);
         if (MUTATING.has(m) && (checker.isArrayType(rt) || /^(Map|Set)</.test(rts))) add("mutation", n);
         if (/^(Map|Set|ReadonlyMap|ReadonlySet)</.test(rts)) add("collections", n);
-        if (isStringType(rt) && (STRING_METHODS.has(m) || ["replace", "replaceAll", "match", "matchAll", "search"].includes(m))) {
-          add("strings", n);
+        if (isStringType(rt) && (STRING_METHODS.has(m) || ["replace", "replaceAll", "match", "matchAll", "search", "includes"].includes(m))) {
+          add(STRING_SUPPORTED.has(m) ? "strings" : "strings-other", n);
           if (n.arguments.some((a) => ts.isRegularExpressionLiteral(a))) add("regex", n);
         }
         if (m === "test" || m === "exec") { if (ts.isRegularExpressionLiteral(callee.expression) || /RegExp/.test(rts)) add("regex", n); }
