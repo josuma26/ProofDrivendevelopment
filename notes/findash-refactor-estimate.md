@@ -1,0 +1,53 @@
+# finance-dashboard: how big is the refactor toward proving the code itself?
+
+Measured 2026-12-02 with `tools/pdd provability` on branch `pdd/design-and-fixes` (b583405), after
+the framework gained dates, strings, regex, effects and SQL (TP.3–TP.6). Full report:
+`notes/findash-provability.md`. Numbers are lines of code in `src/` (comments and blanks excluded).
+
+## Where the code is
+| | Lines | |
+|---|---|---|
+| UI (React/JSX) | 4,890 | trusted presentation; only money logic should move out of it |
+| Business logic | 5,423 | the target: `lib/`, actions, API routes |
+| of which provable as is | 94 | |
+
+## Staged estimate (cumulative recipes; `--assume`)
+| Stage | Recipes applied | Provable business logic |
+|---|---|---|
+| S0 | framework only | 94 lines (2%) |
+| S1 | + R1 money as `bigint` cents | 203 (4%) |
+| S2 | + R10 null→undefined, R11 parse-don't-cast, R12 small syntax | 482 (9%) |
+| S3 | + R5 inject time, R7 loops as folds, R8 maps as keyed lists | 897 (17%) |
+| S4 | + R2 SQL into named queries (pdd-sql), R6 strings/regex, R9 format at the edge | **3,545 (65%)** |
+| S5 | + R3 decisions out of I/O | 3,572 (66%) |
+
+What stays after S5: ~1,100 lines in two orchestrators (`advisor/facts.ts#buildFacts` 641,
+`drill/index.ts#runDrill` 412) that interleave many queries with logic — they need to be split
+(R3) into "load" + pure "compute" functions — plus ~750 lines of genuine shell (routes, server
+actions, Plaid/market I/O) that stays trusted and thin.
+
+## What this says
+- **Every function needs several recipes.** A function is provable only when *all* its blockers
+  are gone, so the curve is flat until the common blockers are all removed (S1–S3), then jumps
+  at S4, when inline SQL moves into named queries: almost every `lib/` function reads the
+  database inline.
+- **R1 (cents) touches the most code (158 functions)** but alone unlocks little; it is the
+  prerequisite for everything else and the natural first step of the server move (integer cents
+  in the schema too).
+- **R2 (SQL into queries.sql) is the biggest single unlock** and also what makes the server
+  version's isolation provable (every query scoped by user, checked by pdd-sql).
+- **Mechanical vs. design work:** R10–R12, R5, R7–R9 are mechanical (an agent with the
+  provable-refactor skill, behind pinned-behaviour tests). R1 and R2 need design decisions with
+  the owner (schema types, query boundaries). R3 on `buildFacts`/`runDrill` is real redesign.
+- **Extractable ≠ proven.** S4 code can be extracted and conformance-checked; proving its rules
+  also needs the proof libraries for effects (G15) and SQL (G16), and the pdd-sql ↔ pdd-ts
+  bridge (G17).
+
+## Suggested order (with the server move)
+1. Core package `src/core/` + R1 cents + R10–R12 on `lib/budget`, `lib/dashboard`, `lib/plaid/map`
+   (where the 8 bugs were).
+2. R2: schema in integer cents with `user_id`; queries.sql for dashboard, sync, rules, budgets
+   (pdd-sql checks each); the G17 bridge so core code calls queries through a port.
+3. R3: `syncItem` → `planSync` + `applyPlan` (effects); `buildFacts`/`runDrill` → load + compute.
+4. Prove: Q1–Q10 directly on the extracted core (today they are proven on a model), then the
+   server's isolation rules per query.

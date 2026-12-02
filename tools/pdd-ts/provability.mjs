@@ -3,6 +3,7 @@
 // proven as the code that runs (pdd-ts), what blocks the rest, and how much refactoring it takes.
 //
 //   node provability.mjs <projectDir> [--src <dir,dir>] [--md out.md] [--json out.json] [--assume-planned]
+//                        [--assume kind,kind]   (what-if: treat these blockers as removed by a recipe)
 //
 // For every function (declarations, const arrows, methods) it finds BLOCKERS (constructs outside
 // the pdd-ts subset: `number`, SQL, I/O, time, regex, mutation, …), each mapped by features.json to
@@ -25,9 +26,11 @@ const srcDirs = (opt("--src") ?? "src").split(",").map((d) => path.join(root, d)
 const assumePlanned = args.includes("--assume-planned");
 const registry = JSON.parse(fs.readFileSync(new URL("./features.json", import.meta.url), "utf8"));
 // "available" means the framework has a replacement but the code must switch to it (a recipe)
+// --assume a,b: treat these blocker kinds as removed (what-if: "after recipe R1", …)
+const assumed = new Set((opt("--assume") ?? "").split(",").filter(Boolean));
 const supported = (k) => {
   const s = registry.blockers[k]?.status;
-  return s === "supported" || (assumePlanned && s === "planned");
+  return assumed.has(k) || s === "supported" || (assumePlanned && s === "planned");
 };
 const SHELL = new Set(registry.shell);
 
