@@ -21,12 +21,26 @@ aggregate() {
 aggregate
 crates=("$@"); if [ ${#crates[@]} -eq 0 ] && [[ $cmd == check || $cmd == extract ]]; then
   # crates marked NOEXTRACT (thread runtimes, …) are outside Aeneas' subset; tested by runtime-test
-  crates=($(for c in $(ls "$ROOT/rust"); do [ -e "$ROOT/rust/$c/NOEXTRACT" ] || echo "$c"; done)); fi
+  crates=($(for c in $(ls "$ROOT/rust"); do [ -e "$ROOT/rust/$c/NOEXTRACT" ] || echo "$c"; done; [ -d "$ROOT/ts" ] && ls "$ROOT/ts")); fi
 
 camel() { echo "$1" | awk -F_ '{for(i=1;i<=NF;i++) printf toupper(substr($i,1,1)) substr($i,2)}'; }
 
+# Backend for TypeScript packages (ts/<pkg>): the pdd-ts subset translator, validated on every
+# extraction by a differential test (the same random inputs run in Node and evaluated in Lean).
+extract_ts() {
+  local c=$1 mod; mod=$(camel "$c")
+  [ -d "$ROOT/tools/pdd-ts/node_modules/typescript" ] || (cd "$ROOT/tools/pdd-ts" && npm install --silent)
+  echo "▶ extract ts/$c → gen/Gen/TS/$mod.lean (pdd-ts)"
+  (cd "$ROOT" && node tools/pdd-ts/ts2lean.mjs "ts/$c" "Gen.TS.$mod" --conform 40 >/dev/null) || { echo "✖ pdd-ts rejected ts/$c (see above)"; return 1; }
+  (cd "$ROOT" && lake build "Gen.TS.$mod" "Gen.TS.${mod}Testing" >/dev/null 2>&1) || { echo "✖ generated Lean for ts/$c does not build (translator bug)"; return 1; }
+  local out; out=$(cd "$ROOT" && lake env lean ".lake/ts-conform/$mod.lean" 2>&1 | grep -v "module system" || true)
+  if [ -n "$out" ]; then echo "$out" | head -20; echo "✖ ts/$c: Node and the extracted Lean disagree (translator bug)"; return 1; fi
+  echo "  ✔ conformance: Node ≡ Lean on $(grep -c '^#guard' "$ROOT/.lake/ts-conform/$mod.lean") random cases"
+}
+
 extract() {
   local c=$1 mod deps opaque=() d
+  if [ -d "$ROOT/ts/$c" ]; then extract_ts "$c"; return; fi
   mod=$(camel "$c")
   # sibling crates this crate depends on (path = "../x"): kept opaque, and linked to their own
   # verified extraction (Gen.X) instead of being re-extracted or left as axioms
@@ -81,6 +95,10 @@ case $cmd in
     python3 "$ROOT/tools/pdd_falsify.py" ${crates[@]+"${crates[@]}"} ;;
   diagrams)
     python3 "$ROOT/tools/pdd_diagrams.py" ${crates[@]+"${crates[@]}"} ;;
+  conform)
+    # tier C (JVM): vectors from the Lean model replayed by each module's JUnit test
+    mods=("$@"); [ ${#mods[@]} -eq 0 ] && mods=($(ls "$ROOT/kotlin" 2>/dev/null))
+    rc=0; for m in "${mods[@]}"; do python3 "$ROOT/tools/pdd_conform.py" "$m" || rc=1; done; exit $rc ;;
   impact) python3 "$ROOT/tools/pdd_watch.py" impact "$@" ;;
   propagate)
     if [ "${2:-}" = "--done" ]; then python3 "$ROOT/tools/pdd_watch.py" done "$1"
@@ -119,6 +137,7 @@ usage: pdd <cmd>
   reject doc#Rn "why" [--by WHO]              reject a spec (spec-writer revises)
   pending [doc]        approved-but-unproven specs (lean-prover work queue)
   panics               panic paths in extracted code vs requirements (coverage gaps)
+  conform [module…]    tier C: replay Lean-model vectors against kotlin/<module> (JUnit)
   impact <doc>         design edit → changed clauses → affected reqs; writes design/<doc>.changes.md
   propagate <doc> [--done]  after re-derivation: containment check, falsify, review/prove list
   watch [doc…] [--agent CMD]  re-run impact on every design edit (optionally run an agent + propagate)

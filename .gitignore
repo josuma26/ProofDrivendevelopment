@@ -2,3 +2,5 @@
 rust/*/target/
 *.llbc
 __pycache__/
+node_modules/
+kotlin/*/target/

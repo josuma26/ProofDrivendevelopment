@@ -152,3 +152,13 @@ see `proofs/Proofs/Fixmat.lean`:
   holder of my resource waits for a strictly higher one.
 - A per-actor "what a step does to `k`" lemma (`step_phase`: unchanged or `k`'s own move) makes
   every `hstep` a 4-line `rcases`. Rover R22 (E-stop eventually handled) was a 15-line `wf1`.
+
+## TypeScript code (pdd-ts, `Gen.TS.*`)
+- Extracted functions are plain total Lean (`List.foldl/filter/map/any`, `Int`, `Bool`): no
+  `step`/`Result`. Specs are equations; prove them with list induction and `simp`.
+- `reduce((s, x) => s + f x, 0n)` becomes `List.foldl`: first rewrite with a lemma
+  `foldl (fun s a => s + f a) c xs = c + (xs.map f).sum` (induction generalizing `c`).
+- `const` bindings arrive as `have`s: `dsimp only [f]` zeta-reduces them (`show` won't match).
+- Bool vs Prop: state `x = true ↔ P` bridge lemmas (`isLiability_iff`, `touched_iff`) and a
+  membership characterisation (`mem_applySync`) once, then every requirement is a few `rcases`.
+- `==` on `String` vs `decide (=)`: `cases h : (a == b) <;> simp_all` (plain `simp` can loop).

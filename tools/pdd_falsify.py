@@ -101,6 +101,7 @@ def run_batch(doc, mod, reqs, phase, n, timeout, startup=900):
         prog.write_text("")
         f = OUT / f"{doc}_{phase}.lean"
         f.write_text(f"import {mod}\nimport PDD.Exec\nimport PDD.LTSExec\nopen Aeneas Aeneas.Std PDD.Falsify\n"
+                     + ts_header(mod) +
                      "set_option synthInstance.maxSize 4096\n"
                      "set_option synthInstance.maxHeartbeats 400000\n"
                      + matrix_header(mod)
@@ -186,6 +187,11 @@ MAIN = {}
 TRIVIAL_PASS = {}
 
 FZ = ROOT / ".lake" / "falsify" / "results.json"
+
+def ts_header(mod):
+    """Specs about pdd-ts code: small-biased Int and a small String pool (ids collide)."""
+    src = ROOT / "spec" / (mod.replace(".", "/") + ".lean")
+    return "open PDD.Falsify.Data\n" if src.exists() and "import Gen.TS." in src.read_text() else ""
 
 def main(args):
     n, timeout, allflag = 300, 90, "--all" in args

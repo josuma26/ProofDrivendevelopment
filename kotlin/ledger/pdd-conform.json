@@ -1,0 +1,12 @@
+{
+  "comment": "Tier C: vectors from the Lean model (the proven ts/ledger extraction) replayed against this Kotlin port",
+  "lean_import": "Gen.TS.LedgerTesting",
+  "open": "ts.ledger",
+  "json_types": ["AccountType", "Account", "Txn"],
+  "cases": 200,
+  "functions": [
+    {"name": "netWorthCents", "args": ["List Account"]},
+    {"name": "spendingCents", "args": ["List Txn", "String"]},
+    {"name": "applySync", "args": ["List Txn", "List Txn", "List Txn", "List String"]}
+  ]
+}

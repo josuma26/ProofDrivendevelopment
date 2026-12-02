@@ -46,3 +46,11 @@ small values and include edge cases (empty-ish, max values, duplicates).
 - Probe disputed readings: write the literal reading as a temporary `@[req]`, run
   `tools/pdd falsify <doc> --all`, put the counterexample in the ambiguity question, then delete
   the probe.
+
+## TypeScript code (pdd-ts)
+- Specs talk about `ts.<pkg>.f` directly (plain functions); `import Gen.TS.<Pkg>Testing` so
+  falsify has generators (derived `Arbitrary`, small `Int`/`String` pools so ids collide).
+- Write list properties as bounded quantifiers `∀ t ∈ xs, …` (decided over the list) and state
+  models differently from the code (a sum of signed balances, not "assets − liabilities"), or
+  the proof is trivial and the spec adds nothing.
+- Validate with planted bugs in the `.ts` source (`tools/pdd extract <pkg>` then falsify).

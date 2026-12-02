@@ -1,0 +1,2 @@
+{ "name": "ledger", "version": "0.1.0", "private": true, "type": "module",
+  "description": "Finance-app core preview (M7): net worth, spending, Plaid-style sync reconciliation. pdd-ts subset." }

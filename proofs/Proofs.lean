@@ -4,5 +4,6 @@ import Proofs.Cmdlink
 import Proofs.DijkstraPrecise
 import Proofs.Factorial
 import Proofs.Fixmat
+import Proofs.Ledger
 import Proofs.Philosophers
 import Proofs.Rover

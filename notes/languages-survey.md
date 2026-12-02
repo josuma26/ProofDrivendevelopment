@@ -77,3 +77,11 @@ language in the backend.
 Each backend provides: `extract(pkg) → Lean module`, `throw/panic sites`, `call graph`, `spans`,
 and optionally `conform(pkg)` (differential check of the extractor). `tools/pdd` dispatches by
 directory: `rust/<crate>` (Aeneas), `ts/<pkg>` (pdd-ts), `kotlin/<module>` (conformance only).
+
+## 5. Status (2026-12-01)
+- pdd-ts v0 built (`tools/pdd-ts/ts2lean.mjs`) and used on `ts/ledger`: 11/11 proven; the
+  Node≡Lean differential check runs on every extraction (240 cases) and caught an enum-narrowing
+  translation bug during development (`t === "credit" || t === "loan"`: TypeScript narrows `t`
+  and drops the alias, so the second literal was emitted as a plain string).
+- Kotlin tier C built (`tools/pdd conform`): `kotlin/ledger` conforms on 600 Lean-generated
+  vectors (amounts up to ±2⁷⁰, which also guards against a `Long` port).

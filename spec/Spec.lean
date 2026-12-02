@@ -6,5 +6,6 @@ import Spec.DijkstraPrecise
 import Spec.DijkstraVague
 import Spec.Factorial
 import Spec.Fixmat
+import Spec.Ledger
 import Spec.Philosophers
 import Spec.Rover

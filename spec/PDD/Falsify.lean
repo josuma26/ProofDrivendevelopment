@@ -94,4 +94,20 @@ scoped instance (priority := high) smallI (ty : IScalarTy) : Arbitrary (IScalar 
   ⟨(Gen.choose Nat 0 30 (by omega)).map fun n => ⟨BitVec.ofInt _ ((n.1 : Int) - 15)⟩⟩
 end Small
 
+/-! Data generators for code from value-oriented languages (pdd-ts): exact integers biased to
+small values (cents), and strings from a small pool so ids/categories collide often (otherwise
+"removed id hits a transaction" would almost never be tested). Opened by the generated
+`Gen.TS.<Pkg>Testing` modules before deriving `Arbitrary`, and by falsify for TS docs. -/
+namespace Data
+def strPool : List String := ["", "a", "b", "c", "acc-1", "acc-2", "food", "rent"]
+scoped instance (priority := high) smallInt : Arbitrary Int :=
+  ⟨do let k ← Gen.chooseNat
+      match k % 10 with
+      | 0 => pure ((2 : Int) ^ 70 + k)               -- beyond 64 bits: bigint is exact
+      | 1 => pure (-((2 : Int) ^ 70) - k)
+      | _ => (Gen.choose Nat 0 40 (by omega)).map fun n => (n.1 : Int) - 20⟩
+scoped instance (priority := high) smallString : Arbitrary String :=
+  ⟨(Gen.choose Nat 0 (strPool.length - 1) (by decide)).map fun n => strPool.getD n.1 ""⟩
+end Data
+
 end PDD.Falsify

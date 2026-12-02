@@ -174,6 +174,27 @@ partial def decidify (e : Expr) (afterHyp : Bool := false) : MetaM Expr := do
       if afterHyp then
         let w ← wrap e
         if w != e then return w
+      -- a bounded quantifier `∀ x, x ∈ l → P x` (l not mentioning x) ranges over a list, not
+      -- over random samples: decide it as a whole (`List.decidableBAll`)
+      -- (normalisation may have moved other hypotheses in front: the membership is moved back
+      -- to the front, which is equivalent since the hypotheses are independent propositions)
+      let memWrap? ← withLocalDecl n bi t fun x => do
+        let mut body := b.instantiate1 x
+        let mut hs : Array Expr := #[]
+        while body.isForall && !body.bindingBody!.hasLooseBVars do
+          if !(← isProp body.bindingDomain!) then break
+          hs := hs.push body.bindingDomain!
+          body := body.bindingBody!
+        let isMem (h : Expr) : Bool := h.isAppOf ``Membership.mem && h.getAppNumArgs ≥ 5 &&
+          h.appArg! == x && !h.appFn!.appArg!.containsFVar x.fvarId!
+        match hs.findIdx? isMem with
+        | some i =>
+          let inner := (hs.eraseIdx! i).foldr (fun h acc => mkForall `h .default h acc) body
+          let e' ← mkForallFVars #[x] (mkForall `hm .default hs[i]! inner)
+          let w ← wrap e'
+          return if w != e' then some w else none
+        | none => return none
+      if let some w := memWrap? then return w
       withLocalDecl n bi t fun x => do mkForallFVars #[x] (← decidify (b.instantiate1 x) afterHyp)
     else wrap e
   | _ => wrap e

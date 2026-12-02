@@ -50,7 +50,7 @@ flowchart LR
 - Retention after unlink; account sharing between household members?
 
 ## Prerequisites in the framework (tracked in TASKS M7)
-- pdd-ts backend (tier P for TS) — started 2026-12-01 with `ts/ledger`, a preview of the core.
-- Conformance runner for Kotlin (tier C), in case Kotlin is chosen.
+- pdd-ts backend (tier P for TS) — v0 done 2026-12-01: `ts/ledger` (net worth, spending, sync reconciliation) 11/11 proven. v1 needs (T7.0b): division with explicit zero handling, optional values, generics, imports.
+- Conformance runner for Kotlin (tier C) — done: `kotlin/ledger` conforms to the same model. If Kotlin is chosen, the core stays tier C unless a Kotlin subset extractor is built.
 - Database/state modelling: tables as finite maps in Lean, queries as functions; tenant isolation
   as an invariant.

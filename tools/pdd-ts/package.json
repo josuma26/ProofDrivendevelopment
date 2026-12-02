@@ -1,0 +1,9 @@
+{
+  "name": "pdd-ts",
+  "version": "0.1.0",
+  "private": true,
+  "description": "PDD backend: strict pure TypeScript subset -> Lean 4 (shallow embedding)",
+  "type": "module",
+  "bin": { "ts2lean": "ts2lean.mjs" },
+  "dependencies": { "typescript": "^5.9.0" }
+}

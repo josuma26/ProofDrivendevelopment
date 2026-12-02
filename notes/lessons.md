@@ -294,3 +294,16 @@ precise went from >90 min to 87 s, and fixmat runs 18 obligations in 20 s.
   Order: current file (hash unchanged = format-only edit) → local snapshot → git history.
 - Scope matters for speed: falsifying only the edited doc's changed specs took a propagate run
   from 6.5 min to ~1 min.
+
+## 13. Second and third languages (pdd-ts, Kotlin tier C)
+- **A value-oriented subset makes the Lean side trivial.** No `Result` monad, no loops: specs are
+  equations about plain functions, and the 11 ledger proofs took ~150 lines.
+- **Differential-test the translator, always.** Node vs Lean on random inputs is cheap (6 s) and
+  caught a real translator bug (TypeScript's narrowing drops type aliases) on the first run.
+- **Choose exact semantics and reject the rest**: bigint ↦ ℤ is exact; `number`, `/`, `.length`,
+  `reduce` without init, `===` on objects are rejected with a reason rather than approximated.
+- **Generators must make collisions likely**: random strings never collide, so "a removed id hits
+  a stored transaction" was untested until strings came from a small pool.
+- **Falsify fix**: `∀ t ∈ result, …` was sampled (t random → precondition never holds); bounded
+  quantifiers are now decided over the list.
+- **Tier C needs the same discipline as tier P**: a planted bug must fail it (79/600 mismatches).

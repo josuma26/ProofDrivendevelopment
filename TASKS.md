@@ -68,6 +68,7 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · 🔒 blocked on approva
 
 ## Follow-ups (post-MVP)
 - [x] TR.2 `tools/pdd approve` takes several requirement ids/docs in one call (one report rebuild); unknown ids are reported
+- [x] TF.4 Falsify: bounded quantifiers `∀ x ∈ l, …` are decided over the list instead of sampling x (also when normalisation reorders hypotheses)
 - [x] TF.3 UNTESTABLE on a `kind: assumption` requirement is shown as expected (review + report)
 - [x] TF.2 Falsify verdicts persist (.lake/falsify/results.json, keyed by spec hash); review shows them (⚠ NOT TESTED / never run / stale), report counts approved-but-untested obligations (currently 14: relational steps and refinement statements)
 - [x] TR.1 Approval hashes cover the definitions a statement depends on (transitively within the spec namespace); today editing `Step`/`system` does not invalidate approvals of invariants about them (found in cmdlink review, F5) — lessons-driven, see notes/lessons.md
@@ -85,17 +86,18 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · 🔒 blocked on approva
 
 
 ## M7 — Finance app (long-term goal; tracking note: notes/finance-app.md)
-- [ ] T7.0 Prerequisites: pdd-ts (R2.6), DB-state modelling (tables as finite maps, tenant isolation invariant), Kotlin tier C (R2.7) if Kotlin is chosen
+- [~] T7.0 Prerequisites: pdd-ts (R2.6) ✔, Kotlin tier C (R2.7) ✔; DB-state modelling (tables as finite maps, tenant isolation invariant) still open
+- [ ] T7.0b pdd-ts v1 for the app: `number`-free division with explicit zero handling, `T | undefined` → Option, generics, simple `for…of` folds, recursion with a measure, cross-file imports
 - [ ] T7.1 Design docs (component + state diagrams): verified core, Plaid item lifecycle, sync protocol, security; elicitation of the open questions
 - [ ] T7.2 Verified core in TS: money, net worth, transaction views, sync reconciliation, authz policy
 - [ ] T7.3 Trusted shell: HTTP API, Plaid client, Postgres with encrypted tokens; integration + mutant tests
 - [ ] T7.4 Security review (threat model ↔ requirements), README section
 
 ## Round 2 (post-MVP, see PLAN §9 — not started)
-- [ ] R2.1 Backend adapter interface in tools/pdd (extract, panic sites, call graph, spans) — dispatch by rust/ ts/ kotlin/
+- [x] R2.1 Backend dispatch in tools/pdd by directory: rust/ (Aeneas), ts/ (pdd-ts), kotlin/ (conform). (Call-graph conformance for TS: callgraph JSON emitted, not yet wired into `diagrams --code`)
 - [x] R2.2 Languages survey (notes/languages-survey.md): TS → tier P via own `pdd-ts` subset extractor; Kotlin/Java → tier C (conformance vs. Lean model) now
-- [ ] R2.6 pdd-ts v0: TS strict pure subset → Lean (bigint=ℤ, no `number`), differential check Node vs Lean, `ts/ledger` demo through the full pipeline
-- [ ] R2.7 Kotlin conformance runner: Lean model → test vectors → JUnit
+- [x] R2.6 pdd-ts v0 (tools/pdd-ts/ts2lean.mjs): subset → Lean + testing companion (derived Arbitrary, small Int/String pools), Node≡Lean check on every extract, rejections with reasons. `ts/ledger` through the full pipeline: 11/11 proven, falsify catches planted bugs
+- [x] R2.7 Kotlin tier C: `tools/pdd conform` (pdd-conform.json → Lean vectors → JUnit/Jackson); kotlin/ledger port conforms on 600 vectors, sync mutant caught (79 mismatches)
 - [ ] R2.3 MCP server over the pdd CLI
 - [ ] R2.4 VS Code plugin (diagnostics, hover, approval panel, CodeLens)
 - [ ] R2.5 Tech blog post with diagrams
