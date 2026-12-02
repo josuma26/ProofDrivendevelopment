@@ -9,4 +9,5 @@ import PDD.Str
 import PDD.Regex
 import PDD.Eff
 import PDD.SQL
+import PDD.SQLLemmas
 import PDD.LTSExec

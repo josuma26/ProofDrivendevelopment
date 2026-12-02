@@ -165,3 +165,15 @@ see `proofs/Proofs/Fixmat.lean`:
 - v1 code: `match x with | none => … | some x => …` comes from narrowing; `Int.tdiv` from division
   (`Int.tdiv_eq_ediv_of_nonneg`, `Int.le_ediv_iff_mul_le` for rounding bounds); loops are
   `List.foldl` over accumulator tuples (prove a fold lemma generalising the initial state).
+
+## SQL (PDD.SQL) and effects (PDD.Eff)
+- Unfold a port run with `simp only [f, Queries.ofDB, PDD.Eff.run, StateT.run, Bind.bind, StateT.bind,
+  Except.bind, get, getThe, MonadStateOf.get, StateT.get, Pure.pure, StateT.pure, Except.pure, set,
+  MonadStateOf.set]` (write `Bind.bind`: with PDD.SQL open, `bind` is the row binder), then
+  `cases h : q_t db args` per query.
+- Query results: `exec_update_eq` (exact rows), `exec_delete_shrinks` (+ `Shrinks` transitivity),
+  `mem_runSelect_single` (a result row comes from a table row satisfying WHERE), then reason on
+  one row: `have : schemaOf schema "t" = table_t := rfl` and `simp [table_t, eval, lookup, …]`.
+- Keep a symbolic row's column values opaque (`generalize hv : eval … (Ex.col …) = v`) and relate
+  WHERE and the decoded field through the same term.
+- Effects: `Ok m s Q` with `ok_bind`, `ok_pure`, `ok_forIn` (loop invariants).

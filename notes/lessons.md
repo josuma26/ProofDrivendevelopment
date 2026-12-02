@@ -335,3 +335,19 @@ precise went from >90 min to 87 s, and fixmat runs 18 obligations in 20 s.
 - **Random testing still misses narrow bands** (75% vs 80% threshold): planted-bug runs are what
   reveal where generators need help; the proof is the backstop.
 - Test-directory cleanup in zsh: an unmatched glob aborts the whole `rm`, leaving files behind.
+
+## 16. Language-agnostic SQL and effects (TP.8)
+- **Split by what varies.** The meaning of SQL (PDD.SQL), its proof library (PDD.SQLLemmas), typed
+  query ports and the effects monad (PDD.Eff) are language-agnostic Lean; only translators and
+  bindings (pdd-ts, bind-ts) are per language. A Kotlin binding would reuse every Lean piece.
+- **A deep embedding + one evaluator** made generic lemmas possible (cascades only shrink, UPDATE
+  result, single-table SELECT), and the differential check keeps the evaluator honest: it found
+  SQLite's "NOT NULL/CHECK before conflict resolution" rule.
+- **Define for proofs.** Redefining `rowsOf`/`setRows` by plain recursion (same semantics, rechecked
+  against SQLite) turned awkward `find?`/`map` proofs into one-line simps; named table definitions
+  (`table_accounts`) let `simp` evaluate the schema.
+- **First end-to-end proof over real code + SQL (D1)** needed ~60 lines once the generic lemmas
+  existed: unfold the run, split the two query outcomes, apply exec_update_eq /
+  exec_delete_shrinks / mem_runSelect_single, then case on the row.
+- Generated-code bugs hide in degenerate cases: a port method with no parameters produced
+  `fun => …`; Lean's error recovery let 78 of 80 conformance cases still "pass".

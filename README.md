@@ -194,9 +194,12 @@ approve its specs, start a session in the repo, and ask it to use the lean-prove
 |---|---|---|
 | Rust | **P** (proved) | Charon + Aeneas extract safe Rust to Lean (`rust/<crate>`) |
 | TypeScript | **P** (proved) | `tools/pdd-ts`: a strict, pure subset translated to plain Lean functions (`ts/<pkg>`): bigint = ℤ exactly (no `number`), imports between packages, `T \| undefined` = `Option` (narrowing ↦ `match`), `for…of` accumulator loops ↦ `foldl`, division only where the divisor is visibly nonzero, generics; no throw/recursion. Every extraction is differentially checked against Node |
+| SQL (any host language) | **P** (proved) | `tools/pdd sql`: a SQLite subset with a semantics in Lean (`PDD.SQL`, checked against SQLite on random databases); generic lemmas (`PDD.SQLLemmas`); typed query ports generated in Lean, plus language bindings (TypeScript: `bind-ts.mjs`) |
 | Kotlin / Java | **C** (conformance) | the Lean model generates vectors, a JUnit test replays them (`kotlin/<module>`, `tools/pdd conform`) |
 
-Tier T (trusted shells: I/O, threads) applies to every language. See
+Effects are shared too: `PDD.Eff` (a state/error monad, ports, `Ok` triples, `bind` and loop-invariant
+rules) is what every language's effectful code is translated into; only the translation is
+language-specific. Tier T (trusted shells: I/O, threads) applies to every language. See
 [notes/languages-survey.md](notes/languages-survey.md) for the survey (KeY, OpenJML, JBMC, SnaKt,
 Thales/lakatos, LemmaScript) and why.
 

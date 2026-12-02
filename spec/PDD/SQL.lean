@@ -171,8 +171,14 @@ abbrev Row := List Value
 /-- The database: every table's rows (in insertion order), by table name. -/
 abbrev DB := List (String × List Row)
 
-def rowsOf (db : DB) (t : String) : List Row := ((db.find? (·.1 == t)).map (·.2)).getD []
-def setRows (db : DB) (t : String) (rs : List Row) : DB := db.map fun (n, x) => if n == t then (n, rs) else (n, x)
+/-- The rows of table `t` (the first entry of that name). -/
+def rowsOf : DB → String → List Row
+  | [], _ => []
+  | (n, rs) :: db, t => if n = t then rs else rowsOf db t
+/-- Replace the rows of every entry named `t`. -/
+def setRows : DB → String → List Row → DB
+  | [], _, _ => []
+  | (n, x) :: db, t, rs => (n, if n = t then rs else x) :: setRows db t rs
 
 def bind (s : TableSchema) (alias : String) (r : Row) : JRow := (s.cols.map (·.name)).zip r |>.map fun (c, v) => ((alias, c), v)
 def colIdx (s : TableSchema) (c : String) : Nat := (s.cols.map (·.name)).idxOf c
@@ -292,6 +298,17 @@ def cascade (sch : List TableSchema) : Nat → DB → String → List Row → DB
           if child.isEmpty then db else cascade sch fuel db c.name child
         else db) db) db
 
+/-- The rows of `t` after `UPDATE t SET sets WHERE w` (before constraint checks). -/
+def updatedRows (sch : List TableSchema) (db : DB) (ps : Params) (t : String) (sets : List (String × Ex))
+    (w : Option Ex) : List Row :=
+  let s := schemaOf sch t
+  (rowsOf db t).map fun r =>
+    let env := bind s t r
+    if (w.map (holds ps env)).getD true then
+      s.cols.map fun c => match sets.find? (·.1 == c.name) with
+        | some (_, e) => eval ps [env] env e | none => getCol s r c.name
+    else r
+
 def exec (sch : List TableSchema) (db : DB) (ps : Params) : Stmt → Except String DB
   | .insert t cols vals conflict => do
     let s := schemaOf sch t
@@ -319,13 +336,7 @@ def exec (sch : List TableSchema) (db : DB) (ps : Params) : Stmt → Except Stri
     | _, .abort => throw s!"UNIQUE constraint failed: {t}"
   | .update t sets w => do
     let s := schemaOf sch t
-    let rs := rowsOf db t
-    let upd := rs.map fun r =>
-      let env := bind s t r
-      if (w.map (holds ps env)).getD true then
-        s.cols.map fun c => match sets.find? (·.1 == c.name) with
-          | some (_, e) => eval ps [env] env e | none => getCol s r c.name
-      else r
+    let upd := updatedRows sch db ps t sets w
     for r in upd do
       checkRow sch db s r
     -- keys must stay unique
