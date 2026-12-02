@@ -18,3 +18,8 @@ the app's own code rather than a model of it. Amounts are whole cents.
   add no tags to it.
 - Rules never un-exclude a transaction: its `excluded` value never decreases.
 - On a transaction without edits, the result is excluded exactly when some matching rule excludes.
+- The sync's writes keep that promise in the database: after the rows of one sync are written and
+  the removed ones deleted (through the app's checked queries), every added transaction of a known
+  account that the sync did not remove has a row in the transactions table.
+- The amount a split charge counts for (the user's share) is never more money out than the charge
+  itself, also after the bank lowers the charge.

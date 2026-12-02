@@ -61,4 +61,22 @@ def R3 : Prop := ∀ (rules : List RuleSpec) (t : TxnText) (o : Override),
   (runRules rules t none).override = some o →
     (0 < o.excluded ↔ ∃ r ∈ rules, ruleMatches r t = true ∧ 0 < r.excluded)
 
+/-- S4 (Q2, the writes): writing one sync's plan through the checked queries keeps every added
+transaction of a known account that the sync did not remove. (The shell carries and parks edits
+between the two writes with its own SQL, which does not touch `transactions`: trusted, G21.) -/
+@[req "findash_app#S4"]
+def S4 : Prop := ∀ (known : List String) (added modified : List TxnRef) (removed : List String) (db db' : PDD.SQL.DB),
+  "transactions" ∈ db.map Prod.fst →
+  PDD.Eff.run (do
+      writeUpserts sql.findash_app.Queries.ofDB (planTxnChanges known added modified removed)
+      writeDeletes sql.findash_app.Queries.ofDB (planTxnChanges known added modified removed)) db = .ok ((), db') →
+  ∀ t ∈ added, t.accountId ∈ known → t.id ∉ removed →
+    ∃ r ∈ PDD.SQL.rowsOf db' "transactions", PDD.SQL.getCol sql.findash_app.table_transactions r "id" = .text t.id
+
+/-- Q4: a split charge never counts for more money out than the charge (the `shownAmount` query,
+the same expression as the app's `v_txns` view). -/
+@[req "findash_app#Q4"]
+def Q4 : Prop := ∀ (db : PDD.SQL.DB) (r : sql.findash_app.shownAmount_Row), r ∈ sql.findash_app.shownAmount_t db →
+  ∀ a, r.amount_cents = some a → r.original_cents < 0 → r.original_cents ≤ a
+
 end Spec.FindashApp

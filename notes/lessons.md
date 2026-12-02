@@ -351,3 +351,16 @@ precise went from >90 min to 87 s, and fixmat runs 18 obligations in 20 s.
   exec_delete_shrinks / mem_runSelect_single, then case on the row.
 - Generated-code bugs hide in degenerate cases: a port method with no parameters produced
   `fun => …`; Lean's error recovery let 78 of 80 conformance cases still "pass".
+
+## 17. Schema migrations and checked SQL in a brownfield app (TP.13)
+- **Pin across the migration.** Old code on an old-schema database vs new code on its migrated copy
+  tests the refactor *and* the migration on every random case.
+- **Rename, don't reinterpret.** Moving money to cents under new column names (`*_cents`) made every
+  missed reference fail loudly ("no such column") instead of being silently 100× off.
+- **Generated code needs drift guards in the app's own tests:** schema.sql vs the real schema, the
+  view's expression vs the proven query, the generated driver vs queries.sql.
+- **Prove expression-level facts generically.** Q4 needed no join reasoning: every output row of a
+  plain SELECT is its select list evaluated on one joined row, so two columns of the same row are
+  related by evaluating both on one environment.
+- **Rewrite with equations, not generalize,** when later unfolding re-exposes the term
+  (`cases h : lookup … ` instead of `generalize lookup … = x`).

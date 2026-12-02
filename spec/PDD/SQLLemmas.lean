@@ -145,6 +145,21 @@ theorem exec_insert_update {sch : List TableSchema} {db db' : DB} {ps : Params} 
     rw [if_neg (by simp [hw])] at h2
     simpa [pure, Except.pure] using h2.symm
 
+/-- An upsert without a WHERE on its DO UPDATE: either nothing clashed and the proposed row was
+appended, or the first clashing row was replaced by the updated one. -/
+theorem exec_upsert_cases {sch : List TableSchema} {db db' : DB} {ps : Params} {t : String}
+    {cols : List String} {vals : List Ex} {target : List String} {sets : List (String × Ex)}
+    (h : exec sch db ps (.insert t cols vals (.update target sets none)) = .ok db') :
+    (clashes (schemaOf sch t) (rowsOf db t) (proposedRow sch db ps t cols vals) = [] ∧
+      db' = setRows db t (rowsOf db t ++ [proposedRow sch db ps t cols vals])) ∨
+    (∃ old ∈ clashes (schemaOf sch t) (rowsOf db t) (proposedRow sch db ps t cols vals),
+      db' = setRows db t ((rowsOf db t).map fun x =>
+        if x == old then upsertRow sch ps t old (proposedRow sch db ps t cols vals) sets else x)) := by
+  cases hc : clashes (schemaOf sch t) (rowsOf db t) (proposedRow sch db ps t cols vals) with
+  | nil => exact Or.inl ⟨rfl, exec_insert_new hc h⟩
+  | cons old rest =>
+    exact Or.inr ⟨old, by simp, (exec_insert_update hc h).1 (by simp)⟩
+
 /-! ## SELECT over one table (no join, grouping, DISTINCT or LIMIT; any ORDER BY) -/
 
 theorem mem_runSelect_single {sch : List TableSchema} {db : DB} {ps : Params} {q : Select} {f : FromItem}
@@ -222,5 +237,136 @@ theorem runSelect_aggregated {sch : List TableSchema} {db : DB} {ps : Params} {q
 @[simp] theorem eval_count_star (ps : Params) (G : List JRow) (r : JRow) :
     eval ps G r (.agg .count none) = .int G.length := by
   simp [eval, aggregate]
+
+/-! ## Columns: reading a column through the evaluator is `getCol` (any table) -/
+
+theorem find_zip_getD (n : String) (names : List String) (r : Row) :
+    (((names.zip r).find? (fun p => p.1 == n)).map (·.2)).getD .null =
+      if n ∈ names then r.getD (names.idxOf n) .null else .null := by
+  induction names generalizing r with
+  | nil => simp
+  | cons c cs ih =>
+    cases r with
+    | nil => simp
+    | cons v vs =>
+      by_cases h : c = n
+      · subst h; simp
+      · have h' : (c == n) = false := by simpa using h
+        simp only [List.zip_cons_cons, List.find?_cons, h', ih, List.mem_cons]
+        by_cases hm : n ∈ cs
+        · rw [if_pos hm, if_pos (Or.inr hm), List.idxOf_cons]; simp [h]
+        · rw [if_neg hm, if_neg (by rintro (h2 | h2) <;> [exact h h2.symm; exact hm h2])]
+
+/-- A row of table `s` under alias `a`, then anything else: column `n` of alias `a` is the row's
+column `n` (when the row reaches that column). -/
+theorem lookup_bind_append (s : TableSchema) (a n : String) (r : Row) (rest : JRow)
+    (hn : n ∈ s.cols.map (·.name)) (hidx : (s.cols.map (·.name)).idxOf n < r.length) :
+    lookup (a, n) (bind s a r ++ rest) = getCol s r n := by
+  have hfound : ∃ v, ((s.cols.map (·.name)).zip r).find? (fun p => p.1 == n) = some (n, v) := by
+    have := find_zip_getD n (s.cols.map (·.name)) r
+    rw [if_pos hn] at this
+    cases hf : ((s.cols.map (·.name)).zip r).find? (fun p => p.1 == n) with
+    | none =>
+      exfalso
+      rw [List.find?_eq_none] at hf
+      have hm : ((s.cols.map (·.name))[(s.cols.map (·.name)).idxOf n]'(List.idxOf_lt_length_of_mem hn),
+          r[(s.cols.map (·.name)).idxOf n]'hidx) ∈ (s.cols.map (·.name)).zip r :=
+        List.mem_iff_getElem.mpr ⟨(s.cols.map (·.name)).idxOf n,
+          by rw [List.length_zip]; exact Nat.lt_min.mpr ⟨List.idxOf_lt_length_of_mem hn, hidx⟩, by simp⟩
+      exact hf _ hm (by simp [List.getElem_idxOf])
+    | some p =>
+      obtain ⟨c, v⟩ := p
+      have := List.find?_some hf
+      simp only [beq_iff_eq] at this
+      subst this; exact ⟨v, rfl⟩
+  obtain ⟨v, hv⟩ := hfound
+  have key := find_zip_getD n (s.cols.map (·.name)) r
+  rw [hv, if_pos hn] at key
+  simp only [Option.map_some, Option.getD_some] at key
+  unfold lookup bind getCol colIdx
+  rw [List.find?_append, List.find?_map]
+  have hv' : ((s.cols.map (·.name)).zip r).find? ((fun x => x.1 == (a, n)) ∘ fun x => ((a, x.1), x.2)) = some (n, v) := by
+    rw [show ((fun x : (String × String) × Value => x.1 == (a, n)) ∘ fun x : String × Value => ((a, x.1), x.2)) =
+      (fun p : String × Value => p.1 == n) from by funext p; simp]
+    exact hv
+  rw [hv']
+  simp [key]
+
+/-! ## Output rows of a plain SELECT (no GROUP BY, aggregate, DISTINCT or LIMIT), any joins -/
+
+theorem mem_runSelect_rows {sch : List TableSchema} {db : DB} {ps : Params} {q : Select}
+    (hg : q.groupBy = []) (ha : q.aggregated = false) (hd : q.distinct = false) (hl : q.limit = none)
+    {r : Row} (hr : r ∈ runSelect sch db ps q) : ∃ j : JRow, r = q.cols.map (eval ps [j] j) := by
+  simp only [runSelect, hg, ha, hd, hl, List.isEmpty_nil, Bool.not_true, Bool.false_eq_true, ite_false] at hr
+  obtain ⟨x, hx, rfl⟩ := List.mem_map.mp hr
+  have hx' : x ∈ (List.map (fun g => (List.map (eval ps g (g.headD [])) q.cols,
+      List.map (fun y => (eval ps g (g.headD []) y.fst, y.snd)) q.orderBy))
+      (List.map (fun y => [y]) (List.filter (fun r => (Option.map (holds ps r) q.where_).getD true)
+        (joinRows sch db ps q.from_)))) := by
+    split at hx
+    · exact hx
+    · exact (List.mergeSort_perm _ _).mem_iff.mp hx
+  obtain ⟨g, hg', rfl⟩ := List.mem_map.mp hx'
+  obtain ⟨j, -, rfl⟩ := List.mem_map.mp hg'
+  exact ⟨j, by simp⟩
+
+/-! ## Table names: writes keep every table; a present table reads back what was written -/
+
+theorem setRows_names (db : DB) (t : String) (rs : List Row) : (setRows db t rs).map Prod.fst = db.map Prod.fst := by
+  induction db with
+  | nil => rfl
+  | cons e db ih => obtain ⟨n, x⟩ := e; simp [setRows, ih]
+
+theorem rowsOf_setRows_mem (db : DB) (t : String) (rs : List Row) (h : t ∈ db.map Prod.fst) :
+    rowsOf (setRows db t rs) t = rs := by
+  induction db with
+  | nil => simp at h
+  | cons e db ih =>
+    obtain ⟨n, x⟩ := e
+    by_cases hn : n = t
+    · subst hn; simp [setRows, rowsOf]
+    · simp only [List.map_cons, List.mem_cons] at h
+      simp only [setRows, rowsOf, hn, if_false]
+      exact ih (h.resolve_left (Ne.symm hn))
+
+theorem names_foldl {α : Type} (f : DB → α → DB) (hf : ∀ db a, (f db a).map Prod.fst = db.map Prod.fst)
+    (xs : List α) (db : DB) : (xs.foldl f db).map Prod.fst = db.map Prod.fst := by
+  induction xs generalizing db with
+  | nil => rfl
+  | cons x xs ih => simp only [List.foldl]; rw [ih, hf]
+
+theorem cascade_names (sch : List TableSchema) : ∀ fuel db t gone,
+    (cascade sch fuel db t gone).map Prod.fst = db.map Prod.fst := by
+  intro fuel
+  induction fuel with
+  | zero => intro db _ _; rfl
+  | succ n ih =>
+    intro db t gone
+    simp only [cascade]
+    rw [names_foldl _ (fun db c => ?_) _ _, setRows_names]
+    refine names_foldl _ (fun db fk => ?_) _ _
+    split
+    · split
+      · rfl
+      · exact ih _ _ _
+    · rfl
+
+/-- A successful DELETE is its cascade. -/
+theorem exec_delete_eq {sch : List TableSchema} {db db' : DB} {ps : Params} {t : String} {w : Option Ex}
+    (h : exec sch db ps (.delete t w) = .ok db') :
+    db' = cascade sch (sch.length + 1) db t
+      ((rowsOf db t).filter fun r => (w.map (holds ps (bind (schemaOf sch t) t r))).getD true) := by
+  simp only [exec, pure, Except.pure, Except.ok.injEq] at h; exact h.symm
+
+/-- A row that clashes with `r` is a row of the table with the same key values as `r` on the
+primary key or a UNIQUE column set. -/
+theorem mem_clashes {s : TableSchema} {rs : List Row} {r old : Row} (h : old ∈ clashes s rs r) :
+    old ∈ rs ∧ ∃ cols ∈ s.key :: s.uniques, keyOf s cols old = keyOf s cols r := by
+  simp only [clashes, List.mem_flatMap, List.mem_filter] at h
+  obtain ⟨cols, ⟨hc, _⟩, hin⟩ := h
+  split at hin
+  · cases hin
+  · simp only [List.mem_filter, beq_iff_eq] at hin
+    exact ⟨hin.1, cols, hc, hin.2⟩
 
 end PDD.SQL

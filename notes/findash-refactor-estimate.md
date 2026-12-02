@@ -66,3 +66,8 @@ actions, Plaid/market I/O) that stays trusted and thin.
   new table by table, and the pins catch three planted core bugs. Provable: 135 → 198 lines (2% of
   all code, ~4% of business logic). pdd-ts gained: callbacks with fewer parameters, `flatMap`,
   more Lean keywords escaped (`to`, `try`, …).
+- **2026-12-02, 082f95f + 4c2a72f:** money stored as INTEGER cents everywhere (migration with
+  backup, pinned across the migration); the core's sync/rule writes go through checked queries; S4
+  and Q4 proven. Provable TypeScript: 198 → 221 lines. Most of `lib/` still converts cents back to
+  float dollars on read, so the next large step is R1 in TypeScript (bigint cents in lib functions)
+  together with R2 (their inline SQL into queries.sql).

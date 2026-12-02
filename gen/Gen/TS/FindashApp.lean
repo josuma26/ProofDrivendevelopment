@@ -5,7 +5,7 @@
 import PDD.Str
 import PDD.Regex
 import PDD.Eff
-
+import Gen.SQL.FindashApp
 
 namespace ts.findash_app
 
@@ -71,7 +71,7 @@ structure LinkedAccount where
   closed : Bool
   deriving DecidableEq, Repr, Inhabited, Hashable
 
-/-- ts/findash_app/src/rules.ts:8:1 -/
+/-- ts/findash_app/src/rules.ts:10:1 -/
 structure RuleSpec where
   «match» : String
   category : (Option String)
@@ -82,14 +82,14 @@ structure RuleSpec where
   maxCents : (Option Int)
   deriving DecidableEq, Repr, Inhabited, Hashable
 
-/-- ts/findash_app/src/rules.ts:21:1 -/
+/-- ts/findash_app/src/rules.ts:23:1 -/
 structure TxnText where
   description : String
   merchant : (Option String)
   cents : Int
   deriving DecidableEq, Repr, Inhabited, Hashable
 
-/-- ts/findash_app/src/rules.ts:28:1 -/
+/-- ts/findash_app/src/rules.ts:30:1 -/
 structure Override where
   category : (Option String)
   merchant : (Option String)
@@ -97,28 +97,33 @@ structure Override where
   byRule : Bool
   deriving DecidableEq, Repr, Inhabited, Hashable
 
-/-- ts/findash_app/src/rules.ts:36:1 -/
+/-- ts/findash_app/src/rules.ts:38:1 -/
 structure RuleResult where
   matched : Bool
   override : (Option Override)
   tags : (List String)
   deriving DecidableEq, Repr, Inhabited, Hashable
 
-/-- ts/findash_app/src/sync.ts:9:1 -/
+/-- ts/findash_app/src/sync.ts:12:1 -/
 structure TxnRef where
-  idx : Int
   id : String
   accountId : String
+  date : String
+  description : String
+  amountCents : Int
+  category : (Option String)
+  merchant : (Option String)
+  pending : Int
   pendingId : (Option String)
   deriving DecidableEq, Repr, Inhabited, Hashable
 
-/-- ts/findash_app/src/sync.ts:18:1 -/
+/-- ts/findash_app/src/sync.ts:26:1 -/
 structure Carry where
   «from» : String
   «to» : String
   deriving DecidableEq, Repr, Inhabited, Hashable
 
-/-- ts/findash_app/src/sync.ts:20:1 -/
+/-- ts/findash_app/src/sync.ts:28:1 -/
 structure SyncPlan where
   upserts : (List TxnRef)
   carries : (List Carry)
@@ -180,32 +185,55 @@ def portfolio (accts : (List Holdings)) : Portfolio :=
 def investmentItemIds (itemIds : (List String)) (accounts : (List LinkedAccount)) : (List String) :=
   (List.filter (fun i => (List.any accounts (fun a => (((a.itemId == (some i)) && (!a.closed)) && ((a.type == AccountType.brokerage) || (a.type == AccountType.retirement)))))) itemIds)
 
-/-- ts/findash_app/src/rules.ts:42:1 -/
+/-- ts/findash_app/src/rules.ts:44:1 -/
 def normalizeMatch (s : String) : String :=
   (PDD.Str.toLowerCase (PDD.Str.trim s))
 
-/-- ts/findash_app/src/rules.ts:46:1 -/
+/-- ts/findash_app/src/rules.ts:48:1 -/
 def ruleMatches (r : RuleSpec) (t : TxnText) : Bool :=
   (let tm := t.merchant; (let m := (match tm with | none => "" | some tm => tm); (let text := (PDD.Str.toLowerCase (m ++ " " ++ t.description)); (let lo := r.minCents; (let hi := r.maxCents; (let aboveMin := (match lo with | none => true | some lo => (decide (t.cents ≥ lo))); (let belowMax := (match hi with | none => true | some hi => (decide (t.cents ≤ hi))); (((PDD.Str.includes text (normalizeMatch r.«match»)) && aboveMin) && belowMax))))))))
 
-/-- ts/findash_app/src/rules.ts:57:1 -/
+/-- ts/findash_app/src/rules.ts:59:1 -/
 def ruleTags (r : RuleSpec) : (List String) :=
   (let rt := r.tags; (let s := (match rt with | none => "" | some rt => rt); (List.filter (fun x => (x != "")) (List.map (fun x => (PDD.Str.trim x)) (PDD.Str.split s ",")))))
 
-/-- ts/findash_app/src/rules.ts:67:1 -/
+/-- ts/findash_app/src/rules.ts:69:1 -/
 def applyRule (o : (Option Override)) (r : RuleSpec) : (Option Override) :=
   (match o with | none => (some ({ category := r.category, merchant := r.merchant, excluded := r.excluded, byRule := true } : Override)) | some o => (if (!o.byRule) then (some o) else (let rc := r.category; (let rm := r.merchant; (some ({ category := (match rc with | none => o.category | some rc => (some rc)), merchant := (match rm with | none => o.merchant | some rm => (some rm)), excluded := (if (decide (r.excluded > o.excluded)) then r.excluded else o.excluded), byRule := true } : Override))))))
 
-/-- ts/findash_app/src/rules.ts:85:1 -/
+/-- ts/findash_app/src/rules.ts:87:1 -/
 def runRules (rules : (List RuleSpec)) (t : TxnText) (current : (Option Override)) : RuleResult :=
   (let hits := (List.filter (fun r => (ruleMatches r t)) rules); (let o := (List.foldl (fun acc r => (applyRule acc r)) current hits); (let ownedByRules := (match o with | none => true | some o => o.byRule); ({ matched := (List.any hits (fun _ => true)), override := o, tags := (if ownedByRules then (List.flatMap (fun r => (ruleTags r)) hits) else ([] : (List String))) } : RuleResult))))
 
-/-- ts/findash_app/src/sync.ts:29:1 -/
+/-- ts/findash_app/src/rules.ts:99:1 -/
+def writeRuleOverride {σ : Type} (q : (sql.findash_app.Queries σ)) (txnId : String) (res : RuleResult) : PDD.Eff.M σ Unit :=
+  do
+  let o := res.override
+  let some o := o | return ()
+  if (res.matched && o.byRule) then
+    let _ ← (q.ruleOverride txnId o.category o.merchant o.excluded)
+  pure ()
+
+/-- ts/findash_app/src/sync.ts:37:1 -/
 def pendingOf (t : TxnRef) : String :=
   (let p := t.pendingId; (match p with | none => "" | some p => p))
 
-/-- ts/findash_app/src/sync.ts:34:1 -/
+/-- ts/findash_app/src/sync.ts:42:1 -/
 def planTxnChanges (knownAccounts : (List String)) (added : (List TxnRef)) (modified : (List TxnRef)) (removed : (List String)) : SyncPlan :=
   (let upserts := (List.filter (fun t => (List.contains knownAccounts t.accountId)) (added ++ modified : (List TxnRef))); (let carries := (List.map (fun t => ({ «from» := (pendingOf t), «to» := t.id } : Carry)) (List.filter (fun t => (((pendingOf t) != "") && (List.any upserts (fun u => (u.id == t.id))))) added)); (let parks := (List.filter (fun id => (!(List.any carries (fun c => (c.«from» == id))))) removed); ({ upserts := upserts, carries := carries, parks := parks, deletes := removed } : SyncPlan))))
+
+/-- ts/findash_app/src/sync.ts:58:1 -/
+def writeUpserts {σ : Type} (q : (sql.findash_app.Queries σ)) (plan : SyncPlan) : PDD.Eff.M σ Unit :=
+  do
+  for t in plan.upserts do
+    let _ ← (q.upsertTxn t.id t.accountId t.date t.description t.amountCents t.category t.merchant t.pending)
+  pure ()
+
+/-- ts/findash_app/src/sync.ts:65:1 -/
+def writeDeletes {σ : Type} (q : (sql.findash_app.Queries σ)) (plan : SyncPlan) : PDD.Eff.M σ Unit :=
+  do
+  for id in plan.deletes do
+    let _ ← (q.deleteTxn id)
+  pure ()
 
 end ts.findash_app

@@ -1,4 +1,5 @@
 import Spec.FindashApp
+import PDD.SQLLemmas
 /-! Proofs for `Spec.FindashApp`: the rules hold for finance-dashboard's own `src/core` code. -/
 
 namespace Proofs.FindashApp
@@ -202,5 +203,199 @@ theorem _root_.Spec.FindashApp.R3_proof : Spec.FindashApp.R3 := by
       simp
   rw [key _ (by simpa [runRules] using h)]
   simp [List.mem_filter, and_assoc]
+
+/-! ## S4: the sync's writes, through the checked queries (PDD.SQL) -/
+
+section Writes
+open PDD.SQL PDD.Eff sql.findash_app
+
+def Pres (s : DB) (x : String) : Prop := ∃ r ∈ rowsOf s "transactions", getCol table_transactions r "id" = .text x
+def HasTxns (s : DB) : Prop := "transactions" ∈ s.map Prod.fst
+
+theorem hsT : schemaOf schema "transactions" = table_transactions := rfl
+
+theorem cascade_overrides_keeps (sch : List TableSchema) (hs : sch = schema) (fuel : Nat) (db : DB) (g : List Row) :
+    rowsOf (cascade sch fuel db "txn_overrides" g) "transactions" = rowsOf db "transactions" := by
+  subst hs
+  cases fuel with
+  | zero => rfl
+  | succ n =>
+    simp only [cascade, schema, List.foldl, table_accounts, table_transactions, table_txn_overrides]
+    simp
+    exact rowsOf_setRows_other _ _ (by decide)
+
+theorem cascade_txn_rows (fuel : Nat) (db : DB) (gone : List Row) (h : HasTxns db) :
+    rowsOf (cascade schema (fuel + 1) db "transactions" gone) "transactions" =
+      (rowsOf db "transactions").filter (fun r => !gone.contains r) := by
+  simp only [cascade, schema, List.foldl, table_accounts, table_transactions, table_txn_overrides]
+  simp
+  split
+  · exact rowsOf_setRows_mem _ _ _ h
+  · rw [cascade_overrides_keeps]
+    · exact rowsOf_setRows_mem _ _ _ h
+    · rfl
+
+theorem getCol_id_ne_nil {r : Row} {x : String} (h : getCol table_transactions r "id" = .text x) : r ≠ [] := by
+  rintro rfl; simp [getCol] at h
+
+theorem deleteTxn_step {s s' : DB} {y : String} (h : deleteTxn_t s y = .ok s') (hT : HasTxns s) :
+    HasTxns s' ∧ ∀ x, x ≠ y → Pres s x → Pres s' x := by
+  simp only [deleteTxn_t, deleteTxn, deleteTxn_q] at h
+  have h' := exec_delete_eq h
+  subst h'
+  refine ⟨by unfold HasTxns; rw [cascade_names]; exact hT, ?_⟩
+  rintro x hxy ⟨r, hr, hid⟩
+  refine ⟨r, ?_, hid⟩
+  rw [show schema.length + 1 = 3 + 1 from rfl, cascade_txn_rows _ _ _ hT]
+  refine List.mem_filter.mpr ⟨hr, ?_⟩
+  rw [Bool.not_eq_true', Bool.eq_false_iff]
+  intro hc
+  have hg := List.contains_iff_mem.mp hc
+  have hw := (List.mem_filter.mp hg).2
+  have hlen : (table_transactions.cols.map (·.name)).idxOf "id" < r.length := by
+    have := getCol_id_ne_nil hid
+    cases r with
+    | nil => contradiction
+    | cons _ _ => simp [table_transactions]
+  have hl := lookup_bind_append table_transactions "transactions" "id" r [] (by simp [table_transactions]) hlen
+  rw [List.append_nil] at hl
+  simp only [Option.map_some, Option.getD_some, holds, eval, hsT, hl, hid] at hw
+  simp [cmpOp, Value.cmp, Value.truth, Value.ofBool, compare_eq_iff_eq] at hw
+  exact hxy hw
+
+theorem upsertTxn_step {s s' : DB} {id acc date desc : String} {amt : Int} {cat mer : Option String} {pend : Int}
+    (h : upsertTxn_t s id acc date desc amt cat mer pend = .ok s') (hT : HasTxns s) :
+    HasTxns s' ∧ Pres s' id ∧ ∀ x, Pres s x → Pres s' x := by
+  simp only [upsertTxn_t, upsertTxn, upsertTxn_q] at h
+  have hnames : ∀ rs, HasTxns (setRows s "transactions" rs) := fun rs => by
+    unfold HasTxns; rw [setRows_names]; exact hT
+  rcases exec_upsert_cases h with ⟨_, rfl⟩ | ⟨old, hold, rfl⟩
+  · refine ⟨hnames _, ?_, ?_⟩
+    · refine ⟨_, by rw [rowsOf_setRows_mem _ _ _ hT]; exact List.mem_append_right _ (List.mem_singleton_self _), ?_⟩
+      simp [proposedRow, hsT, table_transactions, getCol, colIdx, eval]
+    · rintro x ⟨r, hr, hid⟩
+      exact ⟨r, by rw [rowsOf_setRows_mem _ _ _ hT]; exact List.mem_append_left _ hr, hid⟩
+  · obtain ⟨hold_in, cols, hcols, hkey⟩ := mem_clashes hold
+    have hoid : getCol table_transactions old "id" = .text id := by
+      simp only [hsT, table_transactions, List.mem_cons, List.not_mem_nil, or_false] at hcols
+      subst hcols
+      simp only [keyOf, hsT, List.map_cons, List.map_nil, List.cons.injEq, and_true] at hkey
+      rw [hkey]
+      simp [proposedRow, hsT, table_transactions, getCol, colIdx, eval]
+    have hnew : ∀ (ps : Params) P sets, (sets.find? (·.1 == "id")) = none →
+        getCol table_transactions (upsertRow schema ps "transactions" old P sets) "id" = getCol table_transactions old "id" := by
+      intro ps P sets hs
+      simp [upsertRow, hsT, table_transactions, getCol, colIdx, hs]
+    refine ⟨hnames _, ?_, ?_⟩
+    · refine ⟨_, by rw [rowsOf_setRows_mem _ _ _ hT]; exact List.mem_map_of_mem hold_in, ?_⟩
+      simp only [beq_self_eq_true, if_true]
+      rw [hnew _ _ _ (by decide), hoid]
+    · rintro x ⟨r, hr, hid⟩
+      by_cases hro : r = old
+      · subst hro
+        refine ⟨_, by rw [rowsOf_setRows_mem _ _ _ hT]; exact List.mem_map_of_mem hr, ?_⟩
+        simp only [beq_self_eq_true, if_true]
+        rw [hnew _ _ _ (by decide), hid]
+      · exact ⟨r, by rw [rowsOf_setRows_mem _ _ _ hT]; exact List.mem_map.mpr ⟨r, hr, by simp [hro]⟩, hid⟩
+
+theorem ok_upsertTxn (s : DB) (id acc date desc : String) (amt : Int) (cat mer : Option String) (pend : Int) :
+    Ok (Queries.ofDB.upsertTxn id acc date desc amt cat mer pend) s
+      (fun _ s' => upsertTxn_t s id acc date desc amt cat mer pend = .ok s') := by
+  intro a s' h
+  simp only [Queries.ofDB, PDD.Eff.run, StateT.run, Bind.bind, StateT.bind, Except.bind, get, getThe,
+    MonadStateOf.get, StateT.get, Pure.pure, Except.pure, set, MonadStateOf.set] at h
+  cases h1 : upsertTxn_t s id acc date desc amt cat mer pend with
+  | error err => simp [h1, throw, throwThe, MonadExceptOf.throw, StateT.lift, Bind.bind, Except.bind] at h
+  | ok s1 => simp [h1, StateT.set, Pure.pure, Except.pure] at h; rw [← h]
+
+theorem ok_deleteTxn (s : DB) (id : String) :
+    Ok (Queries.ofDB.deleteTxn id) s (fun _ s' => deleteTxn_t s id = .ok s') := by
+  intro a s' h
+  simp only [Queries.ofDB, PDD.Eff.run, StateT.run, Bind.bind, StateT.bind, Except.bind, get, getThe,
+    MonadStateOf.get, StateT.get, Pure.pure, Except.pure, set, MonadStateOf.set] at h
+  cases h1 : deleteTxn_t s id with
+  | error err => simp [h1, throw, throwThe, MonadExceptOf.throw, StateT.lift, Bind.bind, Except.bind] at h
+  | ok s1 => simp [h1, StateT.set, Pure.pure, Except.pure] at h; rw [← h]
+
+theorem upserts_loop (L : List TxnRef) : ∀ s, HasTxns s →
+    Ok (forIn L PUnit.unit fun t (_ : PUnit) => do
+          Queries.ofDB.upsertTxn t.id t.accountId t.date t.description t.amountCents t.category t.merchant t.pending
+          pure (ForInStep.yield PUnit.unit)) s
+      (fun _ s' => HasTxns s' ∧ (∀ t ∈ L, Pres s' t.id) ∧ ∀ x, Pres s x → Pres s' x) := by
+  induction L with
+  | nil => intro s hs; rw [List.forIn_nil]; exact ok_pure ⟨hs, by simp, fun _ h => h⟩
+  | cons t L ih =>
+    intro s hs
+    rw [List.forIn_cons]
+    apply ok_bind
+    apply ok_bind
+    intro _ s1 h1
+    have ⟨hT1, hP1, hK1⟩ := upsertTxn_step (ok_upsertTxn s _ _ _ _ _ _ _ _ _ _ h1) hs
+    apply ok_pure
+    refine ok_mono (ih s1 hT1) ?_
+    rintro _ s2 ⟨hT2, hP2, hK2⟩
+    refine ⟨hT2, ?_, fun x hx => hK2 x (hK1 x hx)⟩
+    intro u hu
+    simp only [List.mem_cons] at hu
+    rcases hu with rfl | hu
+    · exact hK2 _ hP1
+    · exact hP2 u hu
+
+theorem ok_writeUpserts (plan : SyncPlan) (s : DB) (hs : HasTxns s) :
+    Ok (writeUpserts Queries.ofDB plan) s
+      (fun _ s' => HasTxns s' ∧ (∀ t ∈ plan.upserts, Pres s' t.id) ∧ ∀ x, Pres s x → Pres s' x) := by
+  unfold writeUpserts
+  apply ok_bind
+  exact ok_mono (upserts_loop plan.upserts s hs) fun _ s' h => ok_pure h
+
+theorem ok_writeDeletes (plan : SyncPlan) (x : String) (hx : x ∉ plan.deletes) (s : DB) (hs : HasTxns s ∧ Pres s x) :
+    Ok (writeDeletes Queries.ofDB plan) s (fun _ s' => HasTxns s' ∧ Pres s' x) := by
+  unfold writeDeletes
+  apply ok_bind
+  refine ok_mono (ok_forIn plan.deletes _ (fun _ s => HasTxns s ∧ Pres s x) ?_ PUnit.unit s hs) fun _ s' h => ok_pure h
+  intro y hy _ s0 ⟨hT, hP⟩
+  apply ok_bind
+  intro _ s1 h1
+  have ⟨hT1, hK1⟩ := deleteTxn_step (ok_deleteTxn s0 y _ _ h1) hT
+  exact ok_pure ⟨hT1, hK1 x (by rintro rfl; exact hx hy) hP⟩
+
+theorem _root_.Spec.FindashApp.S4_proof : Spec.FindashApp.S4 := by
+  intro known added modified removed db db' hT h t ht hk hr
+  rw [run_bind] at h
+  split at h
+  · next u s1 h1 =>
+    have ⟨hT1, hP1, _⟩ := ok_writeUpserts _ db hT u s1 h1
+    have hup := (Spec.FindashApp.S1_proof known added modified removed t ht hk).1
+    exact (ok_writeDeletes _ t.id hr s1 ⟨hT1, hP1 t hup⟩ () db' h).2
+  · cases h
+
+end Writes
+
+/-! ## Q4: a split charge never counts for more than the charge -/
+
+theorem _root_.Spec.FindashApp.Q4_proof : Spec.FindashApp.Q4 := by
+  intro db r hr a ha hneg
+  open PDD.SQL sql.findash_app in
+    unfold shownAmount_t at hr
+    obtain ⟨row, hrow, hdec⟩ := List.mem_filterMap.mp hr
+    obtain ⟨j, rfl⟩ := mem_runSelect_rows (q := shownAmount_q) rfl rfl rfl rfl hrow
+    obtain ⟨id, amt, orig⟩ := r
+    simp only at ha hneg
+    subst ha
+    simp only [shownAmount_q, List.map_cons, List.map_nil, shownAmount_Row.decode] at hdec
+    cases hi : lookup ("t", "id") j <;> cases hx : lookup ("t", "amount_cents") j <;>
+      cases hm : lookup ("o", "my_share_cents") j <;>
+      simp [eval, hi, hx, hm, Value.asText, Value.asOptInt, Value.asInt, Value.truth, Value.ofBool, cmpOp, Value.cmp,
+        arith, and3, Option.bind] at hdec
+    all_goals try (obtain ⟨-, rfl, rfl⟩ := hdec; simp; done)
+    all_goals
+      iterate 3
+        (try simp only [eval, hi, hx, hm, arith, Value.asOptInt, List.attach_cons, List.attach_nil, List.map_cons,
+          List.map_nil, List.find?_cons, List.find?_nil, Value.truth, Value.ofBool, cmpOp, Value.cmp, and3] at hdec)
+        (try split_ifs at hdec)
+      all_goals
+        simp only [compare_lt_iff_lt, compare_gt_iff_gt, not_lt, Option.some.injEq, shownAmount_Row.mk.injEq,
+          Option.bind, reduceCtorEq, beq_iff_eq, Int.reduceNeg, Bool.bne_false, bne_iff_ne, ne_eq] at * <;>
+        (try obtain ⟨_, _, _⟩ := hdec) <;> (try simp_all (config := { decide := true }) [compare_gt_iff_gt, compare_lt_iff_lt, eval, hx, hm, arith, Value.asOptInt]) <;> (try split_ifs at hdec) <;> (try simp_all) <;> omega
 
 end Proofs.FindashApp

@@ -32,5 +32,8 @@ deriving instance Arbitrary for Carry
 instance : Shrinkable Carry := ⟨fun _ => []⟩
 deriving instance Arbitrary for SyncPlan
 instance : Shrinkable SyncPlan := ⟨fun _ => []⟩
-
+deriving instance Arbitrary for sql.findash_app.knownAccounts_Row
+instance : Shrinkable sql.findash_app.knownAccounts_Row := ⟨fun _ => []⟩
+deriving instance Arbitrary for sql.findash_app.shownAmount_Row
+instance : Shrinkable sql.findash_app.shownAmount_Row := ⟨fun _ => []⟩
 end ts.findash_app

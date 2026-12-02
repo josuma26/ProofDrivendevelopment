@@ -108,7 +108,9 @@ case $cmd in
     n=$(basename "$d")
     (cd "$ROOT" && node tools/pdd-sql/pdd-sql.mjs "$d" "$mod" --check "${1:-150}") || exit 1
     # language bindings are regenerated from the same SQL, so the shell never runs stale queries
-    if [ -d "$ROOT/ts/$n" ]; then
+    if [ -f "$ROOT/$d/binding.json" ]; then
+      (cd "$ROOT" && node tools/pdd-sql/bind-ts.mjs "$n" "ts/$n" --config "$d/binding.json") && echo "  ✔ TypeScript binding regenerated ($d/binding.json)"
+    elif [ -d "$ROOT/ts/$n" ]; then
       (cd "$ROOT" && node tools/pdd-sql/bind-ts.mjs "$n" "ts/$n") && echo "  ✔ TypeScript binding regenerated → ts/$n/src/queries.ts, ts/$n/shell/sqlite.ts"
     fi ;;
   provability)
