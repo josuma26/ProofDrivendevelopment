@@ -19,6 +19,18 @@ infinite system for exploration; the doc must also state (and prove) a `Subsyste
 initialize sampleExt : SimplePersistentEnvExtension (Name × Name) (Array (Name × Name)) ←
   registerSimplePersistentEnvExtension { addEntryFn := Array.push, addImportedFn := fun xss => xss.foldl (· ++ ·) #[] }
 
+/-- Registry of finite value lists `@[pdd_values] def xs : List T`: binders `∀ x : T` of an
+explored requirement range over `xs` (small scope for non-numeric parameters). -/
+initialize valuesExt : SimplePersistentEnvExtension Name (Array Name) ←
+  registerSimplePersistentEnvExtension { addEntryFn := Array.push, addImportedFn := fun xss => xss.foldl (· ++ ·) #[] }
+
+syntax (name := pdd_values) "pdd_values" : attr
+initialize registerBuiltinAttribute {
+  «name» := `pdd_values
+  descr := "Registers a finite list of representative values `List T` used by #pdd_explore for binders of type T"
+  add := fun decl _ _ => modifyEnv (valuesExt.addEntry · decl)
+}
+
 syntax (name := pdd_explore_model) "pdd_explore_model " ident : attr
 initialize registerBuiltinAttribute {
   «name» := `pdd_explore_model
@@ -58,34 +70,60 @@ unsafe def evalBool (e : Expr) : TermElabM Bool := do
   let d ← mkDecide e
   Meta.evalExpr Bool (mkConst ``Bool) d
 
-/-- Instances to explore: closed statements as-is; `∀ n : ℕ, H₁ → … → body` is instantiated
-with `n = 0 … maxN`, keeping the values whose (decidable) hypotheses hold — the small-scope
-hypothesis: most protocol bugs show up on small instances. -/
+/-- The elements of a registered value list for type `ty`, if any. -/
+def valuesFor (ty : Expr) : MetaM (Option (Array Expr)) := do
+  for d in valuesExt.getState (← getEnv) do
+    let dty ← inferType (mkConst d)
+    if dty.isAppOfArity ``List 1 then
+      if ← isDefEq dty.appArg! ty then
+        let mut out := #[]
+        let mut e ← whnfD (mkConst d)
+        while e.isAppOfArity ``List.cons 3 do
+          out := out.push e.appFn!.appArg!
+          e ← whnfD e.appArg!
+        return some out
+  return none
+
+/-- Instances to explore: closed statements as-is; leading binders `∀ x : ℕ` range over small
+values and binders of a type with a `@[pdd_values]` list over that list (the small-scope
+hypothesis: most protocol bugs show up on small instances). Hypotheses after the binders are
+evaluated and failing instances skipped. -/
 unsafe def instances (stmt : Expr) (maxN : Nat) : TermElabM (Array (String × Expr)) := do
   let stmt ← whnfR stmt
-  -- leading `∀ x : ℕ` binders (any number); with several, each ranges over fewer values
   let mut names : Array Name := #[]
+  let mut domains : Array (Option (Array Expr)) := #[]   -- none = ℕ
   let mut body := stmt
   -- a binder (not a hypothesis) is a `∀` whose body mentions the bound variable
   while body.isForall && body.bindingBody!.hasLooseBVar 0 do
-    unless ← isDefEq body.bindingDomain! (mkConst ``Nat) do
-      throwError "#pdd_explore: can only instantiate `∀ n : ℕ`, got a binder of type{indentExpr body.bindingDomain!}"
+    let ty := body.bindingDomain!
+    if ty.hasLooseBVars then
+      throwError "#pdd_explore: binder types may not depend on earlier binders, got{indentExpr ty}"
+    if ← isDefEq ty (mkConst ``Nat) then domains := domains.push none
+    else
+      match ← valuesFor ty with
+      | some vs => domains := domains.push (some vs)
+      | none => throwError "#pdd_explore: no values for binders of type{indentExpr ty}\nregister some with `@[pdd_values] def … : List _`"
     names := names.push body.bindingName!
     body := body.bindingBody!
   if names.isEmpty then return #[("", stmt)]
-  let per := if names.size == 1 then maxN else if names.size == 2 then 4 else 2
-  let mut combos : Array (List Nat) := #[[]]
-  for _ in names do
-    combos := combos.flatMap fun c => (List.range (per + 1)).toArray.map (c ++ [·])
+  let nNat := (domains.filter (·.isNone)).size
+  let per := if domains.size == 1 then maxN else if domains.size == 2 then 4
+    else if domains.size == 3 then 2 else 1
+  let _ := nNat
+  let mut combos : Array (List (String × Expr)) := #[[]]
+  for dom in domains do
+    let choices : Array (String × Expr) := match dom with
+      | none => (List.range (per + 1)).toArray.map fun k => (toString k, toExpr k)
+      | some vs => vs.mapIdx fun i v => (s!"#{i}", v)
+    combos := combos.flatMap fun c => choices.map (c ++ [·])
   let mut out := #[]
   for c in combos do
-    let mut e := body.instantiateRev (c.toArray.map toExpr)
-    e := e.headBeta
+    let mut e := (body.instantiateRev (c.toArray.map (·.2))).headBeta
     let mut ok := true
     while e.isArrow && ok do
       if ← evalBool e.bindingDomain! then e := e.bindingBody! else ok := false
     if ok then
-      let label := ", ".intercalate ((names.toList.zip c).map fun (n, k) => s!"{n} = {k}")
+      let label := ", ".intercalate ((names.toList.zip c).map fun (n, (l, _)) => s!"{n} = {l}")
       out := out.push (label, e)
   return out
 

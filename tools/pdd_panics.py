@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Panic-path coverage: every place the extracted code can fail vs. the requirements.
 
-Scans gen/Gen/*.lean for fallible operations (checked arithmetic, indexing, explicit fail,
+Scans gen/Gen/**/*.lean for fallible operations (checked arithmetic, indexing, explicit fail,
 asserts, unwrap/expect, calls to other fallible functions) and reports, per function:
   * the panic sites (op, Lean line, Rust source span of the enclosing function)
   * which approved/formalized specs mention the function (their ⦃ ⦄ triple proves "no panic
@@ -72,7 +72,7 @@ def main():
     report = json.loads(REPORT.read_text()) if REPORT.exists() else []
     from pdd_reqs import approval_state
     fns = {}
-    for f in sorted(GEN.glob("*.lean")):
+    for f in sorted(GEN.rglob("*.lean")):
         ns = re.search(r"^namespace (\w+)", f.read_text(), re.M)
         ns = ns.group(1) if ns else ""
         for name, src, body in functions(f):

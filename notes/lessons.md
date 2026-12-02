@@ -225,3 +225,28 @@ precise went from >90 min to 87 s, and fixmat runs 18 obligations in 20 s.
   leaves an irreducible `let (a, b) := (a, b)` that neither `simp` nor `split` removes (also seen in
   dijkstra). Wrap pure `if`s that compute an index (`free_slot_spec`) as their own spec lemma, then
   `WP.spec_bind` past them.
+
+## 10. Robot simulator (M6): diagrams, dependency linking, elicitation
+- **Elicitation worked as designed**: four vague safety sentences produced four questions with
+  concrete options (latched vs held E-stop, zones vs proportional, static vs moving obstacles, closed
+  vs open world). Once answered, every sentence became an exact invariant. "Never hits an obstacle"
+  needed a world assumption and a configuration margin, and exploration confirmed the margin is
+  necessary (V_max ≥ D_slow collides in 2 steps).
+- **Diagrams as spec pay off cheaply**: the extractor found the planted undefined "Kinematics"
+  component, an unlabeled E-stop edge and undefined states, and on existing docs reproduced the
+  M3 "Planner/Ranker undefined" finding. The closed-world check against Charon's call graph caught a
+  mutant where the planner calls the motor directly.
+- **Composing verified crates**: Charon `--opaque <dep>` + Aeneas `-split-files -all-computable`
+  produce external templates whose names coincide with the dependency's own extraction, so the
+  external files just import `Gen.<Dep>`: the rover's code calls the *proven* cmdlink and fixmat
+  definitions (no axioms, no copies). Fields of opaque dependency types are not accessible, so add
+  accessors (`cmdlink::is_stopped`).
+- **Falsify caught my own spec bug**: R19 ("control never panics when the final position fits")
+  failed for a desired speed of i64::MIN, because the *intermediate* displacement overflows in the
+  verified multiply. It needed the planner's non-negativity as a precondition. The counterexample
+  appeared in only about 1 run in 3; edge-heavy generators matter, and re-running falsify is cheap.
+- **Self-review again added the code↔system link** (R17 refinement, R18 no-crash). Bounded
+  travel (R16) is the invariant that makes "no position overflow" provable: the rover can only
+  travel the free distance it uses up.
+- `@[pdd_values]` extends the small-scope hypothesis to non-numeric parameters (configurations,
+  headings); 24 instances explore in seconds.

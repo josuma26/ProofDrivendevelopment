@@ -7,3 +7,4 @@ import Spec.DijkstraVague
 import Spec.Factorial
 import Spec.Fixmat
 import Spec.Philosophers
+import Spec.Rover

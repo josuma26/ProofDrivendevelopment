@@ -202,6 +202,8 @@ def execVariant (spec : Name) (trivial : Bool) : MetaM Expr := do
   e ← replaceOracles orc e
   if trivial then e ← trivialize e
   e ← useGenerator ns e
+  -- inline `let`s (`let p' := …; bounds on p'`), which block `Decidable` instance search
+  e ← zetaReduce e
   decidify (← normalize e)
 
 syntax (name := pddExecDef) "pdd_exec_def " ident " := " ident (&" trivial")? : command
