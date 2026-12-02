@@ -10,4 +10,5 @@ deriving instance Arbitrary for Account
 instance : Shrinkable Account := ⟨fun _ => []⟩
 deriving instance Arbitrary for Txn
 instance : Shrinkable Txn := ⟨fun _ => []⟩
+
 end ts.ledger

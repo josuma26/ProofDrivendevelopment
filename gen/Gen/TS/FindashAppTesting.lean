@@ -18,5 +18,19 @@ deriving instance Arbitrary for Portfolio
 instance : Shrinkable Portfolio := ⟨fun _ => []⟩
 deriving instance Arbitrary for LinkedAccount
 instance : Shrinkable LinkedAccount := ⟨fun _ => []⟩
+deriving instance Arbitrary for RuleSpec
+instance : Shrinkable RuleSpec := ⟨fun _ => []⟩
+deriving instance Arbitrary for TxnText
+instance : Shrinkable TxnText := ⟨fun _ => []⟩
+deriving instance Arbitrary for Override
+instance : Shrinkable Override := ⟨fun _ => []⟩
+deriving instance Arbitrary for RuleResult
+instance : Shrinkable RuleResult := ⟨fun _ => []⟩
+deriving instance Arbitrary for TxnRef
+instance : Shrinkable TxnRef := ⟨fun _ => []⟩
+deriving instance Arbitrary for Carry
+instance : Shrinkable Carry := ⟨fun _ => []⟩
+deriving instance Arbitrary for SyncPlan
+instance : Shrinkable SyncPlan := ⟨fun _ => []⟩
 
 end ts.findash_app

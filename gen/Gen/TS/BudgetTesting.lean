@@ -10,4 +10,5 @@ deriving instance Arbitrary for Status
 instance : Shrinkable Status := ⟨fun _ => []⟩
 deriving instance Arbitrary for Line
 instance : Shrinkable Line := ⟨fun _ => []⟩
+
 end ts.budget

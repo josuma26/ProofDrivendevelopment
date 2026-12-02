@@ -109,7 +109,8 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · 🔒 blocked on approva
 - [x] TP.9 Generic SQL lemmas for upserts (all three outcomes), inner joins and aggregates; PDD.Eff consequence rule (ok_mono); findash_core D2/D3 (Q3: rules never un-exclude, never touch manual overrides) proven end to end over the TypeScript loop + the upsert SQL, and the original buggy query shown to violate D2; pdd sql regenerates bindings
 - [ ] TP.10 LEFT JOIN / GROUP BY lemmas, generic column lookup, key-uniqueness invariants (G16); early return in loops (G15); second binding (Kotlin/Python)
 - [x] TP.11 findash refactor, slice 1: finance-dashboard `src/core` (portfolio, connections) extracted from the app (ts/findash_app) and A1–A3 (Q1, Q7, Q9) proven on it; behaviour pinned old ≡ new; pdd-ts accepts a linked app source dir
-- [ ] TP.12 findash refactor, slice 2: sync/apply as planSync + effects (Q2, Q4, Q10); rules.ts upsert via queries.sql + port (Q3); integer cents in the schema
+- [x] TP.12 findash refactor, slice 2: sync plan (S1–S3 = Q2, Q10) and rule decisions (R1–R3 = Q3) in the app's src/core, proven; executors pinned old ≡ new
+- [ ] TP.13 findash refactor, slice 3: sync port for pdd-sql (executors as checked queries), integer cents in the schema, Q4 (v_txns share cap) out of the view
 - [ ] T7.6 Spec the multi-user server version of findash (isolation per operation with PDD.DB, Coinbase sync), then prove the fixes
 
 ## Round 2 (post-MVP, see PLAN §9 — not started)

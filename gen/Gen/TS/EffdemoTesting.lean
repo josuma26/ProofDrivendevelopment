@@ -8,4 +8,5 @@ deriving instance Arbitrary for Txn
 instance : Shrinkable Txn := ⟨fun _ => []⟩
 deriving instance Arbitrary for Page
 instance : Shrinkable Page := ⟨fun _ => []⟩
+
 end ts.effdemo

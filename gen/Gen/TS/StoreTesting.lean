@@ -16,4 +16,5 @@ deriving instance Arbitrary for Db
 instance : Shrinkable Db := ⟨fun _ => []⟩
 deriving instance Arbitrary for ItemView
 instance : Shrinkable ItemView := ⟨fun _ => []⟩
+
 end ts.store

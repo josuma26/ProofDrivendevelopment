@@ -9,3 +9,12 @@ the app's own code rather than a model of it. Amounts are whole cents.
 - The allocation slices plus the allocation offset (classes that net below zero) add up exactly to
   total assets.
 - Only connections that own an open brokerage or retirement account get an investments refresh.
+- A sync never loses a transaction: every added transaction of a known account is written, and is
+  deleted only if the same sync removes it.
+- When a posted charge arrives together with (or after) its pending charge, the user's edits move
+  to the posted charge, and the pending charge's edits are not parked.
+- A removed charge whose posted charge has not arrived keeps its edits parked, so they are not lost.
+- Rules never touch a transaction the user edited by hand: its override stays as it was and rules
+  add no tags to it.
+- Rules never un-exclude a transaction: its `excluded` value never decreases.
+- On a transaction without edits, the result is excluded exactly when some matching rule excludes.

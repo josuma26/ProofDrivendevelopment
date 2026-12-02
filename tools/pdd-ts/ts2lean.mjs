@@ -81,7 +81,7 @@ const own = (n) => pkgOf(n.getSourceFile()) === pkg;
 const LEAN_KW = new Set(("fun let in if then else match with do end at by have show from where def theorem " +
   "structure inductive open namespace section variable universe import return for unless mut true false " +
   "Type Prop Sort deriving instance class extends calc partial private protected public noncomputable " +
-  "macro syntax notation local attribute abbrev example axiom opaque mutual termination_by decreasing_by some none").split(" "));
+  "macro syntax notation local attribute abbrev example axiom opaque mutual termination_by decreasing_by some none to try catch finally break continue nomatch nofun at suffices obtain using").split(" "));
 const id = (s) => (/^[A-Za-z_][A-Za-z0-9_']*$/.test(s) && !LEAN_KW.has(s) ? s : `«${s}»`);
 
 // ── declarations (keyed by their TS declaration node: names may repeat across packages) ─────
@@ -482,13 +482,15 @@ function binary(e, env) {
 
 function lambda(f, arity, env) {
   if (!ts.isArrowFunction(f) && !ts.isFunctionExpression(f)) reject(f, "callback must be an arrow function");
-  if (f.parameters.length !== arity) reject(f, `callback must take exactly ${arity} parameter(s)`);
+  // JS ignores extra arguments: a callback may take fewer parameters than are passed (unused → `_`)
+  if (f.parameters.length > arity) reject(f, `callback must take at most ${arity} parameter(s)`);
   const ps = f.parameters.map((p) => { if (!ts.isIdentifier(p.name)) reject(p, "destructuring is not in the subset"); return p.name.text; });
+  const unused = Array.from({ length: arity - ps.length }, () => "_");
   const env2 = new Map(env);
   env2.delete("__do");
   for (const p of ps) env2.set(p, { let: false, unwrapped: false });
   const body = ts.isBlock(f.body) ? block([...f.body.statements], 0, env2) : exprC(f.body, env2);
-  return `(fun ${ps.map(id).join(" ")} => ${body})`;
+  return `(fun ${[...ps.map(id), ...unused].join(" ")} => ${body})`;
 }
 
 function call(e, env) {
@@ -522,6 +524,13 @@ function call(e, env) {
     switch (m) {
       case "map": if (a.length === 1) return `(List.map ${lambda(a[0], 1, env)} ${xs})`; break;
       case "filter": if (a.length === 1) return `(List.filter ${lambda(a[0], 1, env)} ${xs})`; break;
+      case "flatMap": {
+        // only when the callback returns an array: then JS flatMap is exactly List.flatMap
+        if (a.length !== 1) break;
+        const sig = checker.getSignaturesOfType(checker.getTypeAtLocation(a[0]), ts.SignatureKind.Call)[0];
+        if (!sig || !checker.isArrayType(sig.getReturnType())) reject(a[0], "flatMap's callback must return an array");
+        return `(List.flatMap ${lambda(a[0], 1, env)} ${xs})`;
+      }
       case "some": if (a.length === 1) return `(List.any ${xs} ${lambda(a[0], 1, env)})`; break;
       case "every": if (a.length === 1) return `(List.all ${xs} ${lambda(a[0], 1, env)})`; break;
       case "find": if (a.length === 1) return `(List.find? ${lambda(a[0], 1, env)} ${xs})`; break;

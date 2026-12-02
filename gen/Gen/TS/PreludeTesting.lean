@@ -10,4 +10,5 @@ deriving instance Arbitrary for Instant
 instance : Shrinkable Instant := ⟨fun _ => []⟩
 deriving instance Arbitrary for Ymd
 instance : Shrinkable Ymd := ⟨fun _ => []⟩
+
 end ts.prelude

@@ -117,4 +117,90 @@ theorem _root_.Spec.FindashApp.A3_proof : Spec.FindashApp.A3 := by
   obtain ⟨_, a, ha, ⟨⟨hid, hc⟩, ht⟩⟩ := hi
   exact ⟨a, ha, hid, hc, ht⟩
 
+/-! ## S1–S3: the sync plan -/
+
+theorem _root_.Spec.FindashApp.S1_proof : Spec.FindashApp.S1 := by
+  intro known added modified removed t ht hk
+  refine ⟨?_, fun h => h⟩
+  simp only [planTxnChanges, List.mem_filter, List.mem_append, List.contains_iff_mem, decide_eq_true_eq]
+  exact ⟨Or.inl ht, hk⟩
+
+theorem _root_.Spec.FindashApp.S2_proof : Spec.FindashApp.S2 := by
+  intro known added modified removed t ht hk hp
+  have hc : ({ «from» := pendingOf t, «to» := t.id } : Carry) ∈ (planTxnChanges known added modified removed).carries := by
+    simp only [planTxnChanges, List.mem_map, List.mem_filter, Bool.and_eq_true, bne_iff_ne, ne_eq, List.any_eq_true,
+      beq_iff_eq, List.mem_append, List.contains_iff_mem, decide_eq_true_eq]
+    exact ⟨t, ⟨ht, hp, t, ⟨Or.inl ht, hk⟩, rfl⟩, rfl⟩
+  refine ⟨hc, ?_⟩
+  intro hpk
+  simp only [planTxnChanges, List.mem_filter, Bool.not_eq_true', List.any_eq_false, beq_iff_eq] at hpk hc
+  exact hpk.2 _ hc rfl
+
+theorem _root_.Spec.FindashApp.S3_proof : Spec.FindashApp.S3 := by
+  intro known added modified removed id hid hno
+  simp only [planTxnChanges, List.mem_filter, Bool.not_eq_true', List.any_eq_false, beq_iff_eq] at hno ⊢
+  exact ⟨hid, fun c hc => hno c hc⟩
+
+/-! ## R1–R3: rules -/
+
+theorem fold_manual (hs : List RuleSpec) (o : Override) (h : o.byRule = false) :
+    hs.foldl (fun acc r => applyRule acc r) (some o) = some o := by
+  induction hs with
+  | nil => rfl
+  | cons r hs ih => simp only [List.foldl, applyRule, h, Bool.not_false, ite_true]; exact ih
+
+theorem _root_.Spec.FindashApp.R1_proof : Spec.FindashApp.R1 := by
+  intro rules t o h
+  simp [runRules, fold_manual _ o h, h]
+
+theorem applyRule_some (o : Override) (r : RuleSpec) :
+    ∃ o', applyRule (some o) r = some o' ∧ o.excluded ≤ o'.excluded ∧ (o.byRule = true → o'.byRule = true) ∧
+      (o.byRule = true → (0 < o'.excluded ↔ 0 < o.excluded ∨ 0 < r.excluded)) := by
+  cases hb : o.byRule
+  · exact ⟨o, by simp [applyRule, hb], le_refl _, by simp, by simp⟩
+  · refine ⟨_, by simp [applyRule, hb]; rfl, ?_, fun _ => rfl, fun _ => ?_⟩
+    · show o.excluded ≤ (if r.excluded > o.excluded then r.excluded else o.excluded)
+      split_ifs <;> omega
+    · show 0 < (if r.excluded > o.excluded then r.excluded else o.excluded) ↔ _
+      split_ifs <;> omega
+
+theorem fold_some (hs : List RuleSpec) (o : Override) :
+    ∃ o', hs.foldl (fun acc r => applyRule acc r) (some o) = some o' ∧ o.excluded ≤ o'.excluded ∧
+      (o.byRule = true → o'.byRule = true ∧ (0 < o'.excluded ↔ 0 < o.excluded ∨ ∃ r ∈ hs, 0 < r.excluded)) := by
+  induction hs generalizing o with
+  | nil => exact ⟨o, rfl, le_refl _, fun h => ⟨h, by simp⟩⟩
+  | cons r hs ih =>
+    obtain ⟨o1, h1, hle1, hb1, hx1⟩ := applyRule_some o r
+    obtain ⟨o2, h2, hle2, hx2⟩ := ih o1
+    refine ⟨o2, by simp only [List.foldl, h1]; exact h2, le_trans hle1 hle2, fun hb => ?_⟩
+    obtain ⟨hb2, hx⟩ := hx2 (hb1 hb)
+    refine ⟨hb2, ?_⟩
+    rw [hx, hx1 hb]
+    simp only [List.mem_cons, exists_eq_or_imp]
+    tauto
+
+theorem _root_.Spec.FindashApp.R2_proof : Spec.FindashApp.R2 := by
+  intro rules t o o' h
+  obtain ⟨o2, h2, hle, _⟩ := fold_some (rules.filter fun r => ruleMatches r t) o
+  simp only [runRules, h2] at h
+  cases h
+  exact hle
+
+theorem _root_.Spec.FindashApp.R3_proof : Spec.FindashApp.R3 := by
+  intro rules t o h
+  have key : ∀ hs : List RuleSpec, hs.foldl (fun acc r => applyRule acc r) none = some o →
+      (0 < o.excluded ↔ ∃ r ∈ hs, 0 < r.excluded) := by
+    intro hs hf
+    cases hs with
+    | nil => cases hf
+    | cons r hs =>
+      obtain ⟨o2, h2, _, hx⟩ := fold_some hs { category := r.category, merchant := r.merchant, excluded := r.excluded, byRule := true }
+      have h0 : applyRule none r = some { category := r.category, merchant := r.merchant, excluded := r.excluded, byRule := true } := rfl
+      rw [List.foldl_cons, h0, h2] at hf
+      cases hf
+      rw [(hx rfl).2]
+      simp
+  rw [key _ (by simpa [runRules] using h)]
+  simp [List.mem_filter, and_assoc]
+
 end Proofs.FindashApp

@@ -1,12 +1,12 @@
 # Provability report: finance-dashboard
 
-Functions in src: **369**, 10383 lines of code. View: **current framework** (features.json).
+Functions in src: **375**, 10482 lines of code. View: **current framework** (features.json).
 
 | Class | Meaning | Functions | Lines | Share |
 |---|---|---|---|---|
-| **provable** | in the pdd-ts subset, and so is everything it calls: extract and prove as is | 31 | 135 | 1% |
+| **provable** | in the pdd-ts subset, and so is everything it calls: extract and prove as is | 37 | 198 | 2% |
 | **framework** | blocked only by planned framework features | 2 | 28 | 0% |
-| **refactor** | needs a refactoring recipe (Cents, inject time, errors as values, …) | 216 | 4586 | 44% |
+| **refactor** | needs a refactoring recipe (Cents, inject time, errors as values, …) | 216 | 4622 | 44% |
 | **mixed** | logic tangled with I/O, UI or libraries: extract the decision (R3) | 16 | 479 | 5% |
 | **shell** | glue with little logic (routes, I/O wrappers): stays trusted, keep thin | 20 | 265 | 3% |
 | **ui** | presentation (React/JSX): trusted; move money logic out of it | 84 | 4890 | 47% |
@@ -15,21 +15,21 @@ Functions in src: **369**, 10383 lines of code. View: **current framework** (fea
 
 | Blocker | Framework feature | Status | Recipe | Functions | Lines |
 |---|---|---|---|---|---|
-| number | safe-integer number / Cents | none | R1 money-as-cents | 221 | 8853 |
-| strings | string prelude (PDD.Str): trim, toLowerCase/UpperCase (ASCII), startsWith/endsWith/includes, split(literal), slice/padStart (literal indices), templates, String(n) | supported | R6 regex-subset | 165 | 7821 |
-| nullable | null / optional chaining | none | R10 null-to-undefined | 111 | 6825 |
-| destructuring | destructuring | none | R12 small-syntax | 91 | 5991 |
+| number | safe-integer number / Cents | none | R1 money-as-cents | 222 | 8926 |
+| strings | string prelude (PDD.Str): trim, toLowerCase/UpperCase (ASCII), startsWith/endsWith/includes, split(literal), slice/padStart (literal indices), templates, String(n) | supported | R6 regex-subset | 166 | 7804 |
+| nullable | null / optional chaining | none | R10 null-to-undefined | 111 | 6861 |
+| destructuring | destructuring | none | R12 small-syntax | 91 | 5999 |
 | float-math | IEEE floating point | none | R1 money-as-cents | 98 | 5609 |
-| time | dates prelude (ts/prelude: LocalDate, Instant, explicit offset) | available | R5 inject-time | 79 | 5060 |
-| untyped | any / unknown / casts | none | R11 parse-dont-cast | 84 | 5036 |
+| untyped | any / unknown / casts | none | R11 parse-dont-cast | 84 | 5072 |
+| time | dates prelude (ts/prelude: LocalDate, Instant, explicit offset) | available | R5 inject-time | 79 | 5068 |
 | ui | UI (JSX / React) | none | shell | 84 | 4890 |
-| mutation | local mutation (do-notation) | planned | R7 loops-as-folds | 73 | 4615 |
-| sql | pdd-sql: schema.sql + named queries.sql → PDD.SQL semantics (SELECT/JOIN/LEFT JOIN/GROUP BY/aggregates/CASE/COALESCE/IN, INSERT/upsert, UPDATE, DELETE + cascades, NOT NULL/UNIQUE/FK/CHECK), ≡ SQLite on random DBs | available | R2 aggregation-out-of-sql | 73 | 3855 |
-| collections | Map / Set | planned | R8 maps-as-keyed-lists | 50 | 3417 |
+| mutation | local mutation (do-notation) | planned | R7 loops-as-folds | 72 | 4516 |
+| sql | pdd-sql: schema.sql + named queries.sql → PDD.SQL semantics (SELECT/JOIN/LEFT JOIN/GROUP BY/aggregates/CASE/COALESCE/IN, INSERT/upsert, UPDATE, DELETE + cascades, NOT NULL/UNIQUE/FK/CHECK), ≡ SQLite on random DBs | available | R2 aggregation-out-of-sql | 73 | 3891 |
+| collections | Map / Set | planned | R8 maps-as-keyed-lists | 50 | 3383 |
 | async-io | effects: ports (interfaces) + PDD.Eff.M (async/await, throw, try/catch, let mut, for/break, push) | supported | R3 decision-from-effect | 43 | 2766 |
-| loops | bounded loops: for…of over range(n) with break/continue (effectful functions); folds elsewhere | available | R7 loops-as-folds | 39 | 2727 |
+| loops | bounded loops: for…of over range(n) with break/continue (effectful functions); folds elsewhere | available | R7 loops-as-folds | 39 | 2693 |
+| strings-other | other string APIs (replace, match, localeCompare, normalize, indexOf, charCodeAt, JSON, Number/parseInt) | none | R6 regex-subset | 50 | 2567 |
 | library | third-party library calls | none | R3 decision-from-effect | 38 | 2517 |
-| strings-other | other string APIs (replace, match, localeCompare, normalize, indexOf, charCodeAt, JSON, Number/parseInt) | none | R6 regex-subset | 49 | 2494 |
 | format | number/date formatting | none | R9 format-at-the-edge | 23 | 1970 |
 | regex | regex subset (PDD.Regex: verified derivative matcher; .test on literals / top-level consts) | supported | R6 regex-subset | 39 | 1908 |
 | exceptions | effects: throw new Error(msg) / try-catch in effectful functions (PDD.Eff.M); errors-as-values elsewhere | supported | R4 errors-as-values | 42 | 1003 |
@@ -75,9 +75,9 @@ Functions in src: **369**, 10383 lines of code. View: **current framework** (fea
 | src/components/BalanceChart.tsx |  |  | 2 |  |  | 122 |
 | src/components/assets/IntradayChart.tsx |  |  | 7 |  |  | 117 |
 | src/components/OrbitAllocation.tsx |  |  |  |  |  | 110 |
+| src/lib/plaid/apply.ts |  |  | 107 |  |  |  |
 | src/lib/market/quotes.ts |  |  | 94 |  | 10 |  |
 | src/lib/budget/income.ts |  |  | 101 |  |  |  |
-| src/lib/plaid/apply.ts |  |  | 99 |  |  |  |
 | src/lib/advisor/simulate.ts |  |  | 98 |  |  |  |
 | src/components/SyncButton.tsx |  |  | 5 | 31 | 6 | 55 |
 | src/components/assets/Breakdown.tsx |  |  |  |  |  | 95 |
@@ -90,6 +90,7 @@ Functions in src: **369**, 10383 lines of code. View: **current framework** (fea
 | src/components/CardCredits.tsx |  |  | 11 |  |  | 72 |
 | src/lib/ingest.ts | 3 |  | 78 |  |  |  |
 | src/components/PlaidConnect.tsx |  |  |  |  |  | 78 |
+| src/lib/budget/rules.ts |  |  | 75 |  |  |  |
 | src/lib/advisor/diversify.ts |  |  | 72 |  |  |  |
 | src/components/AccountsHealth.tsx |  |  |  |  |  | 71 |
 | src/components/budget/SpendCalendar.tsx |  |  | 1 |  |  | 67 |
@@ -107,7 +108,7 @@ Functions in src: **369**, 10383 lines of code. View: **current framework** (fea
 | src/lib/market/history.ts |  |  | 25 |  | 26 |  |
 | src/components/assets/HeatMap.tsx |  |  |  |  |  | 51 |
 | src/components/InstitutionLogo.tsx |  |  |  |  |  | 50 |
-| src/lib/budget/rules.ts | 1 |  | 47 |  |  |  |
+| src/core/rules.ts | 47 |  |  |  |  |  |
 | src/lib/budget/p2p.ts |  |  | 45 |  |  |  |
 | src/components/assets/ViewToggle.tsx |  |  |  |  |  | 45 |
 | src/app/api/plaid/exchange/route.ts |  |  |  | 42 |  |  |
@@ -139,6 +140,7 @@ Functions in src: **369**, 10383 lines of code. View: **current framework** (fea
 | src/components/CategoryIcon.tsx |  |  |  |  |  | 20 |
 | src/components/EmptyState.tsx |  |  |  |  |  | 19 |
 | src/app/assets/actions.ts |  |  | 1 | 11 | 6 |  |
+| src/core/sync.ts | 17 |  |  |  |  |  |
 | src/lib/forms.ts |  |  | 16 |  |  |  |
 | src/app/budget/layout.tsx |  |  |  |  |  | 15 |
 | src/app/api/plaid/refresh-investments/route.ts |  |  | 13 |  |  |  |
@@ -176,18 +178,18 @@ Functions in src: **369**, 10383 lines of code. View: **current framework** (fea
 
 | Recipe | Blockers | Functions | Lines |
 |---|---|---|---|
-| R1 money-as-cents | number, float-math | 161 | 4414 |
-| R10 null-to-undefined | nullable | 80 | 3743 |
-| R7 loops-as-folds | mutation, loops, recursion | 62 | 3632 |
-| R2 aggregation-out-of-sql | sql | 60 | 3298 |
-| R11 parse-dont-cast | untyped | 68 | 3274 |
-| R5 inject-time | time | 61 | 2742 |
-| R8 maps-as-keyed-lists | collections | 42 | 2592 |
-| R12 small-syntax | destructuring, oop | 25 | 2210 |
-| R6 regex-subset | strings-other, regex-other | 43 | 1399 |
+| R1 money-as-cents | number, float-math | 162 | 4487 |
+| R10 null-to-undefined | nullable | 80 | 3779 |
+| R7 loops-as-folds | mutation, loops, recursion | 62 | 3598 |
+| R2 aggregation-out-of-sql | sql | 60 | 3334 |
+| R11 parse-dont-cast | untyped | 68 | 3310 |
+| R5 inject-time | time | 61 | 2750 |
+| R8 maps-as-keyed-lists | collections | 42 | 2558 |
+| R12 small-syntax | destructuring, oop | 25 | 2218 |
+| R6 regex-subset | strings-other, regex-other | 44 | 1472 |
 | R3 decision-from-effect | env, library, io | 22 | 513 |
 | R9 format-at-the-edge | format | 11 | 475 |
 
 ## Provable now
 
-`src/lib/budget/categories.ts#isKnownCategory`, `src/lib/manual-assets.ts#isManualId`, `src/core/portfolio.ts#isLiability`, `src/core/portfolio.ts#counts`, `src/core/portfolio.ts#defaultClass`, `src/core/portfolio.ts#assetClasses`, `src/core/portfolio.ts#remainder`, `src/core/portfolio.ts#classPart`, `src/core/portfolio.ts#classTotal`, `src/core/portfolio.ts#assetsOf`, `src/core/portfolio.ts#liabilitiesOf`, `src/core/portfolio.ts#allocationOf`, `src/core/portfolio.ts#allocationOffsetOf`, `src/core/portfolio.ts#portfolio`, `src/lib/advisor/securities.ts#each`, `src/lib/assets/view.ts#isLiability`, `src/lib/income/pay.ts#isFrequency`, `src/app/manifest.ts#manifest`, `src/core/connections.ts#investmentItemIds`, `src/lib/ingest.ts#fail`, `src/lib/budget/rules.ts#normalizeMatch`, `src/lib/plaid/map.ts#assetClass`, `src/lib/plaid/map.ts#plaidAccountId`, `src/lib/plaid/map.ts#displayName`, `src/lib/brief/facts.ts#isLiability`, `src/lib/market/logos.ts#SOURCE`, `src/lib/market/logos.ts#isSafePng`, `src/components/ThemeToggle.tsx#apply`, `src/components/drill/DrillHost.tsx#useDrill`, `src/components/CreditCards.tsx#cardName`, `src/app/budget/page.tsx#href`
+`src/lib/budget/categories.ts#isKnownCategory`, `src/lib/manual-assets.ts#isManualId`, `src/core/portfolio.ts#isLiability`, `src/core/portfolio.ts#counts`, `src/core/portfolio.ts#defaultClass`, `src/core/portfolio.ts#assetClasses`, `src/core/portfolio.ts#remainder`, `src/core/portfolio.ts#classPart`, `src/core/portfolio.ts#classTotal`, `src/core/portfolio.ts#assetsOf`, `src/core/portfolio.ts#liabilitiesOf`, `src/core/portfolio.ts#allocationOf`, `src/core/portfolio.ts#allocationOffsetOf`, `src/core/portfolio.ts#portfolio`, `src/lib/advisor/securities.ts#each`, `src/lib/assets/view.ts#isLiability`, `src/lib/income/pay.ts#isFrequency`, `src/app/manifest.ts#manifest`, `src/core/connections.ts#investmentItemIds`, `src/lib/ingest.ts#fail`, `src/core/rules.ts#normalizeMatch`, `src/core/rules.ts#ruleMatches`, `src/core/rules.ts#ruleTags`, `src/core/rules.ts#applyRule`, `src/core/rules.ts#runRules`, `src/lib/plaid/map.ts#assetClass`, `src/lib/plaid/map.ts#plaidAccountId`, `src/lib/plaid/map.ts#displayName`, `src/core/sync.ts#pendingOf`, `src/core/sync.ts#planTxnChanges`, `src/lib/brief/facts.ts#isLiability`, `src/lib/market/logos.ts#SOURCE`, `src/lib/market/logos.ts#isSafePng`, `src/components/ThemeToggle.tsx#apply`, `src/components/drill/DrillHost.tsx#useDrill`, `src/components/CreditCards.tsx#cardName`, `src/app/budget/page.tsx#href`

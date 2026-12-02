@@ -28,4 +28,5 @@ deriving instance Arbitrary for Rule
 instance : Shrinkable Rule := ⟨fun _ => []⟩
 deriving instance Arbitrary for RuleEdit
 instance : Shrinkable RuleEdit := ⟨fun _ => []⟩
+
 end ts.findash

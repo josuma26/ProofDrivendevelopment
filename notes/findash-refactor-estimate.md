@@ -60,3 +60,9 @@ actions, Plaid/market I/O) that stays trusted and thin.
   each). Provable: 94 → 135 lines. Next: sync/apply as plan + effects (Q2, Q4, Q10), rules.ts
   upsert into queries.sql (Q3, D2/D3 already proven on the findash_core copy), then integer
   cents in the schema.
+- **2026-12-02, 6083058:** `src/core/sync.ts` (plan for one Plaid sync) and `src/core/rules.ts`
+  (rule matching/merging/tags); `apply.ts` and `rules.ts` now execute core decisions. S1–S3 (Q2,
+  Q10) and R1–R3 (Q3) proven on the app code; pins: 400 random syncs + 400 random rule sets, old ≡
+  new table by table, and the pins catch three planted core bugs. Provable: 135 → 198 lines (2% of
+  all code, ~4% of business logic). pdd-ts gained: callbacks with fewer parameters, `flatMap`,
+  more Lean keywords escaped (`to`, `try`, …).
