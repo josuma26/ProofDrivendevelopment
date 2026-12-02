@@ -162,3 +162,6 @@ see `proofs/Proofs/Fixmat.lean`:
 - Bool vs Prop: state `x = true ↔ P` bridge lemmas (`isLiability_iff`, `touched_iff`) and a
   membership characterisation (`mem_applySync`) once, then every requirement is a few `rcases`.
 - `==` on `String` vs `decide (=)`: `cases h : (a == b) <;> simp_all` (plain `simp` can loop).
+- v1 code: `match x with | none => … | some x => …` comes from narrowing; `Int.tdiv` from division
+  (`Int.tdiv_eq_ediv_of_nonneg`, `Int.le_ediv_iff_mul_le` for rounding bounds); loops are
+  `List.foldl` over accumulator tuples (prove a fold lemma generalising the initial state).

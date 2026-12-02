@@ -321,3 +321,17 @@ precise went from >90 min to 87 s, and fixmat runs 18 obligations in 20 s.
   R6d caught): integrity needs its own generator.
 - Proof pattern: bridge `==` to `decide (=)` once (`ownedBy_eq`), then every isolation proof is a
   `rw` chain of the PDD.DB row lemmas; integrity proofs track the witness item of each row.
+
+## 15. pdd-ts v1
+- **Resolve names by declaration, not by string**: once packages import each other, two packages
+  define `AccountType`; keying everything by the TypeScript declaration node made imports trivial.
+- **Follow TypeScript's narrowing only where it maps to Lean**: `if (x === undefined) return …`
+  and ternaries become `match`; anything else TypeScript narrows (fields, `&&` chains) is rejected
+  with a hint, instead of producing Lean that fails to typecheck later.
+- **Division needs a visible guard**, and a guard on a `let` only counts if nothing reassigns it
+  afterwards (a loop reassigning the divisor after the check was correctly rejected).
+- **Loops as folds over accumulator tuples** made loop code as easy to prove as reduce code
+  (`foldl_if`, `foldl_sum_count` lemmas).
+- **Random testing still misses narrow bands** (75% vs 80% threshold): planted-bug runs are what
+  reveal where generators need help; the proof is the backstop.
+- Test-directory cleanup in zsh: an unmatched glob aborts the whole `rm`, leaving files behind.

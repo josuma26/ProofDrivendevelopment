@@ -27,8 +27,15 @@ camel() { echo "$1" | awk -F_ '{for(i=1;i<=NF;i++) printf toupper(substr($i,1,1)
 
 # Backend for TypeScript packages (ts/<pkg>): the pdd-ts subset translator, validated on every
 # extraction by a differential test (the same random inputs run in Node and evaluated in Lean).
+TS_DONE=" "
 extract_ts() {
-  local c=$1 mod; mod=$(camel "$c")
+  local c=$1 mod d; mod=$(camel "$c")
+  case "$TS_DONE" in *" $c "*) return 0 ;; esac
+  # packages it imports (../../<pkg>/src/…) are extracted first: their Lean modules are imported
+  for d in $(grep -ohE "\.\./\.\./[A-Za-z0-9_]+/src" "$ROOT/ts/$c/src/"*.ts 2>/dev/null | cut -d/ -f3 | sort -u); do
+    [ "$d" = "$c" ] || extract_ts "$d" || return 1
+  done
+  TS_DONE="$TS_DONE$c "
   [ -d "$ROOT/tools/pdd-ts/node_modules/typescript" ] || (cd "$ROOT/tools/pdd-ts" && npm install --silent)
   echo "▶ extract ts/$c → gen/Gen/TS/$mod.lean (pdd-ts)"
   (cd "$ROOT" && node tools/pdd-ts/ts2lean.mjs "ts/$c" "Gen.TS.$mod" --conform 40 >/dev/null) || { echo "✖ pdd-ts rejected ts/$c (see above)"; return 1; }

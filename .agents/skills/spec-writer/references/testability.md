@@ -54,3 +54,6 @@ small values and include edge cases (empty-ish, max values, duplicates).
   models differently from the code (a sum of signed balances, not "assets − liabilities"), or
   the proof is trivial and the spec adds nothing.
 - Validate with planted bugs in the `.ts` source (`tools/pdd extract <pkg>` then falsify).
+- Multi-tenant state (PDD.DB): state isolation with `ReadIsolated`/`WriteIsolated restrict` and
+  integrity with `Preserves`, **one requirement per operation**; "secrets never reach a client" as
+  invariance of every query under blanking the secrets.

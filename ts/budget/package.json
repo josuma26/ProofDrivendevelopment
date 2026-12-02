@@ -1,0 +1,2 @@
+{ "name": "budget", "version": "0.1.0", "private": true, "type": "module",
+  "description": "Finance-app budgets view (M7): per-category limits, percent used, status. pdd-ts v1 subset." }

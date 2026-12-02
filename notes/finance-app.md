@@ -52,5 +52,6 @@ flowchart LR
 ## Prerequisites in the framework (tracked in TASKS M7)
 - pdd-ts backend (tier P for TS) — v0 done 2026-12-01: `ts/ledger` (net worth, spending, sync reconciliation) 11/11 proven. v1 needs (T7.0b): division with explicit zero handling, optional values, generics, imports.
 - Conformance runner for Kotlin (tier C) — done: `kotlin/ledger` conforms to the same model. If Kotlin is chosen, the core stays tier C unless a Kotlin subset extractor is built.
-- Database/state modelling: tables as finite maps in Lean, queries as functions; tenant isolation
-  as an invariant.
+- Database/state modelling — done 2026-12-02: `PDD.DB` + `ts/store` (15/15 proven: isolation, secrets, integrity, complete unlink, write authorisation).
+- pdd-ts v1 — done 2026-12-02 (imports, Option, guarded division, loops, generics); `ts/budget` 7/7 proven.
+- **Next for M7**: design docs for the Plaid item lifecycle and sync protocol (PDD.LTS + liveness: every webhook eventually processed), the HTTP API shell (tier T), and the elicitation of the open questions above.

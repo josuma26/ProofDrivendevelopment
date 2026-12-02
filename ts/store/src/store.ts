@@ -1,8 +1,9 @@
 // Store: the finance app's database layer as pure functions over a database value
 // (design/store.md). Every operation takes the authenticated user's id.
 
+import { AccountType, isLiability } from "../../ledger/src/ledger";
+
 export type ItemStatus = "active" | "login_required" | "revoked";
-export type AccountType = "depository" | "credit" | "loan" | "investment";
 
 /** A linked bank login (Plaid item). The access token is a secret: never returned to clients. */
 export type Item = {
@@ -123,5 +124,5 @@ export function listTxns(db: Db, userId: string): TxnRow[] {
 
 export function netWorth(db: Db, userId: string): bigint {
   return listAccounts(db, userId).reduce(
-    (s, a) => (a.type === "credit" || a.type === "loan" ? s - a.balanceCents : s + a.balanceCents), 0n);
+    (s, a) => (isLiability(a.type) ? s - a.balanceCents : s + a.balanceCents), 0n);
 }
