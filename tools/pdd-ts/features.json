@@ -1,28 +1,142 @@
 {
-  "_comment": "Provability registry: what pdd-ts supports. Each blocker kind found by provability.mjs maps to a framework feature (status: supported | planned | none) and a refactoring recipe (.agents/skills/provable-refactor/references/recipes.md). Update `status` when the framework gains a feature; the report then reclassifies code automatically.",
-  "blockers": {
-    "number":        { "feature": "safe-integer number / Cents",       "status": "none",      "recipe": "R1 money-as-cents", "mechanical": true },
-    "float-math":    { "feature": "IEEE floating point",                "status": "none",      "recipe": "R1 money-as-cents", "mechanical": false },
-    "sql":           { "feature": "pdd-sql (SQL subset semantics)",     "status": "planned",   "recipe": "R2 aggregation-out-of-sql", "mechanical": false },
-    "async-io":      { "feature": "effects (ports + monad)",            "status": "planned",   "recipe": "R3 decision-from-effect", "mechanical": false },
-    "exceptions":    { "feature": "effects (Except)",                   "status": "planned",   "recipe": "R4 errors-as-values", "mechanical": true },
-    "time":          { "feature": "dates prelude (LocalDate, Instant)", "status": "planned",   "recipe": "R5 inject-time", "mechanical": true },
-    "regex":         { "feature": "regex subset",                       "status": "planned",   "recipe": "R6 regex-subset", "mechanical": false },
-    "strings":       { "feature": "string prelude",                     "status": "planned",   "recipe": "R6 regex-subset", "mechanical": false },
-    "format":        { "feature": "number/date formatting",             "status": "none",      "recipe": "R9 format-at-the-edge", "mechanical": true },
-    "loops":         { "feature": "general loops (while/for;;/break)",  "status": "planned",   "recipe": "R7 loops-as-folds", "mechanical": true },
-    "mutation":      { "feature": "local mutation (do-notation)",       "status": "planned",   "recipe": "R7 loops-as-folds", "mechanical": true },
-    "collections":   { "feature": "Map / Set",                          "status": "planned",   "recipe": "R8 maps-as-keyed-lists", "mechanical": true },
-    "recursion":     { "feature": "recursion with a measure",           "status": "none",      "recipe": "R7 loops-as-folds", "mechanical": true },
-    "nullable":      { "feature": "null / optional chaining",           "status": "none",      "recipe": "R10 null-to-undefined", "mechanical": true },
-    "untyped":       { "feature": "any / unknown / casts",              "status": "none",      "recipe": "R11 parse-dont-cast", "mechanical": true },
-    "destructuring": { "feature": "destructuring",                      "status": "none",      "recipe": "R12 small-syntax", "mechanical": true },
-    "oop":           { "feature": "classes / this",                     "status": "none",      "recipe": "R12 small-syntax", "mechanical": true },
-    "random":        { "feature": "randomness",                         "status": "none",      "recipe": "R3 decision-from-effect", "mechanical": true },
-    "env":           { "feature": "process.env / globals",              "status": "none",      "recipe": "R3 decision-from-effect", "mechanical": true },
-    "io":            { "feature": "direct I/O (fs, fetch, crypto, child_process, console)", "status": "none", "recipe": "R3 decision-from-effect", "mechanical": false },
-    "library":       { "feature": "third-party library calls",          "status": "none",      "recipe": "R3 decision-from-effect", "mechanical": false },
-    "ui":            { "feature": "UI (JSX / React)",                   "status": "none",      "recipe": "shell", "mechanical": false }
+ "_comment": "Provability registry: what pdd-ts supports. Each blocker kind found by provability.mjs maps to a framework feature (status: supported | planned | none) and a refactoring recipe (.agents/skills/provable-refactor/references/recipes.md). Update `status` when the framework gains a feature; the report then reclassifies code automatically.",
+ "blockers": {
+  "number": {
+   "feature": "safe-integer number / Cents",
+   "status": "none",
+   "recipe": "R1 money-as-cents",
+   "mechanical": true
   },
-  "shell": ["ui", "io", "library"]
+  "float-math": {
+   "feature": "IEEE floating point",
+   "status": "none",
+   "recipe": "R1 money-as-cents",
+   "mechanical": false
+  },
+  "sql": {
+   "feature": "pdd-sql (SQL subset semantics)",
+   "status": "planned",
+   "recipe": "R2 aggregation-out-of-sql",
+   "mechanical": false
+  },
+  "async-io": {
+   "feature": "effects (ports + monad)",
+   "status": "planned",
+   "recipe": "R3 decision-from-effect",
+   "mechanical": false
+  },
+  "exceptions": {
+   "feature": "effects (Except)",
+   "status": "planned",
+   "recipe": "R4 errors-as-values",
+   "mechanical": true
+  },
+  "time": {
+   "feature": "dates prelude (ts/prelude: LocalDate, Instant, explicit offset)",
+   "status": "supported",
+   "recipe": "R5 inject-time",
+   "mechanical": true
+  },
+  "regex": {
+   "feature": "regex subset",
+   "status": "planned",
+   "recipe": "R6 regex-subset",
+   "mechanical": false
+  },
+  "strings": {
+   "feature": "string prelude (PDD.Str: trim, case (ASCII), includes, split, slice, padStart, templates, String(n))",
+   "status": "supported",
+   "recipe": "R6 regex-subset",
+   "mechanical": false
+  },
+  "format": {
+   "feature": "number/date formatting",
+   "status": "none",
+   "recipe": "R9 format-at-the-edge",
+   "mechanical": true
+  },
+  "loops": {
+   "feature": "general loops (while/for;;/break)",
+   "status": "planned",
+   "recipe": "R7 loops-as-folds",
+   "mechanical": true
+  },
+  "mutation": {
+   "feature": "local mutation (do-notation)",
+   "status": "planned",
+   "recipe": "R7 loops-as-folds",
+   "mechanical": true
+  },
+  "collections": {
+   "feature": "Map / Set",
+   "status": "planned",
+   "recipe": "R8 maps-as-keyed-lists",
+   "mechanical": true
+  },
+  "recursion": {
+   "feature": "recursion with a measure",
+   "status": "none",
+   "recipe": "R7 loops-as-folds",
+   "mechanical": true
+  },
+  "nullable": {
+   "feature": "null / optional chaining",
+   "status": "none",
+   "recipe": "R10 null-to-undefined",
+   "mechanical": true
+  },
+  "untyped": {
+   "feature": "any / unknown / casts",
+   "status": "none",
+   "recipe": "R11 parse-dont-cast",
+   "mechanical": true
+  },
+  "destructuring": {
+   "feature": "destructuring",
+   "status": "none",
+   "recipe": "R12 small-syntax",
+   "mechanical": true
+  },
+  "oop": {
+   "feature": "classes / this",
+   "status": "none",
+   "recipe": "R12 small-syntax",
+   "mechanical": true
+  },
+  "random": {
+   "feature": "randomness",
+   "status": "none",
+   "recipe": "R3 decision-from-effect",
+   "mechanical": true
+  },
+  "env": {
+   "feature": "process.env / globals",
+   "status": "none",
+   "recipe": "R3 decision-from-effect",
+   "mechanical": true
+  },
+  "io": {
+   "feature": "direct I/O (fs, fetch, crypto, child_process, console)",
+   "status": "none",
+   "recipe": "R3 decision-from-effect",
+   "mechanical": false
+  },
+  "library": {
+   "feature": "third-party library calls",
+   "status": "none",
+   "recipe": "R3 decision-from-effect",
+   "mechanical": false
+  },
+  "ui": {
+   "feature": "UI (JSX / React)",
+   "status": "none",
+   "recipe": "shell",
+   "mechanical": false
+  }
+ },
+ "shell": [
+  "ui",
+  "io",
+  "library"
+ ]
 }

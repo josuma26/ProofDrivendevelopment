@@ -8,5 +8,6 @@ import Proofs.Findash
 import Proofs.Fixmat
 import Proofs.Ledger
 import Proofs.Philosophers
+import Proofs.Prelude
 import Proofs.Rover
 import Proofs.Store

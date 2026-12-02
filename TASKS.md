@@ -100,7 +100,7 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · 🔒 blocked on approva
 - [ ] T7.5c Close verification gaps for findash: G3 random-sync differential, G4 keyed tables, G9 link-before-disconnect, G7 regex/parsers, G6 dates (see notes/verification-gaps.md)
 - [x] TP.1 Provability tooling: `tools/pdd provability <dir>` (tools/pdd-ts/provability.mjs + features.json): per-function blockers → feature/recipe, classes provable/framework/refactor/mixed/shell/ui (transitive), refactor estimate by recipe. Control: our ts/ packages 100% provable. findash baseline: notes/findash-provability.md
 - [x] TP.2 Skill `provable-refactor` (workflow + recipes R1–R12 keyed to blocker kinds)
-- [ ] TP.3 Framework: dates prelude (LocalDate/Instant, explicit tz), string prelude
+- [x] TP.3 Dates prelude `ts/prelude` (LocalDate/Instant, Hinnant conversions, addMonths clamp, ISO, explicit offset; ≡ JS Date on 41,743 days; P1, P2, P5–P7 proven, P3/P4 round trips open: G13) and string prelude in pdd-ts (PDD.Str, JS semantics)
 - [ ] TP.4 Framework: regex subset (Lean regex semantics + verified matcher; `.test` in pdd-ts)
 - [ ] TP.5 Framework: effects (ports + StateT/Except monad, async/await, throw, let mut, for)
 - [ ] TP.6 Framework: pdd-sql (schema → Lean tables; SELECT/INSERT/UPSERT/UPDATE/DELETE subset; NULL as Option; differential check vs SQLite)

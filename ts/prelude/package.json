@@ -1,0 +1,2 @@
+{ "name": "prelude", "version": "0.1.0", "private": true, "type": "module",
+  "description": "pdd-ts prelude: dates (LocalDate, Instant, explicit time zone), written in the subset and proven." }
