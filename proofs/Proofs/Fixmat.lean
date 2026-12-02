@@ -1138,4 +1138,12 @@ theorem _root_.Spec.Fixmat.R20_proof : Spec.Fixmat.R20 := by
     rw [hv'.ent j.isLt i.isLt, hw.ent j.isLt i.isLt, deref_val p, hp.ent i.isLt j.isLt]
     simp only [mulF]; rw [hps i j i.isLt j.isLt]
 
+/-! ## Total correctness of mul (R24, T4.5) -/
+
+theorem _root_.Spec.Fixmat.R24_proof : Spec.Fixmat.R24 := by
+  intro a b m k n ha hb hmn hall
+  apply WP.spec_mono (mat_mul_spec a b m k n ha hb hmn (fun i hi j hj => hall i hi j hj))
+  intro v hv
+  exact ⟨hv.1, mul_entries a b m k n v hv⟩
+
 end Proofs.Fixmat

@@ -250,3 +250,15 @@ precise went from >90 min to 87 s, and fixmat runs 18 obligations in 20 s.
   travel the free distance it uses up.
 - `@[pdd_values]` extends the small-scope hypothesis to non-numeric parameters (configurations,
   headings); 24 instances explore in seconds.
+- **Untestable + approved = unchecked.** The rover's C1 ("the exploration sample is a
+  subsystem") passed review but was *false* for configurations with negative D_slow (the
+  sample's start distance was not positive). Falsify had marked it UNTESTABLE; only planning the
+  proof exposed it. TR.1 then correctly reopened C1 when the sample changed.
+- **Proof shape for the rover (685 lines)**: code level = reuse of fixmat's internal lemmas
+  (mat_mul_spec / partial, mat_add_total / exact) and cmdlink's step_spec; system level = one
+  structure invariant on top of cmdlink's (via the link refinement R20); R17 needed a
+  *partial-correctness* version of the Rust cycle (if it returns, it matches the model), because
+  the position bounds that make it total come from the model invariant reached through R17 itself.
+  R18 then gets those bounds from bounded travel (R16) applied to the model's *next* state.
+- omega needs syntactically identical atoms: `generalize` a model expression that appears in two
+  forms (cycleModel vs the next state's field) before calling it.

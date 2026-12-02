@@ -146,3 +146,10 @@ source-hash: 56576c017beea0e9
 - statement: The supervisor's control function (decide, then drive the motor) never panics for a well-formed configuration, unit heading, non-negative desired speed (the planner's output, R6) and representable new position, and returns the decided speed and moved position. Added after `tools/pdd panics` found it uncovered; the non-negativity precondition was added after falsify found that a desired speed of i64::MIN makes the displacement overflow even when the final position fits.
 - lean: Spec.Rover.R19
 - status: formalized
+
+## R20
+- kind: behavior
+- source: "until the operator resets it."
+- statement: The rover's command link refines the verified command-link system, so all cmdlink security requirements (only the operator can reset a stop, no replay, bounded queue, …) hold for the rover. Added in delegated review (G1): R11 alone did not say who may clear the stop.
+- lean: Spec.Rover.R20
+- status: formalized

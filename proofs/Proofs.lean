@@ -5,3 +5,4 @@ import Proofs.DijkstraPrecise
 import Proofs.Factorial
 import Proofs.Fixmat
 import Proofs.Philosophers
+import Proofs.Rover

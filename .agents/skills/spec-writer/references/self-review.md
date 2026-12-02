@@ -30,3 +30,7 @@ reviewer (human or delegated agent) uses the same list. Each item came from a re
    CHANGED. Mention in your summary which approvals a definition change will reopen.
 9. **Mutants.** For every safety or security invariant, is there a known-bad variant (drop the
    check) that exploration rejects with a trace? If not, the property or the sample may be too weak.
+10. **Untestable obligations get extra scrutiny.** If falsify says UNTESTABLE, nobody has run
+   the statement. Check universally quantified "model" claims (subsystem, oracle correctness) by
+   hand for degenerate parameters (negative/zero sizes, empty configurations). (rover G5: C1 was
+   false for negative D_slow.)

@@ -43,9 +43,10 @@ flowchart LR
 | **dijkstra** (vague / medium / precise docs) | elicitation: the same code with three levels of doc precision | questions shrank 6 → 4 → 2 as the doc got more precise; the precise doc's questions were real defects, including a contradiction ([results](notes/m3-elicitation-results.md)). All **12** obligations of the precise version are proven: shortest distances, unreachable nodes, no panics, plus 5 brute-force oracles |
 | **fixmat** (Q47.16 fixed-point matrices) | linear-algebra theorems over Mathlib `Matrix`, overflow, rounding | **16/16** proven: add/transpose/identity/mul correct, commutativity, associativity of +, identity laws, `(AB)ᵀ = BᵀAᵀ`, 1-ulp error bound, overflow never unnoticed. Falsify showed the doc's claim "multiplication is associative" was **false** under rounding (counterexample), and the claim was dropped |
 | **cmdlink** (robot command link: queue, gate, E-stop) | security against an attacker who injects and replays messages; code ↔ model refinement | **20/20** proven: the Rust ring buffer, gate and controller step compute exactly their models and never panic on any input; against every attacker behaviour, for every capacity and speed limit, the queue stays bounded, only operator commands move the robot, no command runs twice, speed stays within limits, stopped means still, and the E-stop always works; the implementation refines the model and never crashes. Falsify caught a planted one-message DoS (`-i64::MIN`); a delegated spec review rejected a too-weak attacker model |
+| **rover** (robot simulator, M6) | elicitation of vague safety requirements, diagrams as spec, composing verified crates | deliberately vague doc → 4 questions → precise doc; **17/17** proven: E-stop latch (position frozen), slowing zones, never hits a (static) obstacle, speed limits, only operator commands move it, bounded travel, its command link inherits every cmdlink security property, the running Rust rover refines the model and never crashes. Its Rust code calls the *verified* cmdlink and fixmat extractions (no axioms). Diagram checks found an undefined component and unlabeled edges; the call-graph check caught a planner→motor shortcut |
 | **philosophers** (dining philosophers) | concurrency at the protocol level: transition systems, deadlock | mutual exclusion and deadlock freedom proven **for every table size n ≥ 2**; the naive "left fork first" mutant is caught with a 2-step deadlock trace; starvation freedom deferred (needs fairness) |
 
-`tools/pdd report` currently shows 78 proven statements and 0 errors (about 3,400 lines of
+`tools/pdd report` currently shows 101 proven statements and 0 errors (about 4,100 lines of
 proof). See [TASKS.md](TASKS.md) for milestones M0–M6 and [PLAN.md](PLAN.md) for the design
 decisions (D1–D9).
 
@@ -121,6 +122,9 @@ tools/pdd check         # extract all crates, build everything, print the covera
 | `tools/pdd pending [doc]` | approved but unproven items (the prover's work queue) |
 | `tools/pdd falsify [doc] [--all]` | search for counterexamples before proving (details below) |
 | `tools/pdd panics` | every panic path in the extracted code must be covered by a requirement or an explicit "on violation" note |
+| `tools/pdd diagrams [doc] [--code]` | extract Mermaid diagrams and check them (undefined components, unlabeled edges, conflicts, closed-world reading); `--code` checks the Rust call graph against the component diagram |
+| `tools/pdd reject doc#Rn "why"` / `approve … --by --note` | record review decisions, including delegated reviews |
+| `tools/pdd migrate` | upgrade approvals to the dependency-aware hash (approvals cover the definitions a statement uses) |
 
 ### Falsification ("break it first")
 
@@ -152,7 +156,7 @@ Outcomes: `PASS`, `PASS*` (edge phase inconclusive), `COUNTER` (with the counter
 | `Falsify` | makes Aeneas triples `f x ⦃ r => P r ⦄` and partial-correctness statements decidable; random generators for Rust scalars and slices |
 | `Exec` | testing variants of specs: oracles, generators, quantifier normalisation, `decide` wrapping, trivialisation for vacuity, `pdd_case` streaming |
 | `LTS` | labelled transition systems: `Reachable`, `Invariant`, `DeadlockFree`, inductive-invariant rule, refinement with invariant transfer; executable systems with BFS exploration and exhaustive-search-as-proof (`invariant_of_closed`) |
-| `LTSExec` | `#pdd_explore`: falsify protocol requirements by state-space search |
+| `LTSExec` | `#pdd_explore`: falsify protocol requirements by state-space search; small-scope instantiation of `∀ n : ℕ` and of `@[pdd_values]` parameters; `@[pdd_explore_model]` finite samples of infinite systems (soundness = a `SubsystemOf` obligation) |
 
 Specs are written against abstract models (`Nat.factorial`, Mathlib `Matrix`, shortest paths,
 transition systems) and never against backend internals, so a future backend (another language,
@@ -205,8 +209,6 @@ Every Aeneas friction point hit so far is logged in
 - **M6, robot simulator**: built on the matrix library, with deliberately vague safety
   requirements ("the robot never moves when the E-stop is pressed"). Covers elicitation,
   invariants, and change propagation (edit the doc, re-derive the affected specs, re-prove).
-- **Diagrams as spec**: Mermaid extraction, prose ↔ diagram ↔ code conflict checks, call-graph
-  conformance.
 - **Round 2**: backend adapter interface; JVM languages (feasibility), Python (falsification
   only); an MCP server and a VS Code plugin over the same CLI; a write-up.
 

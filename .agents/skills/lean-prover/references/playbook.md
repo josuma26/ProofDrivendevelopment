@@ -130,3 +130,13 @@ see `proofs/Proofs/Fixmat.lean`:
 - Code↔model link: prove an implementation invariant (well-formed buffers, fixed config) by
   `Inductive`, then `Refines` step by step: refused operations (full queue) are stutters.
   Transfer with `LTS.Refines.invariant`. Pair with a no-crash invariant (`eq_ok_of_spec`).
+
+## Lessons from the rover (composition across crates)
+- Reuse the dependency's *internal* lemmas (`Proofs.Fixmat.mat_mul_spec`, `Proofs.Cmdlink.step_spec`):
+  the rover's extracted code calls the same constants (dependency-linked extraction).
+- Implementation refinement whose totality needs model invariants: prove a partial-correctness
+  lemma first (`cycle_partial`: `= ok res → matches the model`), refine with it, then get
+  totality (no crash) from the model invariants via `Refines.reachable`, applied to the model's
+  next state when the bound is about the result.
+- Multi-line `{ s with … }` inside tactic blocks may not parse; use anonymous constructors.
+- `generalize` shared subterms before `omega` when they occur in different syntactic forms.

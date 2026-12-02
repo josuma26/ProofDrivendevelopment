@@ -1,0 +1,170 @@
+{
+  "C1": {
+    "at": "2026-12-01T20:23:24",
+    "by": "claude (delegated by josesulaimanmanzur)",
+    "decision": "approved",
+    "hash": "e70ca15ff2ed63ad",
+    "note": "G5: sample start distances clamped to \u2265 1 so C1 holds for every configuration (was false for negative D_slow; found while planning the proof)",
+    "scheme": 2
+  },
+  "R1": {
+    "at": "2026-12-01T20:11:11",
+    "by": "claude (delegated by josesulaimanmanzur)",
+    "decision": "approved",
+    "hash": "9d7b60856fad0992",
+    "note": "reviewed: faithful to the doc (elaborated statement checked)",
+    "scheme": 2
+  },
+  "R10": {
+    "at": "2026-12-01T20:14:15",
+    "by": "claude (delegated by josesulaimanmanzur)",
+    "decision": "approved",
+    "hash": "46c512b689b65b2c",
+    "note": "reviewed: faithful to the doc (elaborated statement checked)",
+    "scheme": 2
+  },
+  "R11": {
+    "at": "2026-12-01T20:18:59",
+    "by": "claude (delegated by josesulaimanmanzur)",
+    "decision": "approved",
+    "hash": "17b7ade060acfd88",
+    "note": "G1: 'until the operator resets it' is carried by R20 (rover link refines cmdlink; cmdlink R19: only operator messages accepted)",
+    "scheme": 2
+  },
+  "R12": {
+    "at": "2026-12-01T20:14:38",
+    "by": "claude (delegated by josesulaimanmanzur)",
+    "decision": "approved",
+    "hash": "f51625fb5df9f3a7",
+    "note": "reviewed: faithful to the doc (elaborated statement checked)",
+    "scheme": 2
+  },
+  "R13": {
+    "at": "2026-12-01T20:15:01",
+    "by": "claude (delegated by josesulaimanmanzur)",
+    "decision": "approved",
+    "hash": "de2337207d99fbe6",
+    "note": "reviewed: faithful to the doc (elaborated statement checked)",
+    "scheme": 2
+  },
+  "R14": {
+    "at": "2026-12-01T20:15:25",
+    "by": "claude (delegated by josesulaimanmanzur)",
+    "decision": "approved",
+    "hash": "1fdac6df38f7177c",
+    "note": "reviewed: faithful to the doc (elaborated statement checked)",
+    "scheme": 2
+  },
+  "R15": {
+    "at": "2026-12-01T20:19:26",
+    "by": "claude (delegated by josesulaimanmanzur)",
+    "decision": "approved",
+    "hash": "3e5f0eccd76e64cb",
+    "note": "G2: faithful but weaker than 'speed = latest accepted command'; R10/R17 pin the exact behaviour",
+    "scheme": 2
+  },
+  "R16": {
+    "at": "2026-12-01T20:15:48",
+    "by": "claude (delegated by josesulaimanmanzur)",
+    "decision": "approved",
+    "hash": "709f5921405bfc55",
+    "note": "reviewed: faithful to the doc (elaborated statement checked)",
+    "scheme": 2
+  },
+  "R17": {
+    "at": "2026-12-01T20:16:18",
+    "by": "claude (delegated by josesulaimanmanzur)",
+    "decision": "approved",
+    "hash": "93094b288c5e57b1",
+    "note": "reviewed: faithful to the doc (elaborated statement checked)",
+    "scheme": 2
+  },
+  "R18": {
+    "at": "2026-12-01T20:16:53",
+    "by": "claude (delegated by josesulaimanmanzur)",
+    "decision": "approved",
+    "hash": "5f51dd1674918a33",
+    "note": "reviewed: faithful to the doc (elaborated statement checked)",
+    "scheme": 2
+  },
+  "R19": {
+    "at": "2026-12-01T20:17:18",
+    "by": "claude (delegated by josesulaimanmanzur)",
+    "decision": "approved",
+    "hash": "c36feedaedf372c9",
+    "note": "reviewed: faithful to the doc (elaborated statement checked)",
+    "scheme": 2
+  },
+  "R2": {
+    "at": "2026-12-01T20:18:32",
+    "by": "claude (delegated by josesulaimanmanzur)",
+    "decision": "approved",
+    "hash": "aedbb13be92a0a6c",
+    "note": "G3: assumes operator/attacker/E-stop events interleave between control cycles (single-threaded loop); with threads this is the runtime's job (trusted, T5.3c)",
+    "scheme": 2
+  },
+  "R20": {
+    "at": "2026-12-01T20:18:07",
+    "by": "claude (delegated by josesulaimanmanzur)",
+    "decision": "approved",
+    "hash": "0462ec357b43d937",
+    "note": "reviewed: faithful to the doc (elaborated statement checked)",
+    "scheme": 2
+  },
+  "R3": {
+    "at": "2026-12-01T20:11:36",
+    "by": "claude (delegated by josesulaimanmanzur)",
+    "decision": "approved",
+    "hash": "1a09d9cf2387e34d",
+    "note": "reviewed: faithful to the doc (elaborated statement checked)",
+    "scheme": 2
+  },
+  "R4": {
+    "at": "2026-12-01T20:12:00",
+    "by": "claude (delegated by josesulaimanmanzur)",
+    "decision": "approved",
+    "hash": "065bb8d7a6523a75",
+    "note": "reviewed: faithful to the doc (elaborated statement checked)",
+    "scheme": 2
+  },
+  "R5": {
+    "at": "2026-12-01T20:12:23",
+    "by": "claude (delegated by josesulaimanmanzur)",
+    "decision": "approved",
+    "hash": "afc6144fcb93ff50",
+    "note": "reviewed: faithful to the doc (elaborated statement checked)",
+    "scheme": 2
+  },
+  "R6": {
+    "at": "2026-12-01T20:12:46",
+    "by": "claude (delegated by josesulaimanmanzur)",
+    "decision": "approved",
+    "hash": "d8dba3efe32e80ef",
+    "note": "reviewed: faithful to the doc (elaborated statement checked)",
+    "scheme": 2
+  },
+  "R7": {
+    "at": "2026-12-01T20:13:08",
+    "by": "claude (delegated by josesulaimanmanzur)",
+    "decision": "approved",
+    "hash": "2a7442abab536c4d",
+    "note": "reviewed: faithful to the doc (elaborated statement checked)",
+    "scheme": 2
+  },
+  "R8": {
+    "at": "2026-12-01T20:13:31",
+    "by": "claude (delegated by josesulaimanmanzur)",
+    "decision": "approved",
+    "hash": "f2a804a943e13b58",
+    "note": "reviewed: faithful to the doc (elaborated statement checked)",
+    "scheme": 2
+  },
+  "R9": {
+    "at": "2026-12-01T20:13:53",
+    "by": "claude (delegated by josesulaimanmanzur)",
+    "decision": "approved",
+    "hash": "58125ee26a60e29e",
+    "note": "reviewed: faithful to the doc (elaborated statement checked)",
+    "scheme": 2
+  }
+}

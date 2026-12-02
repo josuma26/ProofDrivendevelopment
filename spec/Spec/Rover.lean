@@ -239,6 +239,15 @@ def R16 : Prop :=
   ∀ C K c h, CfgOk c → HeadingOk h → (roverSystem C K c h).Invariant fun s =>
     |s.pos.1 - s.pos0.1| ≤ 2 * (s.d0 - s.dist) ∧ |s.pos.2 - s.pos0.2| ≤ 2 * (s.d0 - s.dist)
 
+/-- R20 (review G1): the rover's command link behaves exactly like the verified command-link
+system: every rover step is a command-link step (or leaves the link unchanged). Hence all of
+cmdlink's security requirements hold for the rover's link, in particular only the operator can
+reset a stopped rover (cmdlink R19), no command is executed twice (R20) and the queue stays
+bounded (R17). -/
+@[req "rover#R20"]
+def R20 : Prop :=
+  ∀ C K c h, LTS.Refines (roverSystem C K c h) (system C c.vmax K) RState.link
+
 /-! ## The Rust rover as a system (code ↔ model; self-review F2/F6) -/
 
 /-- State of the running Rust rover: the command link's Rust state (`RSys`), the obstacle
@@ -315,11 +324,12 @@ def roverNext (C K : ℕ) (c : Cfg) (h : ℤ × ℤ) (s : RState) : List (RAct �
     | none => []
   linkMoves ++ cyc
 
-/-- A finite sample of `roverSystem`: initial distances `D_slow + 1` and `D_slow + 4`, start at the
-origin, and the command-link sample's operator/attacker messages. -/
+/-- A finite sample of `roverSystem`: initial distances `D_slow + 1` and `D_slow + 4` (at least 1 and
+4, so they are positive for every configuration: review G5), start at the origin, and the
+command-link sample's operator/attacker messages. -/
 @[pdd_explore_model Spec.Rover.roverSystem]
 def roverSample (C K : ℕ) (c : Cfg) (h : ℤ × ℤ) : ExecLTS RState RAct where
-  init := [c.dslow + 1, c.dslow + 4].map fun d0 =>
+  init := [max (c.dslow + 1) 1, max (c.dslow + 4) 4].map fun d0 =>
     ⟨⟨[], ⟨OP, c.vmax, 0, false⟩, false, 0, [], []⟩, d0, d0, 0, (0, 0), (0, 0), d0, (0, 0)⟩
   next := roverNext C K c h
 
