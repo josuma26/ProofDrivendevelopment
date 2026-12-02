@@ -81,7 +81,12 @@ const own = (n) => pkgOf(n.getSourceFile()) === pkg;
 const LEAN_KW = new Set(("fun let in if then else match with do end at by have show from where def theorem " +
   "structure inductive open namespace section variable universe import return for unless mut true false " +
   "Type Prop Sort deriving instance class extends calc partial private protected public noncomputable " +
-  "macro syntax notation local attribute abbrev example axiom opaque mutual termination_by decreasing_by some none to try catch finally break continue nomatch nofun at suffices obtain using").split(" "));
+  "macro syntax notation local attribute abbrev example axiom opaque mutual termination_by decreasing_by some none to try catch finally break continue nomatch nofun at suffices obtain using " +
+  // the rest of Lean 4's reserved command words (an identifier spelled like one breaks the parse)
+  "prefix infix infixl infixr postfix macro_rules elab elab_rules declare_syntax_cat binder_predicate scoped " +
+  "omit include export renaming hiding begin end_ instantiate set_option attribute unif_hint initialize " +
+  "builtin_initialize theorem lemma inductive coinductive universe variable omit nonrec unsafe deriving " +
+  "this fun λ Π Σ ∀ ∃ show from have suffices calc").split(" "));
 const id = (s) => (/^[A-Za-z_][A-Za-z0-9_']*$/.test(s) && !LEAN_KW.has(s) ? s : `«${s}»`);
 
 // ── declarations (keyed by their TS declaration node: names may repeat across packages) ─────

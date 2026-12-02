@@ -30,6 +30,8 @@ deriving instance Arbitrary for MonthPart
 instance : Shrinkable MonthPart := ⟨fun _ => []⟩
 deriving instance Arbitrary for MonthDrill
 instance : Shrinkable MonthDrill := ⟨fun _ => []⟩
+deriving instance Arbitrary for MerchantSpend
+instance : Shrinkable MerchantSpend := ⟨fun _ => []⟩
 deriving instance Arbitrary for TxnRef
 instance : Shrinkable TxnRef := ⟨fun _ => []⟩
 deriving instance Arbitrary for Carry

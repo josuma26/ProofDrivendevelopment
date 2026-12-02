@@ -710,4 +710,86 @@ theorem _root_.Spec.FindashApp.Q6_proof : Spec.FindashApp.Q6 := by
       Function.comp_def] <;>
     (try rw [← neg_sum_map]) <;> ring_nf
 
+/-! ## SP1–SP4: spending everywhere else (one definition), merchants, suggestions, alerts -/
+
+
+theorem _root_.Spec.FindashApp.SP1_proof : Spec.FindashApp.SP1 := by
+  intro ts p
+  simp only [spentIn, monthFigures, List.filter_filter]
+
+theorem _root_.Spec.FindashApp.SP4_proof : Spec.FindashApp.SP4 := by
+  intro ts m t
+  simp [largeCharges, List.mem_filter]
+
+theorem _root_.Spec.FindashApp.SP3_proof : Spec.FindashApp.SP3 := by
+  intro s
+  simp only [suggestedBudget]
+  by_cases hs : 0 ≤ s
+  · rw [Int.tdiv_eq_ediv_of_nonneg hs]
+    split_ifs <;> simp only [decide_eq_true_eq, gt_iff_lt, not_lt] at * <;> omega
+  · have : Int.tdiv s 3000 = -((-s) / 3000) := by
+      rw [← Int.tdiv_eq_ediv_of_nonneg (by omega), Int.neg_tdiv]; simp
+    rw [this]
+    split_ifs <;> simp only [decide_eq_true_eq, gt_iff_lt, not_lt] at * <;> omega
+
+theorem sum_map_ite_merchant (ms : List MerchantSpend) (k : String) (a : Int) :
+    ((ms.map fun m => if m.key == k then ({ key := k, «name» := m.name, spentCents := m.spentCents - a, count := m.count + 1 } : MerchantSpend) else m).map
+      (·.spentCents)).sum = (ms.map (·.spentCents)).sum - a * ((ms.map (·.key)).count k) := by
+  induction ms with
+  | nil => simp
+  | cons m ms ih =>
+    by_cases h : m.key = k
+    · simp only [List.map_cons, List.sum_cons, h, beq_self_eq_true, ite_true, List.count_cons]
+      rw [ih]; simp; ring
+    · have h' : (m.key == k) = false := by simpa using h
+      simp only [List.map_cons, List.sum_cons, h', Bool.false_eq_true, ite_false, List.count_cons]
+      rw [ih]; simp [h]; ring
+
+theorem addMerchant_inv (ms : List MerchantSpend) (t : PeriodTxn) (hn : (ms.map (·.key)).Nodup) :
+    ((addMerchant ms t).map (·.key)).Nodup ∧
+      ((addMerchant ms t).map (·.spentCents)).sum = (ms.map (·.spentCents)).sum - t.amountCents := by
+  unfold addMerchant
+  dsimp only
+  generalize PDD.Str.toLowerCase t.name = k
+  by_cases hany : ms.any (fun m => m.key == k) = true
+  · simp only [hany, Bool.not_true, Bool.false_eq_true, ite_false]
+    have hkeys : ((ms.map fun m => if m.key == k then
+        ({ key := k, «name» := m.name, spentCents := m.spentCents - t.amountCents, count := m.count + 1 } : MerchantSpend) else m).map (·.key)) =
+        ms.map (·.key) := by
+      simp only [List.map_map]; apply List.map_congr_left; intro m _
+      by_cases h : m.key = k <;> simp [h]
+    refine ⟨by rw [hkeys]; exact hn, ?_⟩
+    rw [sum_map_ite_merchant]
+    have hmem : k ∈ ms.map (·.key) := by
+      obtain ⟨m, hm, hmk⟩ := List.any_eq_true.mp hany
+      exact List.mem_map.mpr ⟨m, hm, by simpa using hmk⟩
+    rw [List.count_eq_one_of_mem hn hmem]; ring
+  · simp only [Bool.not_eq_true] at hany
+    simp only [hany, Bool.not_false, ite_true]
+    have hnot : k ∉ ms.map (·.key) := by
+      intro hm
+      obtain ⟨m, hm', hmk⟩ := List.mem_map.mp hm
+      have := List.any_eq_false.mp hany m hm'
+      simp [hmk] at this
+    refine ⟨?_, by simp; ring⟩
+    simp only [List.map_append, List.map_cons, List.map_nil]
+    exact List.nodup_append.mpr ⟨hn, List.nodup_singleton _, by simpa using hnot⟩
+
+theorem fold_merchant (L : List PeriodTxn) : ∀ ms : List MerchantSpend, (ms.map (·.key)).Nodup →
+    ((L.foldl (fun ms t => addMerchant ms t) ms).map (·.spentCents)).sum = (ms.map (·.spentCents)).sum - (L.map (·.amountCents)).sum := by
+  induction L with
+  | nil => intro ms _; simp
+  | cons t L ih =>
+    intro ms hn
+    obtain ⟨hn', hs⟩ := addMerchant_inv ms t hn
+    simp only [List.foldl_cons]
+    rw [ih _ hn', hs]
+    simp; ring
+
+theorem _root_.Spec.FindashApp.SP2_proof : Spec.FindashApp.SP2 := by
+  intro ts
+  simp only [byMerchant, monthFigures, total_eq]
+  rw [fold_merchant _ [] List.nodup_nil]
+  simp
+
 end Proofs.FindashApp

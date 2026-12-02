@@ -38,3 +38,9 @@ the app's own code rather than a model of it. Amounts are whole cents.
   invested; saved is the savings activity listed for it minus the bills still due from savings.
 - Drill-downs (Q6): tapping one of the month's figures lists what it is made of, and the listed
   amounts (with their sign) plus any adjustments add up exactly to the figure tapped.
+- Every place that shows spending (budget page, cash flow, calendar, alerts) uses the same
+  definition as the month: spending over a day or a month is the month view's spending on the
+  transactions of that day or month.
+- Spending by merchant adds up exactly to spending.
+- A suggested monthly budget is the average spending of three months, rounded up to a multiple of $10.
+- The large-charge alert lists exactly the spending transactions of at least the alert amount.

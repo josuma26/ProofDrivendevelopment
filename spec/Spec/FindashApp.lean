@@ -142,4 +142,25 @@ def Q6 : Prop := ∀ (ts : List PeriodTxn) (e : List Expected) (part : MonthPart
   d.total = d.sign * d.rowCents.sum + d.adjustments.sum ∧
   d.total = figureOf (monthFigures ts e) part
 
+/-- SP1: spending over a day or a month (budget page, cash flow, calendar, alerts) is the month
+view's spending on the transactions of that day or month: one definition everywhere. -/
+@[req "findash_app#SP1"]
+def SP1 : Prop := ∀ (ts : List PeriodTxn) (p : String),
+  spentIn ts p = (monthFigures (ts.filter fun t => PDD.Str.startsWith t.date p) []).spent
+
+/-- SP2: spending by merchant adds up exactly to spending. -/
+@[req "findash_app#SP2"]
+def SP2 : Prop := ∀ ts : List PeriodTxn,
+  ((byMerchant ts).map (·.spentCents)).sum = (monthFigures ts []).spent
+
+/-- SP3: the suggested budget is the three-month average rounded up to a multiple of $10. -/
+@[req "findash_app#SP3"]
+def SP3 : Prop := ∀ s : Int,
+  suggestedBudget s % 1000 = 0 ∧ s ≤ 3 * suggestedBudget s ∧ 3 * (suggestedBudget s - 1000) < s
+
+/-- SP4: the large-charge alert lists exactly the spending transactions of at least the amount. -/
+@[req "findash_app#SP4"]
+def SP4 : Prop := ∀ (ts : List PeriodTxn) (m : Int) (t : PeriodTxn),
+  t ∈ largeCharges ts m ↔ t ∈ ts ∧ isSpending t = true ∧ m ≤ - t.amountCents
+
 end Spec.FindashApp

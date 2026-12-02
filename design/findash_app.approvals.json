@@ -150,5 +150,37 @@
     "hash": "69f138bf6a7d3912",
     "note": "Reviewed statement vs design text; falsify PASS or, where untestable, non-vacuity witnessed in proofs/Proofs/Witnesses.lean; regexdemo#R2 strengthened to the design's wording before approval",
     "scheme": 2
+  },
+  "SP1": {
+    "at": "2026-12-02T18:34:41",
+    "by": "claude (delegated by the owner, 2026-12-02)",
+    "decision": "approved",
+    "hash": "6a38161331c3c7fe",
+    "note": "Reviewed against design (one spending definition; merchants; suggestions; alerts); falsify PASS",
+    "scheme": 2
+  },
+  "SP2": {
+    "at": "2026-12-02T18:34:41",
+    "by": "claude (delegated by the owner, 2026-12-02)",
+    "decision": "approved",
+    "hash": "183617273f186898",
+    "note": "Reviewed against design (one spending definition; merchants; suggestions; alerts); falsify PASS",
+    "scheme": 2
+  },
+  "SP3": {
+    "at": "2026-12-02T18:34:41",
+    "by": "claude (delegated by the owner, 2026-12-02)",
+    "decision": "approved",
+    "hash": "399bcc1cde870ab7",
+    "note": "Reviewed against design (one spending definition; merchants; suggestions; alerts); falsify PASS",
+    "scheme": 2
+  },
+  "SP4": {
+    "at": "2026-12-02T18:34:41",
+    "by": "claude (delegated by the owner, 2026-12-02)",
+    "decision": "approved",
+    "hash": "a432cf6c199ec6f4",
+    "note": "Reviewed against design (one spending definition; merchants; suggestions; alerts); falsify PASS",
+    "scheme": 2
   }
 }

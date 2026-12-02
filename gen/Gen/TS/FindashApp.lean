@@ -74,6 +74,8 @@ structure LinkedAccount where
 /-- ts/findash_app/src/month.ts:8:1 -/
 structure PeriodTxn where
   id : String
+  date : String
+  name : String
   amountCents : Int
   category : (Option String)
   excluded : Bool
@@ -82,20 +84,20 @@ structure PeriodTxn where
   mentionsSavings : Bool
   deriving DecidableEq, Repr, Inhabited, Hashable
 
-/-- ts/findash_app/src/month.ts:21:1 -/
+/-- ts/findash_app/src/month.ts:25:1 -/
 structure Expected where
   amountCents : Int
   isIncome : Bool
   fromSavings : Bool
   deriving DecidableEq, Repr, Inhabited, Hashable
 
-/-- ts/findash_app/src/month.ts:23:1 -/
+/-- ts/findash_app/src/month.ts:27:1 -/
 structure CategorySpend where
   category : String
   spentCents : Int
   deriving DecidableEq, Repr, Inhabited, Hashable
 
-/-- ts/findash_app/src/month.ts:25:1 -/
+/-- ts/findash_app/src/month.ts:29:1 -/
 structure MonthFigures where
   incomeReceived : Int
   incomeExpected : Int
@@ -114,7 +116,7 @@ structure MonthFigures where
   dueFromSavings : Int
   deriving DecidableEq, Repr, Inhabited, Hashable
 
-/-- ts/findash_app/src/month.ts:158:1 -/
+/-- ts/findash_app/src/month.ts:162:1 -/
 inductive MonthPart where
   | income_received
   | income_expected
@@ -128,13 +130,21 @@ inductive MonthPart where
   | other_out
   deriving DecidableEq, Repr, Inhabited, Hashable
 
-/-- ts/findash_app/src/month.ts:172:1 -/
+/-- ts/findash_app/src/month.ts:176:1 -/
 structure MonthDrill where
   sign : Int
   rowIds : (List String)
   rowCents : (List Int)
   adjustments : (List Int)
   total : Int
+  deriving DecidableEq, Repr, Inhabited, Hashable
+
+/-- ts/findash_app/src/month.ts:318:1 -/
+structure MerchantSpend where
+  key : String
+  name : String
+  spentCents : Int
+  count : Int
   deriving DecidableEq, Repr, Inhabited, Hashable
 
 /-- ts/findash_app/src/sync.ts:12:1 -/
@@ -311,93 +321,117 @@ def portfolio (accts : (List Holdings)) : Portfolio :=
 def investmentItemIds (itemIds : (List String)) (accounts : (List LinkedAccount)) : (List String) :=
   (List.filter (fun i => (List.any accounts (fun a => (((a.itemId == (some i)) && (!a.closed)) && ((a.type == AccountType.brokerage) || (a.type == AccountType.retirement)))))) itemIds)
 
-/-- ts/findash_app/src/month.ts:49:1 -/
+/-- ts/findash_app/src/month.ts:53:1 -/
 def notSpending  : (List String) :=
   (["INCOME", "TRANSFER_IN", "TRANSFER_OUT", "LOAN_PAYMENTS", "CREDIT_CARD_PAYMENT"] : (List String))
 
-/-- ts/findash_app/src/month.ts:54:1 -/
+/-- ts/findash_app/src/month.ts:58:1 -/
 def netted  : (List String) :=
   (["P2P"] : (List String))
 
-/-- ts/findash_app/src/month.ts:58:1 -/
+/-- ts/findash_app/src/month.ts:62:1 -/
 def categoryOf (t : PeriodTxn) : String :=
   (let c := t.category; (match c with | none => "" | some c => c))
 
-/-- ts/findash_app/src/month.ts:63:1 -/
+/-- ts/findash_app/src/month.ts:67:1 -/
 def isSpending (t : PeriodTxn) : Bool :=
   (let c := (categoryOf t); (((!t.excluded) && ((decide (t.amountCents < (0 : Int))) || (List.contains (netted ) c))) && (!(List.contains (notSpending ) c))))
 
-/-- ts/findash_app/src/month.ts:68:1 -/
+/-- ts/findash_app/src/month.ts:72:1 -/
 def isIncome (t : PeriodTxn) : Bool :=
   (((!t.excluded) && (decide (t.amountCents > (0 : Int)))) && ((categoryOf t) == "INCOME"))
 
-/-- ts/findash_app/src/month.ts:72:1 -/
+/-- ts/findash_app/src/month.ts:76:1 -/
 def isCashAccount (type : AccountType) : Bool :=
   ((type == AccountType.checking) || (type == AccountType.savings))
 
-/-- ts/findash_app/src/month.ts:77:1 -/
+/-- ts/findash_app/src/month.ts:81:1 -/
 def isCashTransfer (t : PeriodTxn) : Bool :=
   (let c := (categoryOf t); (((!t.excluded) && ((c == "TRANSFER_IN") || (c == "TRANSFER_OUT"))) && (isCashAccount t.accountType)))
 
-/-- ts/findash_app/src/month.ts:82:1 -/
+/-- ts/findash_app/src/month.ts:86:1 -/
 def isInvesting (t : PeriodTxn) : Bool :=
   (((isCashTransfer t) && (decide (t.amountCents < (0 : Int)))) && t.toBroker)
 
-/-- ts/findash_app/src/month.ts:87:1 -/
+/-- ts/findash_app/src/month.ts:91:1 -/
 def isOtherTransfer (t : PeriodTxn) : Bool :=
   ((((isCashTransfer t) && (!(isInvesting t))) && (t.accountType != AccountType.savings)) && (!t.mentionsSavings))
 
-/-- ts/findash_app/src/month.ts:91:1 -/
+/-- ts/findash_app/src/month.ts:95:1 -/
 def isOtherIn (t : PeriodTxn) : Bool :=
   ((isOtherTransfer t) && (decide (t.amountCents > (0 : Int))))
 
-/-- ts/findash_app/src/month.ts:95:1 -/
+/-- ts/findash_app/src/month.ts:99:1 -/
 def isOtherOut (t : PeriodTxn) : Bool :=
   ((isOtherTransfer t) && (!(decide (t.amountCents > (0 : Int)))))
 
-/-- ts/findash_app/src/month.ts:100:1 -/
+/-- ts/findash_app/src/month.ts:104:1 -/
 def isSavingsFlow (t : PeriodTxn) : Bool :=
   (((!t.excluded) && (t.accountType == AccountType.savings)) && ((categoryOf t) != "INCOME"))
 
-/-- ts/findash_app/src/month.ts:104:1 -/
+/-- ts/findash_app/src/month.ts:108:1 -/
 def total (ts : (List PeriodTxn)) : Int :=
   (List.foldl (fun s t => (s + t.amountCents)) (0 : Int) ts)
 
-/-- ts/findash_app/src/month.ts:108:1 -/
+/-- ts/findash_app/src/month.ts:112:1 -/
 def spendKey (t : PeriodTxn) : String :=
   (let c := t.category; (match c with | none => "UNCATEGORIZED" | some c => c))
 
-/-- ts/findash_app/src/month.ts:114:1 -/
+/-- ts/findash_app/src/month.ts:118:1 -/
 def addSpend (cs : (List CategorySpend)) (t : PeriodTxn) : (List CategorySpend) :=
   (let k := (spendKey t); (if (!(List.any cs (fun c => (c.category == k)))) then (let fresh : CategorySpend := ({ category := k, spentCents := ((0 : Int) - t.amountCents) } : CategorySpend); (cs ++ [fresh] : (List CategorySpend))) else (List.map (fun c => (if (c.category == k) then ({ category := k, spentCents := (c.spentCents - t.amountCents) } : CategorySpend) else c)) cs)))
 
-/-- ts/findash_app/src/month.ts:125:1 -/
+/-- ts/findash_app/src/month.ts:129:1 -/
 def byCategory (ts : (List PeriodTxn)) : (List CategorySpend) :=
   (List.foldl (fun cs t => (addSpend cs t)) ([] : (List CategorySpend)) (List.filter (fun t => (isSpending t)) ts))
 
-/-- ts/findash_app/src/month.ts:129:1 -/
+/-- ts/findash_app/src/month.ts:133:1 -/
 def monthFigures (ts : (List PeriodTxn)) (expected : (List Expected)) : MonthFigures :=
   (let incomeReceived := (total (List.filter (fun t => (isIncome t)) ts)); (let spent := ((0 : Int) - (total (List.filter (fun t => (isSpending t)) ts))); (let invested := ((0 : Int) - (total (List.filter (fun t => (isInvesting t)) ts))); (let incomeExpected := (List.foldl (fun s e => (s + e.amountCents)) (0 : Int) (List.filter (fun e => e.isIncome) expected)); (let stillDue := (List.foldl (fun s e => (s + e.amountCents)) (0 : Int) (List.filter (fun e => (!e.isIncome)) expected)); (let dueFromSavings := (List.foldl (fun s e => (s + e.amountCents)) (0 : Int) (List.filter (fun e => ((!e.isIncome) && e.fromSavings)) expected)); (let saved := ((total (List.filter (fun t => (isSavingsFlow t)) ts)) - dueFromSavings); ({ incomeReceived := incomeReceived, incomeExpected := incomeExpected, spent := spent, stillDue := stillDue, saved := saved, invested := invested, left := (((((incomeReceived + incomeExpected) - spent) - stillDue) - saved) - invested), otherIn := (total (List.filter (fun t => (isOtherIn t)) ts)), otherOut := ((0 : Int) - (total (List.filter (fun t => (isOtherOut t)) ts))), categories := (byCategory ts), investedIds := (List.map (fun t => t.id) (List.filter (fun t => (isInvesting t)) ts)), savingsIds := (List.map (fun t => t.id) (List.filter (fun t => (isSavingsFlow t)) ts)), otherInIds := (List.map (fun t => t.id) (List.filter (fun t => (isOtherIn t)) ts)), otherOutIds := (List.map (fun t => t.id) (List.filter (fun t => (isOtherOut t)) ts)), dueFromSavings := dueFromSavings } : MonthFigures))))))))
 
-/-- ts/findash_app/src/month.ts:180:1 -/
+/-- ts/findash_app/src/month.ts:184:1 -/
 def sumCents (xs : (List Int)) : Int :=
   (List.foldl (fun s x => (s + x)) (0 : Int) xs)
 
-/-- ts/findash_app/src/month.ts:184:1 -/
+/-- ts/findash_app/src/month.ts:188:1 -/
 def drillOf (sign : Int) (rows : (List PeriodTxn)) (adjustments : (List Int)) : MonthDrill :=
   ({ sign := sign, rowIds := (List.map (fun t => t.id) rows), rowCents := (List.map (fun t => t.amountCents) rows), adjustments := adjustments, total := ((sign * (total rows)) + (sumCents adjustments)) } : MonthDrill)
 
-/-- ts/findash_app/src/month.ts:194:1 -/
+/-- ts/findash_app/src/month.ts:198:1 -/
 def expectedDrill (es : (List Expected)) : MonthDrill :=
   ({ sign := (1 : Int), rowIds := ([] : (List String)), rowCents := (List.map (fun e => e.amountCents) es), adjustments := ([] : (List Int)), total := (sumCents (List.map (fun e => e.amountCents) es)) } : MonthDrill)
 
-/-- ts/findash_app/src/month.ts:204:1 -/
+/-- ts/findash_app/src/month.ts:208:1 -/
 def monthDrill (ts : (List PeriodTxn)) (expected : (List Expected)) (part : MonthPart) : MonthDrill :=
   (let f := (monthFigures ts expected); (if (part == MonthPart.income_received) then (drillOf (1 : Int) (List.filter (fun t => (isIncome t)) ts) ([] : (List Int))) else (if (part == MonthPart.spent) then (drillOf (-(1 : Int)) (List.filter (fun t => (isSpending t)) ts) ([] : (List Int))) else (if (part == MonthPart.income_expected) then (expectedDrill (List.filter (fun e => e.isIncome) expected)) else (if (part == MonthPart.still_due) then (expectedDrill (List.filter (fun e => (!e.isIncome)) expected)) else (if (part == MonthPart.invested) then (drillOf (-(1 : Int)) (List.filter (fun t => (isInvesting t)) ts) ([] : (List Int))) else (if (part == MonthPart.saved) then (let due := (List.map (fun e => ((0 : Int) - e.amountCents)) (List.filter (fun e => ((!e.isIncome) && e.fromSavings)) expected)); (drillOf (1 : Int) (List.filter (fun t => (isSavingsFlow t)) ts) due)) else (if (part == MonthPart.other_in) then (drillOf (1 : Int) (List.filter (fun t => (isOtherIn t)) ts) ([] : (List Int))) else (if (part == MonthPart.other_out) then (drillOf (-(1 : Int)) (List.filter (fun t => (isOtherOut t)) ts) ([] : (List Int))) else (let head := ([f.incomeReceived, f.incomeExpected, ((0 : Int) - f.spent), ((0 : Int) - f.stillDue)] : (List Int)); (if (part == MonthPart.surplus) then (drillOf (1 : Int) ([] : (List PeriodTxn)) head) else (drillOf (1 : Int) ([] : (List PeriodTxn)) (head ++ [((0 : Int) - f.saved), ((0 : Int) - f.invested)] : (List Int))))))))))))))
 
-/-- ts/findash_app/src/month.ts:263:1 -/
+/-- ts/findash_app/src/month.ts:267:1 -/
 def figureOf (f : MonthFigures) (part : MonthPart) : Int :=
   (if (part == MonthPart.income_received) then f.incomeReceived else (if (part == MonthPart.income_expected) then f.incomeExpected else (if (part == MonthPart.spent) then f.spent else (if (part == MonthPart.still_due) then f.stillDue else (if (part == MonthPart.saved) then f.saved else (if (part == MonthPart.invested) then f.invested else (if (part == MonthPart.other_in) then f.otherIn else (if (part == MonthPart.other_out) then f.otherOut else (if (part == MonthPart.surplus) then (((f.incomeReceived + f.incomeExpected) - f.spent) - f.stillDue) else f.left)))))))))
+
+/-- ts/findash_app/src/month.ts:302:1 -/
+def spentIn (ts : (List PeriodTxn)) («prefix» : String) : Int :=
+  ((0 : Int) - (total (List.filter (fun t => ((isSpending t) && (PDD.Str.startsWith t.date «prefix»))) ts)))
+
+/-- ts/findash_app/src/month.ts:307:1 -/
+def incomeIn (ts : (List PeriodTxn)) («prefix» : String) : Int :=
+  (total (List.filter (fun t => ((isIncome t) && (PDD.Str.startsWith t.date «prefix»))) ts))
+
+/-- ts/findash_app/src/month.ts:312:1 -/
+def suggestedBudget (spentThreeMonths : Int) : Int :=
+  (let q := (Int.tdiv spentThreeMonths (3000 : Int)); (let up := (if (decide (spentThreeMonths > (q * (3000 : Int)))) then (q + (1 : Int)) else q); (up * (1000 : Int))))
+
+/-- ts/findash_app/src/month.ts:325:1 -/
+def addMerchant (ms : (List MerchantSpend)) (t : PeriodTxn) : (List MerchantSpend) :=
+  (let k := (PDD.Str.toLowerCase t.name); (if (!(List.any ms (fun m => (m.key == k)))) then (let fresh : MerchantSpend := ({ key := k, name := t.name, spentCents := ((0 : Int) - t.amountCents), count := (1 : Int) } : MerchantSpend); (ms ++ [fresh] : (List MerchantSpend))) else (List.map (fun m => (if (m.key == k) then ({ key := k, name := m.name, spentCents := (m.spentCents - t.amountCents), count := (m.count + (1 : Int)) } : MerchantSpend) else m)) ms)))
+
+/-- ts/findash_app/src/month.ts:337:1 -/
+def byMerchant (ts : (List PeriodTxn)) : (List MerchantSpend) :=
+  (List.foldl (fun ms t => (addMerchant ms t)) ([] : (List MerchantSpend)) (List.filter (fun t => (isSpending t)) ts))
+
+/-- ts/findash_app/src/month.ts:342:1 -/
+def largeCharges (ts : (List PeriodTxn)) (minCents : Int) : (List PeriodTxn) :=
+  (List.filter (fun t => ((isSpending t) && (decide (((0 : Int) - t.amountCents) ≥ minCents)))) ts)
 
 /-- ts/findash_app/src/sync.ts:37:1 -/
 def pendingOf (t : TxnRef) : String :=

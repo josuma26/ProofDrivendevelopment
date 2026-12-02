@@ -82,3 +82,4 @@ actions, Plaid/market I/O) that stays trusted and thin.
   544 lines (76 functions, 5%). Next: the remaining spending SQL (budget page, cash flow, tags, the
   generic transaction drill) onto the core (G24); then `advisor/facts.ts` and the asset/account
   drills (load + compute split).
+- **2026-12-02, 90262f6:** remaining spending SQL (budget page, cash flow, calendar, merchants, alerts) onto the core; SP1–SP4 proven. Provable TypeScript: 544 → 595 lines (82 functions, 5%). Framework deficiencies now dominate the cost of further slices (G25).

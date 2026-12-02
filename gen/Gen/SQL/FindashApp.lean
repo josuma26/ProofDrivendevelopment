@@ -37,8 +37,8 @@ def ruleOverride (db : DB) (txn : Value) (category : Value) (merchant : Value) (
 def shownAmount_q : Select := { distinct := false, cols := [(Ex.col "t" "id"), (Ex.caseWhen [((Ex.bin .and (Ex.isNull (Ex.col "o" "my_share_cents") true) (Ex.bin .lt (Ex.col "t" "amount_cents") (Ex.lit (.int 0)))), (Ex.bin .sub (Ex.lit (.int 0)) (Ex.caseWhen [((Ex.isNull (Ex.col "o" "my_share_cents") false), (Ex.lit .null)), ((Ex.isNull (Ex.bin .sub (Ex.lit (.int 0)) (Ex.col "t" "amount_cents")) false), (Ex.lit .null)), ((Ex.bin .le (Ex.col "o" "my_share_cents") (Ex.bin .sub (Ex.lit (.int 0)) (Ex.col "t" "amount_cents"))), (Ex.col "o" "my_share_cents"))] (Ex.bin .sub (Ex.lit (.int 0)) (Ex.col "t" "amount_cents")))))] (Ex.col "t" "amount_cents")), (Ex.col "t" "amount_cents")], from_ := [{ table := "transactions", alias := "t", on := none, left := false }, { table := "txn_overrides", alias := "o", on := some (Ex.bin .eq (Ex.col "o" "txn_id") (Ex.col "t" "id")), left := true }], where_ := none, groupBy := [], aggregated := false, orderBy := [], limit := none }
 def shownAmount (db : DB)  : List Row := runSelect schema db [] shownAmount_q
 
-/-- SELECT t.id, CASE WHEN o.my_share_cents IS NOT NULL AND t.amount_cents < 0 THEN 0 - MIN(o.my_share_cents, 0 - t.amount_cents) ELSE t.amount_cents END AS amount_cents, COALESCE(o.category, t.category) AS category, COALESCE(o.excluded, 0) AS excluded, COALESCE(o.merchant, t.merchant) AS merchant, t.description, a.type AS account_type FROM transactions t LEFT JOIN txn_overrides o ON o.txn_id = t.id JOIN accounts a ON a.id = t.account_id WHERE t.date >= :start AND t.date <= :end -/
-def periodTxns_q : Select := { distinct := false, cols := [(Ex.col "t" "id"), (Ex.caseWhen [((Ex.bin .and (Ex.isNull (Ex.col "o" "my_share_cents") true) (Ex.bin .lt (Ex.col "t" "amount_cents") (Ex.lit (.int 0)))), (Ex.bin .sub (Ex.lit (.int 0)) (Ex.caseWhen [((Ex.isNull (Ex.col "o" "my_share_cents") false), (Ex.lit .null)), ((Ex.isNull (Ex.bin .sub (Ex.lit (.int 0)) (Ex.col "t" "amount_cents")) false), (Ex.lit .null)), ((Ex.bin .le (Ex.col "o" "my_share_cents") (Ex.bin .sub (Ex.lit (.int 0)) (Ex.col "t" "amount_cents"))), (Ex.col "o" "my_share_cents"))] (Ex.bin .sub (Ex.lit (.int 0)) (Ex.col "t" "amount_cents")))))] (Ex.col "t" "amount_cents")), (Ex.coalesce [(Ex.col "o" "category"), (Ex.col "t" "category")]), (Ex.coalesce [(Ex.col "o" "excluded"), (Ex.lit (.int 0))]), (Ex.coalesce [(Ex.col "o" "merchant"), (Ex.col "t" "merchant")]), (Ex.col "t" "description"), (Ex.col "a" "type")], from_ := [{ table := "transactions", alias := "t", on := none, left := false }, { table := "txn_overrides", alias := "o", on := some (Ex.bin .eq (Ex.col "o" "txn_id") (Ex.col "t" "id")), left := true }, { table := "accounts", alias := "a", on := some (Ex.bin .eq (Ex.col "a" "id") (Ex.col "t" "account_id")), left := false }], where_ := some (Ex.bin .and (Ex.bin .ge (Ex.col "t" "date") (Ex.param "start")) (Ex.bin .le (Ex.col "t" "date") (Ex.param "end"))), groupBy := [], aggregated := false, orderBy := [], limit := none }
+/-- SELECT t.id, t.date, CASE WHEN o.my_share_cents IS NOT NULL AND t.amount_cents < 0 THEN 0 - MIN(o.my_share_cents, 0 - t.amount_cents) ELSE t.amount_cents END AS amount_cents, COALESCE(o.category, t.category) AS category, COALESCE(o.excluded, 0) AS excluded, COALESCE(o.merchant, t.merchant) AS merchant, t.description, a.type AS account_type FROM transactions t LEFT JOIN txn_overrides o ON o.txn_id = t.id JOIN accounts a ON a.id = t.account_id WHERE t.date >= :start AND t.date <= :end -/
+def periodTxns_q : Select := { distinct := false, cols := [(Ex.col "t" "id"), (Ex.col "t" "date"), (Ex.caseWhen [((Ex.bin .and (Ex.isNull (Ex.col "o" "my_share_cents") true) (Ex.bin .lt (Ex.col "t" "amount_cents") (Ex.lit (.int 0)))), (Ex.bin .sub (Ex.lit (.int 0)) (Ex.caseWhen [((Ex.isNull (Ex.col "o" "my_share_cents") false), (Ex.lit .null)), ((Ex.isNull (Ex.bin .sub (Ex.lit (.int 0)) (Ex.col "t" "amount_cents")) false), (Ex.lit .null)), ((Ex.bin .le (Ex.col "o" "my_share_cents") (Ex.bin .sub (Ex.lit (.int 0)) (Ex.col "t" "amount_cents"))), (Ex.col "o" "my_share_cents"))] (Ex.bin .sub (Ex.lit (.int 0)) (Ex.col "t" "amount_cents")))))] (Ex.col "t" "amount_cents")), (Ex.coalesce [(Ex.col "o" "category"), (Ex.col "t" "category")]), (Ex.coalesce [(Ex.col "o" "excluded"), (Ex.lit (.int 0))]), (Ex.coalesce [(Ex.col "o" "merchant"), (Ex.col "t" "merchant")]), (Ex.col "t" "description"), (Ex.col "a" "type")], from_ := [{ table := "transactions", alias := "t", on := none, left := false }, { table := "txn_overrides", alias := "o", on := some (Ex.bin .eq (Ex.col "o" "txn_id") (Ex.col "t" "id")), left := true }, { table := "accounts", alias := "a", on := some (Ex.bin .eq (Ex.col "a" "id") (Ex.col "t" "account_id")), left := false }], where_ := some (Ex.bin .and (Ex.bin .ge (Ex.col "t" "date") (Ex.param "start")) (Ex.bin .le (Ex.col "t" "date") (Ex.param "end"))), groupBy := [], aggregated := false, orderBy := [], limit := none }
 def periodTxns (db : DB) (start : Value) («end» : Value) : List Row := runSelect schema db [("start", start), ("end", «end»)] periodTxns_q
 
 structure knownAccounts_Row where
@@ -77,6 +77,7 @@ def shownAmount_t (db : DB)  : List shownAmount_Row := (shownAmount db ).filterM
 
 structure periodTxns_Row where
   id : String
+  date : String
   amount_cents : (Option Int)
   category : (Option String)
   excluded : Int
@@ -86,15 +87,16 @@ structure periodTxns_Row where
   deriving DecidableEq, Repr, Inhabited
 
 def periodTxns_Row.decode : Row → Option periodTxns_Row
-  | [v0, v1, v2, v3, v4, v5, v6] => do
+  | [v0, v1, v2, v3, v4, v5, v6, v7] => do
     let x0 ← Value.asText v0
-    let x1 ← Value.asOptInt v1
-    let x2 ← Value.asOptText v2
-    let x3 ← Value.asInt v3
-    let x4 ← Value.asOptText v4
-    let x5 ← Value.asText v5
+    let x1 ← Value.asText v1
+    let x2 ← Value.asOptInt v2
+    let x3 ← Value.asOptText v3
+    let x4 ← Value.asInt v4
+    let x5 ← Value.asOptText v5
     let x6 ← Value.asText v6
-    pure ⟨x0, x1, x2, x3, x4, x5, x6⟩
+    let x7 ← Value.asText v7
+    pure ⟨x0, x1, x2, x3, x4, x5, x6, x7⟩
   | _ => none
 
 def periodTxns_t (db : DB) (start : String) («end» : String) : List periodTxns_Row := (periodTxns db (Value.text start) (Value.text «end»)).filterMap periodTxns_Row.decode
