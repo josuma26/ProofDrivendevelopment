@@ -98,6 +98,13 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · 🔒 blocked on approva
 - [x] T7.5 Review of maxly/finance-dashboard (c972b68): design reconstructed and revised with the owner (design/findash.md: multi-user service, Coinbase API); model of the current code in pdd-ts (ts/findash), intended rules in Lean (Spec.Findash), falsify counterexamples replayed on the real code (findash-harness): **8 bugs confirmed** (Q1 double-counted reconnects, Q2 lost transactions, Q3 rules un-exclude, Q4 split share > charge, Q5 loose budget parsing, Q7 allocation ≠ assets, Q9 connections by name, Q10 edits lost across syncs), 2 refuted (Q6, Q8). Report: notes/findash-bugs.md
 - [x] T7.5b findash fixes (repo branch pdd/design-and-fixes, b583405): design doc in the repo (docs/system-design.md), 8 bugs fixed with 11 regression tests (99/99 tests, typecheck, lint, format, build green); model of the fixed code proven (Q1–Q10, Proofs.Findash), model ≡ code checks 5/5; gaps G1–G12 in notes/verification-gaps.md
 - [ ] T7.5c Close verification gaps for findash: G3 random-sync differential, G4 keyed tables, G9 link-before-disconnect, G7 regex/parsers, G6 dates (see notes/verification-gaps.md)
+- [x] TP.1 Provability tooling: `tools/pdd provability <dir>` (tools/pdd-ts/provability.mjs + features.json): per-function blockers → feature/recipe, classes provable/framework/refactor/mixed/shell/ui (transitive), refactor estimate by recipe. Control: our ts/ packages 100% provable. findash baseline: notes/findash-provability.md
+- [x] TP.2 Skill `provable-refactor` (workflow + recipes R1–R12 keyed to blocker kinds)
+- [ ] TP.3 Framework: dates prelude (LocalDate/Instant, explicit tz), string prelude
+- [ ] TP.4 Framework: regex subset (Lean regex semantics + verified matcher; `.test` in pdd-ts)
+- [ ] TP.5 Framework: effects (ports + StateT/Except monad, async/await, throw, let mut, for)
+- [ ] TP.6 Framework: pdd-sql (schema → Lean tables; SELECT/INSERT/UPSERT/UPDATE/DELETE subset; NULL as Option; differential check vs SQLite)
+- [ ] TP.7 Re-measure findash with the extended framework → refactor size
 - [ ] T7.6 Spec the multi-user server version of findash (isolation per operation with PDD.DB, Coinbase sync), then prove the fixes
 
 ## Round 2 (post-MVP, see PLAN §9 — not started)

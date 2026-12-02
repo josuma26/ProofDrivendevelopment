@@ -102,6 +102,10 @@ case $cmd in
     python3 "$ROOT/tools/pdd_falsify.py" ${crates[@]+"${crates[@]}"} ;;
   diagrams)
     python3 "$ROOT/tools/pdd_diagrams.py" ${crates[@]+"${crates[@]}"} ;;
+  provability)
+    # how much of a TypeScript project can be proven as is, what blocks the rest, refactor size
+    (cd "$ROOT/tools/pdd-ts" && [ -d node_modules/typescript ] || npm install --silent)
+    node "$ROOT/tools/pdd-ts/provability.mjs" "$@" ;;
   conform)
     # tier C (JVM): vectors from the Lean model replayed by each module's JUnit test
     mods=("$@"); [ ${#mods[@]} -eq 0 ] && mods=($(ls "$ROOT/kotlin" 2>/dev/null))
@@ -144,6 +148,8 @@ usage: pdd <cmd>
   reject doc#Rn "why" [--by WHO]              reject a spec (spec-writer revises)
   pending [doc]        approved-but-unproven specs (lean-prover work queue)
   panics               panic paths in extracted code vs requirements (coverage gaps)
+  provability <dir> [--src a,b] [--assume-planned] [--md f] [--json f]
+                       provable / framework / refactor / mixed / shell, by function, with blockers
   conform [module…]    tier C: replay Lean-model vectors against kotlin/<module> (JUnit)
   impact <doc>         design edit → changed clauses → affected reqs; writes design/<doc>.changes.md
   propagate <doc> [--done]  after re-derivation: containment check, falsify, review/prove list
