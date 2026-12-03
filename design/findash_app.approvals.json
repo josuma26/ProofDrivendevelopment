@@ -31,6 +31,22 @@
     "note": "Reviewed against design (Q6 accounts drill; history one point per day); falsify PASS",
     "scheme": 2
   },
+  "AS1": {
+    "at": "2026-12-02T20:15:44",
+    "by": "claude (delegated by the owner, 2026-12-02)",
+    "decision": "approved",
+    "hash": "4944821c34647cf4",
+    "note": "Reviewed against design Q6 (Assets tab drill-downs); falsify PASS; fixes a real Q6 bug (unlisted cash under $0.50)",
+    "scheme": 2
+  },
+  "AS2": {
+    "at": "2026-12-02T20:15:44",
+    "by": "claude (delegated by the owner, 2026-12-02)",
+    "decision": "approved",
+    "hash": "fb1d45144091970d",
+    "note": "Reviewed against design Q6 (Assets tab drill-downs); falsify PASS; fixes a real Q6 bug (unlisted cash under $0.50)",
+    "scheme": 2
+  },
   "H1": {
     "at": "2026-12-02T19:57:34",
     "by": "claude (delegated by the owner, 2026-12-02)",

@@ -47,3 +47,6 @@ the app's own code rather than a model of it. Amounts are whole cents.
 - Drill-downs (Q6) for accounts: the accounts listed for net worth, assets or what you owe add up
   exactly to the dashboard's net worth, assets or liabilities.
 - Net worth history has one point per local calendar day, in date order.
+- Drill-downs (Q6) on the Assets tab: the classes listed for total assets, plus an adjustment for
+  classes that net below zero, add up exactly to total assets; each class's holdings add up exactly
+  to the class.

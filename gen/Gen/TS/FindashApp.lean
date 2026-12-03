@@ -80,6 +80,25 @@ structure AccountsDrill where
   total : Int
   deriving DecidableEq, Repr, Inhabited, Hashable
 
+/-- ts/findash_app/src/assets.ts:8:1 -/
+structure WhatLine where
+  cls : AssetClass
+  label : String
+  cents : Int
+  deriving DecidableEq, Repr, Inhabited, Hashable
+
+/-- ts/findash_app/src/assets.ts:9:1 -/
+structure ClassTotal where
+  cls : AssetClass
+  cents : Int
+  deriving DecidableEq, Repr, Inhabited, Hashable
+
+/-- ts/findash_app/src/assets.ts:10:1 -/
+structure WhatPart where
+  label : String
+  cents : Int
+  deriving DecidableEq, Repr, Inhabited, Hashable
+
 /-- ts/findash_app/src/connections.ts:6:1 -/
 structure LinkedAccount where
   itemId : (Option String)
@@ -380,6 +399,34 @@ def accountLine (a : Holdings) (f : AccountsFilter) : Int :=
 /-- ts/findash_app/src/portfolio.ts:165:1 -/
 def accountsDrill (accts : (List Holdings)) (f : AccountsFilter) : AccountsDrill :=
   (let shown := (List.filter (fun a => (inAccounts a f)) accts); ({ ids := (List.map (fun a => a.id) shown), cents := (List.map (fun a => (accountLine a f)) shown), total := (List.foldl (fun s a => (s + (accountLine a f))) (0 : Int) shown) } : AccountsDrill))
+
+/-- ts/findash_app/src/assets.ts:12:1 -/
+def lineTotal (lines : (List WhatLine)) : Int :=
+  (List.foldl (fun s l => (s + l.cents)) (0 : Int) lines)
+
+/-- ts/findash_app/src/assets.ts:17:1 -/
+def classValue (lines : (List WhatLine)) (k : AssetClass) : Int :=
+  (lineTotal (List.filter (fun l => (l.cls == k)) lines))
+
+/-- ts/findash_app/src/assets.ts:22:1 -/
+def classTotals (lines : (List WhatLine)) : (List ClassTotal) :=
+  (List.map (fun k => ({ cls := k, cents := (classValue lines k) } : ClassTotal)) (assetClasses ))
+
+/-- ts/findash_app/src/assets.ts:27:1 -/
+def shownClasses (lines : (List WhatLine)) : (List ClassTotal) :=
+  (List.filter (fun c => (decide (c.cents > (0 : Int)))) (classTotals lines))
+
+/-- ts/findash_app/src/assets.ts:32:1 -/
+def classOffset (lines : (List WhatLine)) : Int :=
+  (List.foldl (fun s c => (s + c.cents)) (0 : Int) (List.filter (fun c => (!(decide (c.cents > (0 : Int))))) (classTotals lines)))
+
+/-- ts/findash_app/src/assets.ts:38:1 -/
+def addPart (ps : (List WhatPart)) (l : WhatLine) : (List WhatPart) :=
+  (if (!(List.any ps (fun p => (p.label == l.label)))) then (let fresh : WhatPart := ({ label := l.label, cents := l.cents } : WhatPart); (ps ++ [fresh] : (List WhatPart))) else (List.map (fun p => (if (p.label == l.label) then ({ label := p.label, cents := (p.cents + l.cents) } : WhatPart) else p)) ps))
+
+/-- ts/findash_app/src/assets.ts:47:1 -/
+def classParts (lines : (List WhatLine)) (k : AssetClass) : (List WhatPart) :=
+  (List.foldl (fun ps l => (addPart ps l)) ([] : (List WhatPart)) (List.filter (fun l => (l.cls == k)) lines))
 
 /-- ts/findash_app/src/connections.ts:14:1 -/
 def investmentItemIds (itemIds : (List String)) (accounts : (List LinkedAccount)) : (List String) :=

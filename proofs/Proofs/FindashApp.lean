@@ -879,4 +879,90 @@ theorem _root_.Spec.FindashApp.H1_proof : Spec.FindashApp.H1 := by
   have hne := List.pairwise_map.mp hnd
   exact (hsorted.and hne).imp fun ⟨h1, h2⟩ => lt_of_le_of_ne (α := String) (by simpa using h1) h2
 
+/-! ## AS1–AS2: the Assets tab's drill-downs add up (Q6) -/
+
+
+theorem lineTotal_eq (ls : List WhatLine) : lineTotal ls = (ls.map (·.cents)).sum := by
+  unfold lineTotal; rw [foldl_add_map (fun l : WhatLine => l.cents)]
+
+theorem sum_classes_single (k₀ : AssetClass) (v : Int) :
+    (assetClasses.map fun k => if (k₀ == k) = true then v else 0).sum = v := by
+  cases k₀ <;> simp [assetClasses]
+
+theorem classTotals_sum (ls : List WhatLine) : ((classTotals ls).map (·.cents)).sum = lineTotal ls := by
+  simp only [classTotals, classValue, lineTotal_eq, List.map_map, Function.comp_def]
+  induction ls with
+  | nil => simp [assetClasses]
+  | cons l ls ih =>
+    have h1 := sum_classes_single l.cls l.cents
+    simp only [assetClasses, List.filter_cons, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil] at h1 ih ⊢
+    cases hc : l.cls <;> simp [hc] at h1 ih ⊢ <;> linarith
+
+theorem _root_.Spec.FindashApp.AS1_proof : Spec.FindashApp.AS1 := by
+  intro ls
+  rw [← classTotals_sum]
+  simp only [shownClasses, classOffset]
+  rw [foldl_add_map (fun c : ClassTotal => c.cents)]
+  generalize classTotals ls = cs
+  induction cs with
+  | nil => simp
+  | cons c cs ih => by_cases h : c.cents > 0 <;> simp [List.filter_cons, h] at ih ⊢ <;> linarith
+
+theorem sum_map_ite_part (ps : List WhatPart) (k : String) (a : Int) :
+    ((ps.map fun p => if p.label == k then ({ label := p.label, cents := p.cents + a } : WhatPart) else p).map
+      (·.cents)).sum = (ps.map (·.cents)).sum + a * ((ps.map (·.label)).count k) := by
+  induction ps with
+  | nil => simp
+  | cons p ps ih =>
+    by_cases h : p.label = k
+    · simp only [List.map_cons, List.sum_cons, h, beq_self_eq_true, ite_true, List.count_cons]
+      rw [ih]; simp; ring
+    · have h' : (p.label == k) = false := by simpa using h
+      simp only [List.map_cons, List.sum_cons, h', Bool.false_eq_true, ite_false, List.count_cons]
+      rw [ih]; simp [h]; ring
+
+theorem addPart_inv (ps : List WhatPart) (l : WhatLine) (hn : (ps.map (·.label)).Nodup) :
+    ((addPart ps l).map (·.label)).Nodup ∧
+      ((addPart ps l).map (·.cents)).sum = (ps.map (·.cents)).sum + l.cents := by
+  unfold addPart
+  by_cases hany : ps.any (fun p => p.label == l.label) = true
+  · simp only [hany, Bool.not_true, Bool.false_eq_true, ite_false]
+    have hkeys : ((ps.map fun p => if p.label == l.label then
+        ({ label := p.label, cents := p.cents + l.cents } : WhatPart) else p).map (·.label)) = ps.map (·.label) := by
+      simp only [List.map_map]; apply List.map_congr_left; intro p _
+      by_cases h : p.label = l.label <;> simp [h]
+    refine ⟨by rw [hkeys]; exact hn, ?_⟩
+    rw [sum_map_ite_part]
+    have hmem : l.label ∈ ps.map (·.label) := by
+      obtain ⟨p, hp, hpl⟩ := List.any_eq_true.mp hany
+      exact List.mem_map.mpr ⟨p, hp, by simpa using hpl⟩
+    rw [List.count_eq_one_of_mem hn hmem]; ring
+  · simp only [Bool.not_eq_true] at hany
+    simp only [hany, Bool.not_false, ite_true]
+    have hnot : l.label ∉ ps.map (·.label) := by
+      intro hm
+      obtain ⟨p, hp, hpl⟩ := List.mem_map.mp hm
+      have := List.any_eq_false.mp hany p hp
+      simp [hpl] at this
+    refine ⟨?_, by simp⟩
+    simp only [List.map_append, List.map_cons, List.map_nil]
+    exact List.nodup_append.mpr ⟨hn, List.nodup_singleton _, by simpa using hnot⟩
+
+theorem fold_part (L : List WhatLine) : ∀ ps : List WhatPart, (ps.map (·.label)).Nodup →
+    ((L.foldl (fun ps l => addPart ps l) ps).map (·.cents)).sum = (ps.map (·.cents)).sum + (L.map (·.cents)).sum := by
+  induction L with
+  | nil => intro ps _; simp
+  | cons l L ih =>
+    intro ps hn
+    obtain ⟨hn', hs⟩ := addPart_inv ps l hn
+    simp only [List.foldl_cons]
+    rw [ih _ hn', hs]
+    simp; ring
+
+theorem _root_.Spec.FindashApp.AS2_proof : Spec.FindashApp.AS2 := by
+  intro ls k
+  simp only [classParts, classValue, lineTotal_eq]
+  rw [fold_part _ [] List.nodup_nil]
+  simp
+
 end Proofs.FindashApp

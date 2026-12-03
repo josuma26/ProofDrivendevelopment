@@ -176,4 +176,14 @@ def AD : Prop := ∀ accts : List Holdings,
 def H1 : Prop := ∀ (rows : List HistBalance) (cls : List Closure),
   List.Pairwise (fun p q => p.day < q.day) (netWorthHistory rows cls)
 
+/-- AS1 (Q6, Assets tab): the classes shown plus the negative-class adjustment add up to total assets. -/
+@[req "findash_app#AS1"]
+def AS1 : Prop := ∀ ls : List WhatLine,
+  ((shownClasses ls).map (·.cents)).sum + classOffset ls = lineTotal ls
+
+/-- AS2 (Q6, Assets tab): each class's parts add up exactly to the class. -/
+@[req "findash_app#AS2"]
+def AS2 : Prop := ∀ (ls : List WhatLine) (k : AssetClass),
+  ((classParts ls k).map (·.cents)).sum = classValue ls k
+
 end Spec.FindashApp
