@@ -6,6 +6,7 @@ import Proofs.DijkstraPrecise
 import Proofs.Factorial
 import Proofs.Findash
 import Proofs.FindashApp
+import Proofs.FindashAppAuth
 import Proofs.FindashAppHistory
 import Proofs.FindashCore
 import Proofs.FindashTenant

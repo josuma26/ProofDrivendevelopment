@@ -108,6 +108,45 @@ structure WhatPart where
   cents : Int
   deriving DecidableEq, Repr, Inhabited, Hashable
 
+/-- ts/findash_app/src/auth.ts:7:1 -/
+structure AuthUser where
+  id : String
+  email : (Option String)
+  passwordHash : (Option String)
+  deriving DecidableEq, Repr, Inhabited, Hashable
+
+/-- ts/findash_app/src/auth.ts:10:1 -/
+structure StoredSession where
+  tokenHash : String
+  userId : String
+  expiresAt : String
+  deriving DecidableEq, Repr, Inhabited, Hashable
+
+/-- ts/findash_app/src/auth.ts:54:1 -/
+inductive SignUpKind where
+  | claim
+  | create
+  | taken
+  deriving DecidableEq, Repr, Inhabited, Hashable
+
+/-- ts/findash_app/src/auth.ts:55:1 -/
+structure SignUpPlan where
+  kind : SignUpKind
+  userId : String
+  deriving DecidableEq, Repr, Inhabited, Hashable
+
+/-- ts/findash_app/src/auth.ts:76:1 -/
+structure LoginPlan where
+  userId : (Option String)
+  verifyAgainst : String
+  deriving DecidableEq, Repr, Inhabited, Hashable
+
+/-- ts/findash_app/src/auth.ts:88:1 -/
+structure LoginResult where
+  userId : (Option String)
+  error : (Option String)
+  deriving DecidableEq, Repr, Inhabited, Hashable
+
 /-- ts/findash_app/src/connections.ts:6:1 -/
 structure LinkedAccount where
   itemId : (Option String)
@@ -461,6 +500,66 @@ def addPart (ps : (List WhatPart)) (l : WhatLine) : (List WhatPart) :=
 def classParts (lines : (List WhatLine)) (k : AssetClass) : (List WhatPart) :=
   (List.foldl (fun ps l => (addPart ps l)) ([] : (List WhatPart)) (List.filter (fun l => (l.cls == k)) lines))
 
+/-- ts/findash_app/src/auth.ts:14:1 -/
+def minPasswordLength  : Int :=
+  (12 : Int)
+
+/-- ts/findash_app/src/auth.ts:17:1 -/
+def maxPasswordLength  : Int :=
+  (256 : Int)
+
+/-- ts/findash_app/src/auth.ts:21:1 -/
+def maxFailures  : Int :=
+  (10 : Int)
+
+/-- ts/findash_app/src/auth.ts:25:1 -/
+def wrongCredentials  : String :=
+  "Email or password is wrong."
+
+/-- ts/findash_app/src/auth.ts:28:1 -/
+def tooManyAttempts  : String :=
+  "Too many attempts. Try again in 15 minutes."
+
+/-- ts/findash_app/src/auth.ts:31:1 -/
+def emailTaken  : String :=
+  "An account with this email already exists."
+
+/-- ts/findash_app/src/auth.ts:36:1 -/
+def normalizeEmail (email : String) : String :=
+  (PDD.Str.toLowerCase (PDD.Str.trim email))
+
+/-- ts/findash_app/src/auth.ts:40:1 -/
+def emailProblem (email : String) : (Option String) :=
+  (let e := (normalizeEmail email); (if (e == "") then (some "Enter your email.") else (if ((((!(PDD.Str.includes e "@")) || (PDD.Str.startsWith e "@")) || (PDD.Str.endsWith e "@")) || (PDD.Str.includes e " ")) then (some "Enter a valid email.") else (none : (Option String)))))
+
+/-- ts/findash_app/src/auth.ts:48:1 -/
+def passwordProblem (length : Int) : (Option String) :=
+  (if (decide (length < (minPasswordLength ))) then (some "Use at least 12 characters.") else (if (decide (length > (maxPasswordLength ))) then (some "Use at most 256 characters.") else (none : (Option String))))
+
+/-- ts/findash_app/src/auth.ts:57:1 -/
+def hasEmail (u : AuthUser) (e : String) : Bool :=
+  (let v := u.email; (match v with | none => false | some v => (v == e)))
+
+/-- ts/findash_app/src/auth.ts:63:1 -/
+def unclaimed (u : AuthUser) : Bool :=
+  ((Option.isNone u.passwordHash) && (Option.isNone u.email))
+
+/-- ts/findash_app/src/auth.ts:69:1 -/
+def signUpPlan (users : (List AuthUser)) (email : String) (ownerId : String) (newId : String) : SignUpPlan :=
+  (let e := (normalizeEmail email); (if (List.any users (fun u => (hasEmail u e))) then ({ kind := SignUpKind.taken, userId := "" } : SignUpPlan) else (if (List.any users (fun u => ((u.id == ownerId) && (unclaimed u)))) then ({ kind := SignUpKind.claim, userId := ownerId } : SignUpPlan) else ({ kind := SignUpKind.create, userId := newId } : SignUpPlan))))
+
+/-- ts/findash_app/src/auth.ts:81:1 -/
+def loginPlan (user : (Option AuthUser)) (dummyHash : String) : LoginPlan :=
+  (match user with | none => ({ userId := (none : (Option String)), verifyAgainst := dummyHash } : LoginPlan) | some user => (let h := user.passwordHash; (match h with | none => ({ userId := (none : (Option String)), verifyAgainst := dummyHash } : LoginPlan) | some h => ({ userId := (some user.id), verifyAgainst := h } : LoginPlan))))
+
+/-- ts/findash_app/src/auth.ts:93:1 -/
+def loginResult (plan : LoginPlan) (passwordMatched : Bool) (recentFailures : Int) : LoginResult :=
+  (if (decide (recentFailures ≥ (maxFailures ))) then ({ userId := (none : (Option String)), error := (some (tooManyAttempts )) } : LoginResult) else (let id := plan.userId; (match id with | none => ({ userId := (none : (Option String)), error := (some (wrongCredentials )) } : LoginResult) | some id => (if (!passwordMatched) then ({ userId := (none : (Option String)), error := (some (wrongCredentials )) } : LoginResult) else ({ userId := (some id), error := (none : (Option String)) } : LoginResult)))))
+
+/-- ts/findash_app/src/auth.ts:103:1 -/
+def sessionUser (sessions : (List StoredSession)) (tokenHash : String) (now : String) : (Option String) :=
+  (let s := (List.find? (fun x => ((x.tokenHash == tokenHash) && (decide (now < x.expiresAt)))) sessions); (match s with | none => (none : (Option String)) | some s => (some s.userId)))
+
 /-- ts/findash_app/src/connections.ts:14:1 -/
 def investmentItemIds (itemIds : (List String)) (accounts : (List LinkedAccount)) : (List String) :=
   (List.filter (fun i => (List.any accounts (fun a => (((a.itemId == (some i)) && (!a.closed)) && ((a.type == AccountType.brokerage) || (a.type == AccountType.retirement)))))) itemIds)
@@ -639,17 +738,17 @@ def planTxnChanges (knownAccounts : (List String)) (added : (List TxnRef)) (modi
   (let upserts := (List.filter (fun t => (List.contains knownAccounts t.accountId)) (added ++ modified : (List TxnRef))); (let carries := (List.map (fun t => ({ «from» := (pendingOf t), «to» := t.id } : Carry)) (List.filter (fun t => (((pendingOf t) != "") && (List.any upserts (fun u => (u.id == t.id))))) added)); (let parks := (List.filter (fun id => (!(List.any carries (fun c => (c.«from» == id))))) removed); ({ upserts := upserts, carries := carries, parks := parks, deletes := removed } : SyncPlan))))
 
 /-- ts/findash_app/src/sync.ts:58:1 -/
-def writeUpserts {σ : Type} (q : (sql.findash_app.Queries σ)) (plan : SyncPlan) : PDD.Eff.M σ Unit :=
+def writeUpserts {σ : Type} (q : (sql.findash_app.Queries σ)) (user : String) (plan : SyncPlan) : PDD.Eff.M σ Unit :=
   do
   for t in plan.upserts do
-    let _ ← (q.upsertTxn t.id t.accountId t.date t.description t.amountCents t.category t.merchant t.pending)
+    let _ ← (q.upsertTxn user t.id t.accountId t.date t.description t.amountCents t.category t.merchant t.pending)
   pure ()
 
 /-- ts/findash_app/src/sync.ts:65:1 -/
-def writeDeletes {σ : Type} (q : (sql.findash_app.Queries σ)) (plan : SyncPlan) : PDD.Eff.M σ Unit :=
+def writeDeletes {σ : Type} (q : (sql.findash_app.Queries σ)) (user : String) (plan : SyncPlan) : PDD.Eff.M σ Unit :=
   do
   for id in plan.deletes do
-    let _ ← (q.deleteTxn id)
+    let _ ← (q.deleteTxn user id)
   pure ()
 
 /-- ts/findash_app/src/plaid.ts:65:1 -/
@@ -721,12 +820,12 @@ def runRules (rules : (List RuleSpec)) (t : TxnText) (current : (Option Override
   (let hits := (List.filter (fun r => (ruleMatches r t)) rules); (let o := (List.foldl (fun acc r => (applyRule acc r)) current hits); (let ownedByRules := (match o with | none => true | some o => o.byRule); ({ matched := (List.any hits (fun _ => true)), override := o, tags := (if ownedByRules then (List.flatMap (fun r => (ruleTags r)) hits) else ([] : (List String))) } : RuleResult))))
 
 /-- ts/findash_app/src/rules.ts:99:1 -/
-def writeRuleOverride {σ : Type} (q : (sql.findash_app.Queries σ)) (txnId : String) (res : RuleResult) : PDD.Eff.M σ Unit :=
+def writeRuleOverride {σ : Type} (q : (sql.findash_app.Queries σ)) (user : String) (txnId : String) (res : RuleResult) : PDD.Eff.M σ Unit :=
   do
   let o := res.override
   let some o := o | return ()
   if (res.matched && o.byRule) then
-    let _ ← (q.ruleOverride txnId o.category o.merchant o.excluded)
+    let _ ← (q.ruleOverride user txnId o.category o.merchant o.excluded)
   pure ()
 
 end ts.findash_app

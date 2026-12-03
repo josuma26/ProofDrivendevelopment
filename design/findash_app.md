@@ -56,3 +56,24 @@ the app's own code rather than a model of it. Amounts are whole cents.
 - The advisor's and the daily brief's figures agree with the app: their net worth, assets and
   debts are the dashboard's, their invested total is the investment accounts' drill-down total,
   and their spending (per day, per month, by category) is the month view's spending.
+
+## Sign-in
+
+Users sign in with an email and a password; a session token in a cookie keeps them signed in. The
+cryptography (scrypt with a fresh random salt per password, 256-bit random session tokens stored
+only as their SHA-256, constant-time comparison) is in the shell and assumed correct; these rules
+are about the decisions.
+
+- A session token signs in only the user it was issued to, and only until it expires: whoever
+  presents a token is the user of a stored session with exactly that token's hash that has not
+  expired. With a collision-free token hash, that means the very token issued for that session.
+- An unknown email and a wrong password are indistinguishable: they get the same answer, and in
+  both cases the password is checked against exactly one stored hash (a dummy one for an unknown
+  email), so they cost the same work.
+- A user is signed in only when the password matched their own stored hash and the email has had
+  fewer than ten failed attempts in the window.
+- Signing up never touches an account someone has claimed: an email already in use is refused,
+  the unclaimed owner of a single-user database is claimed by the first sign-up, and otherwise a
+  new user is created.
+- A password is accepted when it has between 12 and 256 characters.
+

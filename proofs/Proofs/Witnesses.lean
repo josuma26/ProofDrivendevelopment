@@ -27,19 +27,24 @@ end W1
 -- findash_app: S4 (writes succeed and the added row exists), Q4 (a capped share)
 namespace W2
 open ts.findash_app sql.findash_app
-def db0 : DB := [("accounts", [[.text "a", .text "Bank", .text "Chk", .text "checking", .null, .null]]),
-  ("transactions", [[.text "t0", .text "a", .text "2026-01-01", .text "old", .int (-100), .null, .null, .int 0]]),
-  ("txn_overrides", [[.text "t0", .null, .null, .int 0, .null, .text "manual", .int 500]])]
+def db0 : DB := [("accounts", [[.text "u", .text "a", .text "Bank", .text "Chk", .text "checking", .null, .null],
+    [.text "v", .text "a", .text "Bank", .text "Chk", .text "checking", .null, .null]]),
+  ("transactions", [[.text "u", .text "t0", .text "a", .text "2026-01-01", .text "old", .int (-100), .null, .null, .int 0],
+    [.text "v", .text "t0", .text "a", .text "2026-01-01", .text "other user's", .int (-7), .null, .null, .int 0]]),
+  ("txn_overrides", [[.text "u", .text "t0", .null, .null, .int 0, .null, .text "manual", .int 500]])]
 def t1 : TxnRef := ⟨"t1", "a", "2026-01-02", "Dinner", -1600, some "FOOD", none, 0, none⟩
-#guard match run (do writeUpserts Queries.ofDB (planTxnChanges ["a"] [t1] [] ["t0"])
-                     writeDeletes Queries.ofDB (planTxnChanges ["a"] [t1] [] ["t0"])) db0 with
-  | .ok (_, db') => (rowsOf db' "transactions").any (fun r => getCol table_transactions r "id" == .text "t1") &&
-                    !(rowsOf db' "transactions").any (fun r => getCol table_transactions r "id" == .text "t0")
+-- user u's sync adds t1 and removes t0: u's t1 exists, u's t0 is gone, user v's t0 is untouched
+#guard match run (do writeUpserts Queries.ofDB "u" (planTxnChanges ["a"] [t1] [] ["t0"])
+                     writeDeletes Queries.ofDB "u" (planTxnChanges ["a"] [t1] [] ["t0"])) db0 with
+  | .ok (_, db') =>
+    let has (u x : String) := (rowsOf db' "transactions").any (fun r =>
+      getCol table_transactions r "id" == .text x && getCol table_transactions r "user_id" == .text u)
+    has "u" "t1" && !has "u" "t0" && has "v" "t0" && !has "v" "t1"
   | .error _ => false
 -- Q4: share 500 on a charge of 100 counts for 100 (capped), not 500
-#guard (shownAmount_t db0).map (fun r => (r.amount_cents, r.original_cents)) == [(some (-100), -100)]
-def db1 : DB := [db0[0]!, ("transactions", [[.text "t0", .text "a", .text "2026-01-01", .text "old", .int (-1000), .null, .null, .int 0]]), db0[2]!]
-#guard (shownAmount_t db1).map (fun r => (r.amount_cents, r.original_cents)) == [(some (-500), -1000)]
+#guard (shownAmount_t db0 "u").map (fun r => (r.amount_cents, r.original_cents)) == [(some (-100), -100)]
+def db1 : DB := [db0[0]!, ("transactions", [[.text "u", .text "t0", .text "a", .text "2026-01-01", .text "old", .int (-1000), .null, .null, .int 0]]), db0[2]!]
+#guard (shownAmount_t db1 "u").map (fun r => (r.amount_cents, r.original_cents)) == [(some (-500), -1000)]
 end W2
 
 -- regexdemo: both patterns accept real inputs

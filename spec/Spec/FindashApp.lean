@@ -62,22 +62,26 @@ def R3 : Prop := ∀ (rules : List RuleSpec) (t : TxnText) (o : Override),
   (runRules rules t none).override = some o →
     (0 < o.excluded ↔ ∃ r ∈ rules, ruleMatches r t = true ∧ 0 < r.excluded)
 
-/-- S4 (Q2, the writes): writing one sync's plan through the checked queries keeps every added
-transaction of a known account that the sync did not remove. (The shell carries and parks edits
-between the two writes with its own SQL, which does not touch `transactions`: trusted, G21.) -/
+/-- S4 (Q2, the writes): writing one sync's plan for a user through the checked queries keeps every
+added transaction of a known account that the sync did not remove, as that user's row. (The shell
+carries and parks edits between the two writes with its own SQL, which does not touch
+`transactions`: trusted, G21.) -/
 @[req "findash_app#S4"]
-def S4 : Prop := ∀ (known : List String) (added modified : List TxnRef) (removed : List String) (db db' : PDD.SQL.DB),
+def S4 : Prop := ∀ (user : String) (known : List String) (added modified : List TxnRef) (removed : List String)
+    (db db' : PDD.SQL.DB),
   "transactions" ∈ db.map Prod.fst →
   PDD.Eff.run (do
-      writeUpserts sql.findash_app.Queries.ofDB (planTxnChanges known added modified removed)
-      writeDeletes sql.findash_app.Queries.ofDB (planTxnChanges known added modified removed)) db = .ok ((), db') →
+      writeUpserts sql.findash_app.Queries.ofDB user (planTxnChanges known added modified removed)
+      writeDeletes sql.findash_app.Queries.ofDB user (planTxnChanges known added modified removed)) db = .ok ((), db') →
   ∀ t ∈ added, t.accountId ∈ known → t.id ∉ removed →
-    ∃ r ∈ PDD.SQL.rowsOf db' "transactions", PDD.SQL.getCol sql.findash_app.table_transactions r "id" = .text t.id
+    ∃ r ∈ PDD.SQL.rowsOf db' "transactions", PDD.SQL.getCol sql.findash_app.table_transactions r "id" = .text t.id ∧
+      PDD.SQL.getCol sql.findash_app.table_transactions r "user_id" = .text user
 
 /-- Q4: a split charge never counts for more money out than the charge (the `shownAmount` query,
 the same expression as the app's `v_txns` view). -/
 @[req "findash_app#Q4"]
-def Q4 : Prop := ∀ (db : PDD.SQL.DB) (r : sql.findash_app.shownAmount_Row), r ∈ sql.findash_app.shownAmount_t db →
+def Q4 : Prop := ∀ (db : PDD.SQL.DB) (user : String) (r : sql.findash_app.shownAmount_Row),
+  r ∈ sql.findash_app.shownAmount_t db user →
   ∀ a, r.amount_cents = some a → r.original_cents < 0 → r.original_cents ≤ a
 
 /-- M1: a Plaid snapshot records exactly the accounts with some balance, with the balance Plaid
@@ -213,5 +217,50 @@ def FA1 : Prop := ∀ accts : List Holdings,
   (netWorthFacts accts).debts = (portfolio accts).liabilities ∧
   (netWorthFacts accts).netWorth = (portfolio accts).netWorth ∧
   (netWorthFacts accts).invested = (accountsDrill accts .investments).total
+
+/-! ## Sign-in (the decisions; the cryptography is assumed) -/
+
+/-- L1: a token resolves only to the user of a live stored session with exactly its hash; with a
+collision-free hash, only the token issued for that session does. -/
+@[req "findash_app#L1"]
+def L1 : Prop :=
+  (∀ (ss : List StoredSession) (h now u : String), sessionUser ss h now = some u →
+    ∃ s ∈ ss, s.tokenHash = h ∧ s.userId = u ∧ now < s.expiresAt) ∧
+  (∀ (hash : String → String), Function.Injective hash →
+    ∀ (issued : List (String × String × String)) (t now u : String),
+      sessionUser (issued.map fun (tok, usr, exp) => ⟨hash tok, usr, exp⟩) (hash t) now = some u →
+      ∃ e, (t, u, e) ∈ issued ∧ now < e)
+
+/-- L2: unknown email and wrong password: the same answer, and one hash checked either way. -/
+@[req "findash_app#L2"]
+def L2 : Prop :=
+  (∀ (d : String) (m : Bool) (f : Int) (u : AuthUser),
+    loginResult (loginPlan none d) m f = loginResult (loginPlan (some u) d) false f) ∧
+  (∀ (d : String) (u : AuthUser),
+    (loginPlan (some u) d).verifyAgainst = u.passwordHash.getD d) ∧
+  (∀ d : String, (loginPlan none d).verifyAgainst = d)
+
+/-- L3: signed in only with a match against the user's own hash, under the failure limit. -/
+@[req "findash_app#L3"]
+def L3 : Prop := ∀ (user : Option AuthUser) (d : String) (m : Bool) (f : Int) (i : String),
+  (loginResult (loginPlan user d) m f).userId = some i →
+    m = true ∧ f < 10 ∧ ∃ u h, user = some u ∧ u.passwordHash = some h ∧ u.id = i
+
+/-- L4: signing up refuses a used email, claims only the unclaimed owner, and never writes to an account
+someone has claimed. -/
+@[req "findash_app#L4"]
+def L4 : Prop := ∀ (users : List AuthUser) (email ownerId newId : String),
+  let p := signUpPlan users email ownerId newId
+  (p.kind = .taken ↔ ∃ u ∈ users, u.email = some (normalizeEmail email)) ∧
+  (p.kind = .claim → p.userId = ownerId ∧ ∃ u ∈ users, u.id = ownerId ∧ u.passwordHash = none ∧ u.email = none) ∧
+  (p.kind = .create → p.userId = newId) ∧
+  -- user ids are unique (PRIMARY KEY) and the new id is fresh (a random UUID): then the account a
+  -- sign-up writes is never one someone has claimed
+  ((users.map (·.id)).Nodup → newId ∉ users.map (·.id) →
+    ∀ u ∈ users, p.kind ≠ .taken → u.id = p.userId → u.passwordHash = none ∧ u.email = none)
+
+/-- L5: the accepted password lengths. -/
+@[req "findash_app#L5"]
+def L5 : Prop := ∀ n : Int, passwordProblem n = none ↔ 12 ≤ n ∧ n ≤ 256
 
 end Spec.FindashApp
