@@ -163,4 +163,17 @@ def SP3 : Prop := ∀ s : Int,
 def SP4 : Prop := ∀ (ts : List PeriodTxn) (m : Int) (t : PeriodTxn),
   t ∈ largeCharges ts m ↔ t ∈ ts ∧ isSpending t = true ∧ m ≤ - t.amountCents
 
+/-- AD (Q6 for accounts): the accounts drill adds up exactly, and to the dashboard's figures. -/
+@[req "findash_app#AD"]
+def AD : Prop := ∀ accts : List Holdings,
+  (∀ f, (accountsDrill accts f).total = (accountsDrill accts f).cents.sum) ∧
+  (accountsDrill accts .all).total = (portfolio accts).netWorth ∧
+  (accountsDrill accts .assets).total = (portfolio accts).assets ∧
+  (accountsDrill accts .liabilities).total = (portfolio accts).liabilities
+
+/-- H1: net worth history has one point per day, in date order. -/
+@[req "findash_app#H1"]
+def H1 : Prop := ∀ (rows : List HistBalance) (cls : List Closure),
+  List.Pairwise (fun p q => p.day < q.day) (netWorthHistory rows cls)
+
 end Spec.FindashApp

@@ -44,3 +44,6 @@ the app's own code rather than a model of it. Amounts are whole cents.
 - Spending by merchant adds up exactly to spending.
 - A suggested monthly budget is the average spending of three months, rounded up to a multiple of $10.
 - The large-charge alert lists exactly the spending transactions of at least the alert amount.
+- Drill-downs (Q6) for accounts: the accounts listed for net worth, assets or what you owe add up
+  exactly to the dashboard's net worth, assets or liabilities.
+- Net worth history has one point per local calendar day, in date order.

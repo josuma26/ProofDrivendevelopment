@@ -65,11 +65,62 @@ structure Portfolio where
   allocationOffset : Int
   deriving DecidableEq, Repr, Inhabited, Hashable
 
+/-- ts/findash_app/src/portfolio.ts:135:1 -/
+inductive AccountsFilter where
+  | all
+  | assets
+  | liabilities
+  | investments
+  deriving DecidableEq, Repr, Inhabited, Hashable
+
+/-- ts/findash_app/src/portfolio.ts:159:1 -/
+structure AccountsDrill where
+  ids : (List String)
+  cents : (List Int)
+  total : Int
+  deriving DecidableEq, Repr, Inhabited, Hashable
+
 /-- ts/findash_app/src/connections.ts:6:1 -/
 structure LinkedAccount where
   itemId : (Option String)
   type : AccountType
   closed : Bool
+  deriving DecidableEq, Repr, Inhabited, Hashable
+
+/-- ts/findash_app/src/history.ts:7:1 -/
+structure HistBalance where
+  takenAt : String
+  day : String
+  accountId : String
+  cents : Int
+  liability : Bool
+  deriving DecidableEq, Repr, Inhabited, Hashable
+
+/-- ts/findash_app/src/history.ts:16:1 -/
+structure Closure where
+  accountId : String
+  closedAt : String
+  day : String
+  deriving DecidableEq, Repr, Inhabited, Hashable
+
+/-- ts/findash_app/src/history.ts:19:1 -/
+structure HistEvent where
+  isClosure : Bool
+  accountId : String
+  day : String
+  cents : Int
+  deriving DecidableEq, Repr, Inhabited, Hashable
+
+/-- ts/findash_app/src/history.ts:26:1 -/
+structure HistState where
+  latest : (PDD.JsMap String Int)
+  byDay : (PDD.JsMap String Int)
+  deriving DecidableEq, Repr, Inhabited, Hashable
+
+/-- ts/findash_app/src/history.ts:33:1 -/
+structure HistPoint where
+  day : String
+  cents : Int
   deriving DecidableEq, Repr, Inhabited, Hashable
 
 /-- ts/findash_app/src/month.ts:8:1 -/
@@ -318,9 +369,74 @@ def allocationOffsetOf (accts : (List Holdings)) : Int :=
 def portfolio (accts : (List Holdings)) : Portfolio :=
   (let assets := (assetsOf accts); (let liabilities := (liabilitiesOf accts); ({ assets := assets, liabilities := liabilities, netWorth := (assets - liabilities), allocation := (allocationOf accts), allocationOffset := (allocationOffsetOf accts) } : Portfolio)))
 
+/-- ts/findash_app/src/portfolio.ts:138:1 -/
+def inAccounts (a : Holdings) (f : AccountsFilter) : Bool :=
+  (if a.closed then false else (if (f == AccountsFilter.all) then true else (if (f == AccountsFilter.assets) then (!(isLiability a.type)) else (if (f == AccountsFilter.liabilities) then (isLiability a.type) else (((a.type == AccountType.brokerage) || (a.type == AccountType.retirement)) || (a.type == AccountType.crypto))))))
+
+/-- ts/findash_app/src/portfolio.ts:155:1 -/
+def accountLine (a : Holdings) (f : AccountsFilter) : Int :=
+  (if ((f == AccountsFilter.all) && (isLiability a.type)) then ((0 : Int) - a.cents) else a.cents)
+
+/-- ts/findash_app/src/portfolio.ts:165:1 -/
+def accountsDrill (accts : (List Holdings)) (f : AccountsFilter) : AccountsDrill :=
+  (let shown := (List.filter (fun a => (inAccounts a f)) accts); ({ ids := (List.map (fun a => a.id) shown), cents := (List.map (fun a => (accountLine a f)) shown), total := (List.foldl (fun s a => (s + (accountLine a f))) (0 : Int) shown) } : AccountsDrill))
+
 /-- ts/findash_app/src/connections.ts:14:1 -/
 def investmentItemIds (itemIds : (List String)) (accounts : (List LinkedAccount)) : (List String) :=
   (List.filter (fun i => (List.any accounts (fun a => (((a.itemId == (some i)) && (!a.closed)) && ((a.type == AccountType.brokerage) || (a.type == AccountType.retirement)))))) itemIds)
+
+/-- ts/findash_app/src/history.ts:35:1 -/
+def closedAtOf (closures : (List Closure)) (accountId : String) : (Option String) :=
+  (let c := (List.find? (fun x => (x.accountId == accountId)) closures); (match c with | none => (none : (Option String)) | some c => (some c.closedAt)))
+
+/-- ts/findash_app/src/history.ts:42:1 -/
+def historyEvents (rows : (List HistBalance)) (closures : (List Closure)) : (List HistEvent) :=
+  Id.run do
+  let mut out : (List HistEvent) := ([] : (List HistEvent))
+  let mut applied : (PDD.JsSet String) := (PDD.JsSet.empty : (PDD.JsSet String))
+  for r in rows do
+    for c in closures do
+      if ((!(PDD.JsSet.has applied c.accountId)) && (decide (c.closedAt ≤ r.takenAt))) then
+        applied := PDD.JsSet.add applied c.accountId
+        out := out ++ [({ isClosure := true, accountId := c.accountId, day := c.day, cents := (0 : Int) } : HistEvent)]
+    let closed := (closedAtOf closures r.accountId)
+    let afterClosure := (match closed with | none => false | some closed => (decide (closed ≤ r.takenAt)))
+    if afterClosure then
+      continue
+    out := out ++ [({ isClosure := false, accountId := r.accountId, day := r.day, cents := (if r.liability then ((0 : Int) - r.cents) else r.cents) } : HistEvent)]
+  for c in closures do
+    if (!(PDD.JsSet.has applied c.accountId)) then
+      applied := PDD.JsSet.add applied c.accountId
+      out := out ++ [({ isClosure := true, accountId := c.accountId, day := c.day, cents := (0 : Int) } : HistEvent)]
+  return out
+
+/-- ts/findash_app/src/history.ts:68:1 -/
+def netWorthOf (latest : (PDD.JsMap String Int)) : Int :=
+  (List.foldl (fun s v => (s + v)) (0 : Int) (latest.values : (List Int)))
+
+/-- ts/findash_app/src/history.ts:74:1 -/
+def historyStep (st : HistState) (e : HistEvent) : HistState :=
+  Id.run do
+  let mut latest : (PDD.JsMap String Int) := (PDD.JsMap.ofList st.latest.entries : (PDD.JsMap String Int))
+  let mut byDay : (PDD.JsMap String Int) := (PDD.JsMap.ofList st.byDay.entries : (PDD.JsMap String Int))
+  if e.isClosure then
+    if (!(PDD.JsMap.has latest e.accountId)) then
+      return st
+    latest := PDD.JsMap.delete latest e.accountId
+  else
+    latest := PDD.JsMap.set latest e.accountId e.cents
+  byDay := PDD.JsMap.set byDay e.day (netWorthOf latest)
+  return ({ latest := latest, byDay := byDay } : HistState)
+
+/-- ts/findash_app/src/history.ts:89:1 -/
+def netWorthHistory (rows : (List HistBalance)) (closures : (List Closure)) : (List HistPoint) :=
+  Id.run do
+  let empty : HistState := ({ latest := (PDD.JsMap.empty : (PDD.JsMap String Int)), byDay := (PDD.JsMap.empty : (PDD.JsMap String Int)) } : HistState)
+  let «end» := (List.foldl (fun st e => (historyStep st e)) empty (historyEvents rows closures))
+  let mut pts : (List HistPoint) := ([] : (List HistPoint))
+  for (day, cents) in «end».byDay.entries do
+    pts := pts ++ [({ day := day, cents := cents } : HistPoint)]
+  return (List.mergeSort pts (fun __a __b => decide ((fun a b => (if (decide (a.day < b.day)) then (-1 : Int) else (if (decide (a.day > b.day)) then (1 : Int) else (0 : Int)))) __a __b ≤ 0)))
 
 /-- ts/findash_app/src/month.ts:53:1 -/
 def notSpending  : (List String) :=

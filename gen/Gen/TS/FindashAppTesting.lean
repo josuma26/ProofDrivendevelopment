@@ -16,8 +16,22 @@ deriving instance Arbitrary for Slice
 instance : Shrinkable Slice := ⟨fun _ => []⟩
 deriving instance Arbitrary for Portfolio
 instance : Shrinkable Portfolio := ⟨fun _ => []⟩
+deriving instance Arbitrary for AccountsFilter
+instance : Shrinkable AccountsFilter := ⟨fun _ => []⟩
+deriving instance Arbitrary for AccountsDrill
+instance : Shrinkable AccountsDrill := ⟨fun _ => []⟩
 deriving instance Arbitrary for LinkedAccount
 instance : Shrinkable LinkedAccount := ⟨fun _ => []⟩
+deriving instance Arbitrary for HistBalance
+instance : Shrinkable HistBalance := ⟨fun _ => []⟩
+deriving instance Arbitrary for Closure
+instance : Shrinkable Closure := ⟨fun _ => []⟩
+deriving instance Arbitrary for HistEvent
+instance : Shrinkable HistEvent := ⟨fun _ => []⟩
+deriving instance Arbitrary for HistState
+instance : Shrinkable HistState := ⟨fun _ => []⟩
+deriving instance Arbitrary for HistPoint
+instance : Shrinkable HistPoint := ⟨fun _ => []⟩
 deriving instance Arbitrary for PeriodTxn
 instance : Shrinkable PeriodTxn := ⟨fun _ => []⟩
 deriving instance Arbitrary for Expected

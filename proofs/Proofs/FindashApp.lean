@@ -1,5 +1,6 @@
 import Spec.FindashApp
 import PDD.SQLLemmas
+import Mathlib.Data.String.Basic
 /-! Proofs for `Spec.FindashApp`: the rules hold for finance-dashboard's own `src/core` code. -/
 
 namespace Proofs.FindashApp
@@ -791,5 +792,91 @@ theorem _root_.Spec.FindashApp.SP2_proof : Spec.FindashApp.SP2 := by
   simp only [byMerchant, monthFigures, total_eq]
   rw [fold_merchant _ [] List.nodup_nil]
   simp
+
+/-! ## AD (accounts drill adds up to the dashboard) and H1 (one history point per day, in order) -/
+
+
+theorem foldl_add_line {α : Type} (f : α → Int) (xs : List α) (c : Int) :
+    List.foldl (fun s a => s + f a) c xs = c + (xs.map f).sum := by
+  induction xs generalizing c with
+  | nil => simp
+  | cons x xs ih => simp [List.foldl, ih]; ring
+
+theorem _root_.Spec.FindashApp.AD_proof : Spec.FindashApp.AD := by
+  intro accts
+  refine ⟨fun f => by simp [accountsDrill, foldl_add_line], ?_, ?_, ?_⟩
+  · simp only [accountsDrill, portfolio, foldl_add_line, assetsOf_eq, liabilitiesOf_eq, zero_add]
+    rw [sum_filter_ite, sum_sub_map]
+    congr 1; apply List.map_congr_left; intro a _
+    cases hc : a.closed <;> cases h : isLiability a.type <;> simp [inAccounts, accountLine, h, hc]
+  · simp only [accountsDrill, portfolio, foldl_add_line, assetsOf_eq, zero_add]
+    rw [sum_filter_ite]
+    congr 1; apply List.map_congr_left; intro a _
+    cases hc : a.closed <;> cases h : isLiability a.type <;> simp [inAccounts, accountLine, h, hc]
+  · simp only [accountsDrill, portfolio, foldl_add_line, liabilitiesOf_eq, zero_add]
+    rw [sum_filter_ite]
+    congr 1; apply List.map_congr_left; intro a _
+    cases hc : a.closed <;> cases h : isLiability a.type <;> simp [inAccounts, accountLine, h, hc]
+
+def HInv (st : HistState) : Prop := st.latest.KeysNodup ∧ st.byDay.KeysNodup
+
+theorem step_inv (st : HistState) (e : HistEvent) (h : HInv st) : HInv (historyStep st e) := by
+  obtain ⟨hl, hb⟩ := h
+  unfold historyStep
+  simp only [JsMap.ofList_entries _ hl, JsMap.ofList_entries _ hb]
+  split_ifs
+  · exact ⟨hl, hb⟩
+  · exact ⟨JsMap.keysNodup_delete _ _ hl, JsMap.keysNodup_set _ _ _ hb⟩
+  · exact ⟨JsMap.keysNodup_set _ _ _ hl, JsMap.keysNodup_set _ _ _ hb⟩
+
+theorem hist_fold_inv (es : List HistEvent) : ∀ st, HInv st → HInv (es.foldl (fun st e => historyStep st e) st) := by
+  induction es with
+  | nil => intro st h; exact h
+  | cons e es ih => intro st h; exact ih _ (step_inv st e h)
+
+theorem forIn_append_points (xs : List (String × Int)) : ∀ acc : List HistPoint,
+    (forIn (m := Id) xs acc fun x __s => ForInStep.yield (__s ++ [({ day := x.1, cents := x.2 } : HistPoint)])) =
+      acc ++ xs.map (fun x => ({ day := x.1, cents := x.2 } : HistPoint)) := by
+  induction xs with
+  | nil => intro acc; simp; rfl
+  | cons x xs ih =>
+    intro acc
+    rw [List.forIn_cons]
+    show (forIn (m := Id) xs (acc ++ [({ day := x.1, cents := x.2 } : HistPoint)]) _) = _
+    rw [ih]; simp
+
+theorem cmp_le_iff (a b : HistPoint) :
+    decide ((fun a b : HistPoint => if decide (a.day < b.day) = true then (-1 : Int) else if decide (a.day > b.day) = true then 1 else 0) a b ≤ 0)
+      = decide (a.day ≤ b.day) := by
+  by_cases h1 : a.day < b.day
+  · simp [h1, le_of_lt (α := String) h1]
+  · by_cases h2 : a.day > b.day
+    · simp [h1, h2, not_le.mpr h2]
+    · have : a.day = b.day := le_antisymm (not_lt.mp h2) (not_lt.mp h1)
+      simp [h1, h2, this]
+
+theorem _root_.Spec.FindashApp.H1_proof : Spec.FindashApp.H1 := by
+  intro rows cls
+  unfold netWorthHistory
+  simp only [Id.run, bind, pure]
+  generalize hE : List.foldl (fun st e => historyStep st e) _ (historyEvents rows cls) = E
+  have hinv : HInv E := hE ▸ hist_fold_inv _ _ ⟨JsMap.keysNodup_empty, JsMap.keysNodup_empty⟩
+  rw [forIn_append_points E.byDay.entries [], List.nil_append]
+  set pts := E.byDay.entries.map (fun x => ({ day := x.1, cents := x.2 } : HistPoint))
+  have hle : (fun __a __b : HistPoint => decide ((fun a b : HistPoint => if decide (a.day < b.day) = true then (-1 : Int)
+      else if decide (a.day > b.day) = true then 1 else 0) __a __b ≤ 0)) = fun a b => decide (a.day ≤ b.day) := by
+    funext a b; exact cmp_le_iff a b
+  rw [hle]
+  have hsorted := List.pairwise_mergeSort (le := fun a b : HistPoint => decide (a.day ≤ b.day))
+    (fun a b c h1 h2 => by simp only [decide_eq_true_eq] at *; exact le_trans h1 h2)
+    (fun a b => by simpa using le_total a.day b.day) pts
+  have hnd : ((pts.mergeSort fun a b => decide (a.day ≤ b.day)).map (·.day)).Nodup := by
+    have hk : (pts.map (·.day)).Nodup := by
+      have h2 := hinv.2
+      unfold JsMap.KeysNodup at h2
+      simpa [pts, List.map_map, Function.comp_def] using h2
+    exact (List.Perm.map _ (List.mergeSort_perm _ _)).nodup_iff.mpr hk
+  have hne := List.pairwise_map.mp hnd
+  exact (hsorted.and hne).imp fun ⟨h1, h2⟩ => lt_of_le_of_ne (α := String) (by simpa using h1) h2
 
 end Proofs.FindashApp

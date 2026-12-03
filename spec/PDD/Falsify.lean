@@ -1,5 +1,6 @@
 import Aeneas
 import Plausible
+import PDD.JsMap
 /-!
 # PDD.Falsify — break-it-first testing of specs on extracted code
 
@@ -83,6 +84,16 @@ instance {α} [Shrinkable α] : Shrinkable (Slice α) where
 
 instance {α} [Arbitrary α] : Arbitrary (Slice α) where
   arbitrary := sliceOfList <$> Gen.listOf Arbitrary.arbitrary
+
+/-! JS Map / Set values: random entries, made valid by building them the way JS does (ofList). -/
+instance {κ ν} [Shrinkable κ] [Shrinkable ν] : Shrinkable (PDD.JsMap κ ν) where
+  shrink m := (Shrinkable.shrink m.entries).map (⟨·⟩)
+instance {κ ν} [BEq κ] [Arbitrary κ] [Arbitrary ν] : Arbitrary (PDD.JsMap κ ν) where
+  arbitrary := do let xs ← Arbitrary.arbitrary; pure (PDD.JsMap.ofList xs)
+instance {α} [Shrinkable α] : Shrinkable (PDD.JsSet α) where
+  shrink s := (Shrinkable.shrink s.elems).map (⟨·⟩)
+instance {α} [BEq α] [Arbitrary α] : Arbitrary (PDD.JsSet α) where
+  arbitrary := do let xs ← Arbitrary.arbitrary; pure (PDD.JsSet.ofList xs)
 
 /-! Phase 1 generators: small values only (0‥15). A timeout here is a real divergence signal;
 in phase 2 (default instances, with boundary/full-range values) a timeout may just mean an
