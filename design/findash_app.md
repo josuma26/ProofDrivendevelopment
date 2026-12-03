@@ -50,3 +50,6 @@ the app's own code rather than a model of it. Amounts are whole cents.
 - Drill-downs (Q6) on the Assets tab: the classes listed for total assets, plus an adjustment for
   classes that net below zero, add up exactly to total assets; each class's holdings add up exactly
   to the class.
+- The advisor's and the daily brief's figures agree with the app: their net worth, assets and
+  debts are the dashboard's, their invested total is the investment accounts' drill-down total,
+  and their spending (per day, per month, by category) is the month view's spending.

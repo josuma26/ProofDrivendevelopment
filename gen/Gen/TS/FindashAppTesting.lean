@@ -20,6 +20,8 @@ deriving instance Arbitrary for AccountsFilter
 instance : Shrinkable AccountsFilter := ⟨fun _ => []⟩
 deriving instance Arbitrary for AccountsDrill
 instance : Shrinkable AccountsDrill := ⟨fun _ => []⟩
+deriving instance Arbitrary for NetWorthFacts
+instance : Shrinkable NetWorthFacts := ⟨fun _ => []⟩
 deriving instance Arbitrary for WhatLine
 instance : Shrinkable WhatLine := ⟨fun _ => []⟩
 deriving instance Arbitrary for ClassTotal

@@ -965,4 +965,88 @@ theorem _root_.Spec.FindashApp.AS2_proof : Spec.FindashApp.AS2 := by
   rw [fold_part _ [] List.nodup_nil]
   simp
 
+/-! ## FA1: the advisor's and brief's net worth figures are the dashboard's -/
+
+
+def nwStep (a : Holdings) (s : Int × Int × Int × Int) : Int × Int × Int × Int :=
+  if a.closed then s else
+    (s.1 + (if isLiability a.type then 0 else a.cents),
+     s.2.1 + (if isLiability a.type then a.cents else 0),
+     s.2.2.1 + (if (a.type == AccountType.checking || a.type == AccountType.savings) then a.cents else 0),
+     s.2.2.2 + (if isInvestedType a.type then a.cents else 0))
+
+theorem forIn_yield_id {α σ : Type} (xs : List α) (g : α → σ → σ) : ∀ s,
+    (forIn (m := Id) xs s fun a s => ForInStep.yield (g a s)) = xs.foldl (fun s a => g a s) s := by
+  induction xs with
+  | nil => intro s; rfl
+  | cons x xs ih => intro s; rw [List.forIn_cons]; exact ih _
+
+def nwA (a : Holdings) : Int := if (a.closed || isLiability a.type) = true then 0 else a.cents
+def nwD (a : Holdings) : Int := if (!a.closed && isLiability a.type) = true then a.cents else 0
+def nwL (a : Holdings) : Int :=
+  if (!a.closed && (a.type == AccountType.checking || a.type == AccountType.savings)) = true then a.cents else 0
+def nwI (a : Holdings) : Int := if (!a.closed && isInvestedType a.type) = true then a.cents else 0
+
+theorem nwStep_eq (a : Holdings) (s : Int × Int × Int × Int) :
+    nwStep a s = (s.1 + nwA a, s.2.1 + nwD a, s.2.2.1 + nwL a, s.2.2.2 + nwI a) := by
+  unfold nwStep nwA nwD nwL nwI
+  cases hc : a.closed <;> simp
+
+theorem nw_fold (xs : List Holdings) : ∀ s, xs.foldl (fun s a => nwStep a s) s =
+    (s.1 + (xs.map nwA).sum, s.2.1 + (xs.map nwD).sum, s.2.2.1 + (xs.map nwL).sum, s.2.2.2 + (xs.map nwI).sum) := by
+  induction xs with
+  | nil => intro s; simp
+  | cons a xs ih =>
+    intro s
+    rw [List.foldl_cons, ih, nwStep_eq]
+    simp only [List.map_cons, List.sum_cons, Prod.mk.injEq]
+    refine ⟨by ring, by ring, by ring, by ring⟩
+
+theorem netWorthFacts_eq (accts : List Holdings) :
+    netWorthFacts accts =
+      let r := accts.foldl (fun s a => nwStep a s) (0, 0, 0, 0)
+      { assets := r.1, debts := r.2.1, netWorth := r.1 - r.2.1, liquid := r.2.2.1, invested := r.2.2.2 } := by
+  unfold netWorthFacts
+  simp only [Id.run, bind, pure]
+  have hb : (fun (a : Holdings) (__s : Int × Int × Int × Int) =>
+      if a.closed = true then ForInStep.yield (__s.1, __s.2.1, __s.2.2.1, __s.2.2.2)
+      else
+        if isLiability a.type = true then
+          if (a.type == AccountType.checking || a.type == AccountType.savings) = true then
+            if isInvestedType a.type = true then
+              ForInStep.yield (__s.1, __s.2.1 + a.cents, __s.2.2.1 + a.cents, __s.2.2.2 + a.cents)
+            else ForInStep.yield (__s.1, __s.2.1 + a.cents, __s.2.2.1 + a.cents, __s.2.2.2)
+          else
+            if isInvestedType a.type = true then
+              ForInStep.yield (__s.1, __s.2.1 + a.cents, __s.2.2.1, __s.2.2.2 + a.cents)
+            else ForInStep.yield (__s.1, __s.2.1 + a.cents, __s.2.2.1, __s.2.2.2)
+        else
+          if (a.type == AccountType.checking || a.type == AccountType.savings) = true then
+            if isInvestedType a.type = true then
+              ForInStep.yield (__s.1 + a.cents, __s.2.1, __s.2.2.1 + a.cents, __s.2.2.2 + a.cents)
+            else ForInStep.yield (__s.1 + a.cents, __s.2.1, __s.2.2.1 + a.cents, __s.2.2.2)
+          else
+            if isInvestedType a.type = true then
+              ForInStep.yield (__s.1 + a.cents, __s.2.1, __s.2.2.1, __s.2.2.2 + a.cents)
+            else ForInStep.yield (__s.1 + a.cents, __s.2.1, __s.2.2.1, __s.2.2.2)) =
+      fun a s => ForInStep.yield (nwStep a s) := by
+    funext a s
+    obtain ⟨s1, s2, s3, s4⟩ := s
+    cases hc : a.closed <;> cases hl : isLiability a.type <;>
+      cases hq : (a.type == AccountType.checking || a.type == AccountType.savings) <;>
+      cases hi : isInvestedType a.type <;> simp [nwStep, hc, hl, hq, hi]
+  rw [hb, forIn_yield_id]
+
+theorem _root_.Spec.FindashApp.FA1_proof : Spec.FindashApp.FA1 := by
+  intro accts
+  rw [netWorthFacts_eq, nw_fold]
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · simp only [portfolio, assetsOf_eq, zero_add]; rfl
+  · simp only [portfolio, liabilitiesOf_eq, zero_add]; rfl
+  · simp only [portfolio, assetsOf_eq, liabilitiesOf_eq, zero_add]; rfl
+  · simp only [accountsDrill, foldl_add_line, zero_add]
+    rw [sum_filter_ite]
+    congr 1; apply List.map_congr_left; intro a _
+    cases hc : a.closed <;> simp [nwI, inAccounts, accountLine, isInvestedType, hc]
+
 end Proofs.FindashApp

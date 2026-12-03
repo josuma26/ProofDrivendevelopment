@@ -186,4 +186,13 @@ def AS1 : Prop := ∀ ls : List WhatLine,
 def AS2 : Prop := ∀ (ls : List WhatLine) (k : AssetClass),
   ((classParts ls k).map (·.cents)).sum = classValue ls k
 
+/-- FA1: the advisor's and the brief's net worth figures are the dashboard's (their spending
+figures are `spentIn` / `byCategory`, covered by SP1 and MS3). -/
+@[req "findash_app#FA1"]
+def FA1 : Prop := ∀ accts : List Holdings,
+  (netWorthFacts accts).assets = (portfolio accts).assets ∧
+  (netWorthFacts accts).debts = (portfolio accts).liabilities ∧
+  (netWorthFacts accts).netWorth = (portfolio accts).netWorth ∧
+  (netWorthFacts accts).invested = (accountsDrill accts .investments).total
+
 end Spec.FindashApp

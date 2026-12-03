@@ -47,6 +47,14 @@
     "note": "Reviewed against design Q6 (Assets tab drill-downs); falsify PASS; fixes a real Q6 bug (unlisted cash under $0.50)",
     "scheme": 2
   },
+  "FA1": {
+    "at": "2026-12-02T21:02:48",
+    "by": "claude (delegated by the owner, 2026-12-02)",
+    "decision": "approved",
+    "hash": "b39b927209768d58",
+    "note": "Reviewed against design (advisor/brief agree with the app); falsify PASS",
+    "scheme": 2
+  },
   "H1": {
     "at": "2026-12-02T19:57:34",
     "by": "claude (delegated by the owner, 2026-12-02)",

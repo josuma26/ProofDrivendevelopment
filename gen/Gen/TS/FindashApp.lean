@@ -80,6 +80,15 @@ structure AccountsDrill where
   total : Int
   deriving DecidableEq, Repr, Inhabited, Hashable
 
+/-- ts/findash_app/src/portfolio.ts:176:1 -/
+structure NetWorthFacts where
+  assets : Int
+  debts : Int
+  netWorth : Int
+  liquid : Int
+  invested : Int
+  deriving DecidableEq, Repr, Inhabited, Hashable
+
 /-- ts/findash_app/src/assets.ts:8:1 -/
 structure WhatLine where
   cls : AssetClass
@@ -399,6 +408,30 @@ def accountLine (a : Holdings) (f : AccountsFilter) : Int :=
 /-- ts/findash_app/src/portfolio.ts:165:1 -/
 def accountsDrill (accts : (List Holdings)) (f : AccountsFilter) : AccountsDrill :=
   (let shown := (List.filter (fun a => (inAccounts a f)) accts); ({ ids := (List.map (fun a => a.id) shown), cents := (List.map (fun a => (accountLine a f)) shown), total := (List.foldl (fun s a => (s + (accountLine a f))) (0 : Int) shown) } : AccountsDrill))
+
+/-- ts/findash_app/src/portfolio.ts:186:1 -/
+def isInvestedType (t : AccountType) : Bool :=
+  (((t == AccountType.brokerage) || (t == AccountType.retirement)) || (t == AccountType.crypto))
+
+/-- ts/findash_app/src/portfolio.ts:190:1 -/
+def netWorthFacts (accts : (List Holdings)) : NetWorthFacts :=
+  Id.run do
+  let mut assets : Int := (0 : Int)
+  let mut debts : Int := (0 : Int)
+  let mut liquid : Int := (0 : Int)
+  let mut invested : Int := (0 : Int)
+  for a in accts do
+    if a.closed then
+      continue
+    if (isLiability a.type) then
+      debts := debts + a.cents
+    else
+      assets := assets + a.cents
+    if ((a.type == AccountType.checking) || (a.type == AccountType.savings)) then
+      liquid := liquid + a.cents
+    if (isInvestedType a.type) then
+      invested := invested + a.cents
+  return ({ assets := assets, debts := debts, netWorth := (assets - debts), liquid := liquid, invested := invested } : NetWorthFacts)
 
 /-- ts/findash_app/src/assets.ts:12:1 -/
 def lineTotal (lines : (List WhatLine)) : Int :=
