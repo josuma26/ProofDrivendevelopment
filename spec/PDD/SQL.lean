@@ -21,17 +21,31 @@ inductive Value where
   | null
   | int (v : Int)
   | text (v : String)
+  | blob (v : List UInt8)
   deriving DecidableEq, Repr, Inhabited
 
-/-- SQLite's ordering of values: NULL < INTEGER < TEXT; text by code point (BINARY collation). -/
+/-- Bytes compared as SQLite does (memcmp, then the shorter first). -/
+def bytesCmp : List UInt8 → List UInt8 → Ordering
+  | [], [] => .eq
+  | [], _ => .lt
+  | _, [] => .gt
+  | a :: as, b :: bs => match compare a.toNat b.toNat with
+    | .eq => bytesCmp as bs
+    | o => o
+
+/-- SQLite's ordering of values: NULL < INTEGER < TEXT < BLOB; text by code point (BINARY
+collation), blobs byte by byte. -/
 def Value.cmp : Value → Value → Ordering
   | .null, .null => .eq
   | .null, _ => .lt
   | _, .null => .gt
   | .int a, .int b => compare a b
-  | .int _, .text _ => .lt
-  | .text _, .int _ => .gt
+  | .int _, _ => .lt
+  | _, .int _ => .gt
   | .text a, .text b => compare a b
+  | .text _, .blob _ => .lt
+  | .blob _, .text _ => .gt
+  | .blob a, .blob b => bytesCmp a b
 
 def Value.ofBool (b : Bool) : Value := .int (if b then 1 else 0)
 /-- Truth of a condition: 1 (nonzero) is true, 0 false, NULL unknown. -/
@@ -39,6 +53,7 @@ def Value.truth : Value → Option Bool
   | .null => none
   | .int v => some (v != 0)
   | .text _ => some false
+  | .blob _ => some false
 
 inductive BinOp where
   | eq | ne | lt | le | gt | ge | add | sub | mul | and | or
@@ -370,6 +385,8 @@ def exec (sch : List TableSchema) (db : DB) (ps : Params) : Stmt → Except Stri
 
 def Value.asInt : Value → Option Int | .int v => some v | _ => none
 def Value.asText : Value → Option String | .text v => some v | _ => none
+def Value.asBlob : Value → Option (List UInt8) | .blob v => some v | _ => none
+def Value.asOptBlob : Value → Option (Option (List UInt8)) | .null => some none | .blob v => some (some v) | _ => none
 /-- A nullable column: NULL is `some none`; a value of the wrong kind is `none` (decoding fails). -/
 def Value.asOptInt : Value → Option (Option Int) | .null => some none | .int v => some (some v) | _ => none
 def Value.asOptText : Value → Option (Option String) | .null => some none | .text v => some (some v) | _ => none

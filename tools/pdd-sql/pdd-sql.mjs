@@ -78,8 +78,9 @@ function parseSchema(src) {
         const col = { name: p.ident(), notNull: false, default: null, type: null };
         if (p.kw("INTEGER", "INT")) { p.i++; col.type = "int"; }
         else if (p.kw("TEXT")) { p.i++; col.type = "text"; }
+        else if (p.kw("BLOB")) { p.i++; col.type = "blob"; }
         else if (p.kw("REAL", "FLOAT", "DOUBLE", "NUMERIC")) no(`column ${name}.${col.name}: REAL is not in the subset (store integer cents)`);
-        else no(`column ${name}.${col.name}: give it INTEGER or TEXT`);
+        else no(`column ${name}.${col.name}: give it INTEGER, TEXT or BLOB`);
         for (;;) {
           if (p.kw("PRIMARY")) { p.i++; p.needKw("KEY"); t.key = [col.name]; if (col.type === "int") t.rowidKey = true; p.eatKw("AUTOINCREMENT"); }
           else if (p.kw("NOT")) { p.i++; p.needKw("NULL"); col.notNull = true; }
@@ -252,7 +253,7 @@ class Q extends P {
           if (f === "COUNT" && this.eatOp("*")) { this.needOp(")"); return { e: "(Ex.agg .count none)", ty: "int", nn: true }; }
           if (this.kw("DISTINCT")) no("aggregate DISTINCT is not in the subset");
           const a = this.expr(); this.needOp(")");
-          if (f === "SUM" && a.ty === "text") no("SUM over TEXT is not in the subset");
+          if (f === "SUM" && (a.ty === "text" || a.ty === "blob")) no("SUM over TEXT or BLOB is not in the subset");
           return { e: `(Ex.agg .${f.toLowerCase()} (some ${a.e}))`, ty: f === "COUNT" || f === "SUM" ? "int" : a.ty, nn: f === "COUNT" };
         }
         no(`function ${f} is not in the subset`);
@@ -284,7 +285,7 @@ class Q extends P {
     if (ta && tb && ta !== "null" && tb !== "null" && ta !== tb) no(`comparing ${ta} with ${tb} (SQLite would apply type affinity): not in the subset`);
     this.setParam(a, tb); this.setParam(b, ta);
   }
-  arith(a, b) { for (const x of [a, b]) { const t = this.base(x); if (t === "text") no("arithmetic on TEXT is not in the subset"); this.setParam(x, "int"); } }
+  arith(a, b) { for (const x of [a, b]) { const t = this.base(x); if (t === "text" || t === "blob") no("arithmetic on TEXT or BLOB is not in the subset"); this.setParam(x, "int"); } }
   join(ty, x) { const t = this.base(x); return ty === "null" ? t ?? "null" : ty; }
 }
 
@@ -430,9 +431,12 @@ for (const q of queries) {
 // binding maps its own row types and port interface onto these)
 const LKW = LKW0;
 const lid = (n) => (LKW.has(n) || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(n) ? `«${n}»` : n);
-const tyL = (ty, nn) => { const b = ty === "int" ? "Int" : "String"; return nn ? b : `(Option ${b})`; };
-const dec = (ty, nn) => (nn ? (ty === "int" ? "Value.asInt" : "Value.asText") : ty === "int" ? "Value.asOptInt" : "Value.asOptText");
-const enc = (ty) => (ty === "int" ? "Value.int" : "Value.text");
+const tyL = (ty, nn) => { const b = ty === "int" ? "Int" : ty === "blob" ? "(List UInt8)" : "String"; return nn ? b : `(Option ${b})`; };
+const dec = (ty, nn) => {
+  const k = ty === "int" ? "Int" : ty === "blob" ? "Blob" : "Text";
+  return nn ? `Value.as${k}` : `Value.asOpt${k}`;
+};
+const enc = (ty) => (ty === "int" ? "Value.int" : ty === "blob" ? "Value.blob" : "Value.text");
 const encArg = ([n, ty, opt]) => (opt ? `(Option.elim ${lid(camelId(n))} Value.null ${enc(ty)})` : `(${enc(ty)} ${lid(camelId(n))})`);
 for (const q of queries) {
   const ps = q.params.map(([n, ty, opt]) => `(${lid(camelId(n))} : ${tyL(ty, !opt)})`).join(" ");
@@ -516,15 +520,20 @@ if (checkN > 0) {
   const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
   const pick = (xs) => xs[Math.floor(rnd() * xs.length)];
   const TXT = ["a", "b", "c", "", "u1", "u2"];
-  const genVal = (ty, nullable) => (nullable && rnd() < 0.15 ? null : ty === "int" ? BigInt(Math.floor(rnd() * 9) - 2) : pick(TXT));
+  const genVal = (ty, nullable) =>
+    nullable && rnd() < 0.15 ? null
+    : ty === "int" ? BigInt(Math.floor(rnd() * 9) - 2)
+    : ty === "blob" ? Buffer.from(Array.from({ length: Math.floor(rnd() * 4) }, () => pick([0, 1, 127, 128, 255])))
+    : pick(TXT);
   // tables in foreign-key order
   const order = [];
   const visit = (t, stack = new Set()) => { if (order.includes(t) || stack.has(t)) return; stack.add(t); for (const f of t.fks) visit(tables.find((x) => x.name === f.refTable), stack); order.push(t); };
   tables.forEach((t) => visit(t));
   const lines = [`import ${leanModule}`, `open PDD.SQL ${ns}`, ""];
-  const show = (v) => (v === null ? "Value.null" : typeof v === "bigint" ? `(Value.int (${v}))` : `(Value.text ${JSON.stringify(v)})`);
+  const show = (v) => (v === null ? "Value.null" : typeof v === "bigint" ? `(Value.int (${v}))`
+    : v instanceof Uint8Array ? `(Value.blob [${[...v].join(", ")}])` : `(Value.text ${JSON.stringify(v)})`);
   const showRows = (rs) => `[${rs.map((r) => `[${r.map(show).join(", ")}]`).join(", ")}]`;
-  const norm = (v) => (typeof v === "number" ? BigInt(v) : v);
+  const norm = (v) => (typeof v === "number" ? BigInt(v) : v instanceof Uint8Array ? Buffer.from(v) : v);
   let cases = 0;
   for (let k = 0; k < checkN; k++) {
     const db = new DatabaseSync(":memory:");
@@ -560,7 +569,7 @@ if (checkN > 0) {
         const res = db.prepare(q.sql).all(bindArgs).map((r) => Object.values(r).map(norm));
         lines.push(`#guard canonRows ${call} == canonRows ${showRows(res)}`);
         // every row decodes to the typed row (the nullability pdd-sql inferred is right)
-        lines.push(`#guard (${q.name}_t ${dbLean} ${q.params.map(([, ty], i) => (args[i] === null ? null : ty === "int" ? `(${args[i]})` : JSON.stringify(args[i]))).every((x) => x !== null) ? q.params.map(([, ty], i) => (ty === "int" ? `(${args[i]} : Int)` : JSON.stringify(args[i]))).join(" ") : "__skip__"}).length == ${res.length}`.replace(/^#guard .*__skip__.*$/, "-- (a NULL argument: the typed function takes non-null values)"));
+        lines.push(`#guard (${q.name}_t ${dbLean} ${q.params.map(([, ty], i) => (args[i] === null ? null : ty === "int" ? `(${args[i]})` : JSON.stringify(args[i]))).every((x) => x !== null) ? q.params.map(([, ty], i) => (ty === "int" ? `(${args[i]} : Int)` : ty === "blob" ? `([${[...args[i]].join(", ")}] : List UInt8)` : JSON.stringify(args[i]))).join(" ") : "__skip__"}).length == ${res.length}`.replace(/^#guard .*__skip__.*$/, "-- (a NULL argument: the typed function takes non-null values)"));
       } else {
         db.exec("SAVEPOINT s");
         let after = null;

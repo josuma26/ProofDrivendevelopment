@@ -120,8 +120,20 @@ theorem keys_bind (s : TableSchema) (a : String) (r : Row) : ∀ k ∈ (bind s a
 
 /-! ## Conditions -/
 
+theorem bytesCmp_eq : ∀ {a b : List UInt8}, bytesCmp a b = .eq → a = b
+  | [], [], _ => rfl
+  | [], _ :: _, h => by simp [bytesCmp] at h
+  | _ :: _, [], h => by simp [bytesCmp] at h
+  | x :: xs, y :: ys, h => by
+    simp only [bytesCmp] at h
+    split at h
+    · rename_i hc
+      rw [UInt8.toNat_inj.mp (compare_eq_iff_eq.mp hc), bytesCmp_eq h]
+    · exact absurd h (by assumption)
+
 theorem Value.cmp_eq {a b : Value} (h : a.cmp b = .eq) : a = b := by
   cases a <;> cases b <;> simp_all [Value.cmp]
+  exact bytesCmp_eq h
 
 theorem and3_true {x y : Value} (h : (and3 x y).truth = some true) :
     x.truth = some true ∧ y.truth = some true := by
