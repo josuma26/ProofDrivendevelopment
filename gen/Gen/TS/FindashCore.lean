@@ -5,6 +5,7 @@
 import PDD.Str
 import PDD.Regex
 import PDD.Eff
+import PDD.JsMap
 import Gen.SQL.FindashCore
 
 namespace ts.findash_core

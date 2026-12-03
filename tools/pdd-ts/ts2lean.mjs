@@ -163,6 +163,15 @@ const isUndefNode = (t) => t.kind === ts.SyntaxKind.UndefinedKeyword ||
   (ts.isLiteralTypeNode(t) && t.literal.kind === ts.SyntaxKind.NullKeyword);
 const isNullNode = (t) => ts.isLiteralTypeNode(t) && t.literal.kind === ts.SyntaxKind.NullKeyword;
 
+/** Map/Set keys: primitives and enums (JS compares object keys by identity, which values can't model). */
+function keyCheck(node) {
+  const kt = checker.getTypeFromTypeNode(node);
+  if (!(isPrimitive(kt) || isEnum(kt)) || hasUndef(kt)) reject(node, "Map/Set keys must be bigint, string, boolean or a string-literal union");
+}
+const isMapT = (t) => /^(Readonly)?Map$/.test(t?.symbol?.name ?? "") || /^(Readonly)?Map$/.test(t?.aliasSymbol?.name ?? "");
+const isSetT = (t) => /^(Readonly)?Set$/.test(t?.symbol?.name ?? "") || /^(Readonly)?Set$/.test(t?.aliasSymbol?.name ?? "");
+const typeArgs = (t) => t.aliasTypeArguments ?? checker.getTypeArguments(t);
+
 function leanType(t) {
   switch (t.kind) {
     case ts.SyntaxKind.BigIntKeyword: return "Int";
@@ -183,9 +192,21 @@ function leanType(t) {
       reject(t, "inline unions: only `T | undefined` or `T | null` (declare string-literal unions as a type alias)");
     }
     case ts.SyntaxKind.VoidKeyword: return "Unit";
+    case ts.SyntaxKind.TupleType:
+      if (t.elements.length === 2 && t.elements.every((x) => !ts.isNamedTupleMember(x) && !ts.isOptionalTypeNode(x) && !ts.isRestTypeNode(x)))
+        return `(${leanType(t.elements[0])} × ${leanType(t.elements[1])})`;
+      reject(t, "tuples: pairs [A, B] only");
     case ts.SyntaxKind.TypeReference: {
       const n = t.typeName.getText();
       if ((n === "ReadonlyArray" || n === "Array") && t.typeArguments?.length === 1) return `(List ${leanType(t.typeArguments[0])})`;
+      if ((n === "Map" || n === "ReadonlyMap") && t.typeArguments?.length === 2) {
+        keyCheck(t.typeArguments[0]);
+        return `(PDD.JsMap ${leanType(t.typeArguments[0])} ${leanType(t.typeArguments[1])})`;
+      }
+      if ((n === "Set" || n === "ReadonlySet") && t.typeArguments?.length === 1) {
+        keyCheck(t.typeArguments[0]);
+        return `(PDD.JsSet ${leanType(t.typeArguments[0])})`;
+      }
       const port = ports.get(declOfNode(t.typeName));
       if (port) { if (port.external) externalModules.add(port.module); return `(${port.lean} σ)`; }
       if (n === "Promise") reject(t, "Promise only as the return type of an async function or port method");
@@ -245,6 +266,9 @@ function typeToLean(t, at) {
   if (i) return useInfo(i);
   if (isStr(t)) return "String";
   if (checker.isArrayType(t)) return `(List ${typeToLean(checker.getTypeArguments(t)[0], at)})`;
+  if (checker.isTupleType(t) && typeArgs(t).length === 2) return `(${typeToLean(typeArgs(t)[0], at)} × ${typeToLean(typeArgs(t)[1], at)})`;
+  if (isMapT(t)) return `(PDD.JsMap ${typeToLean(typeArgs(t)[0], at)} ${typeToLean(typeArgs(t)[1], at)})`;
+  if (isSetT(t)) return `(PDD.JsSet ${typeToLean(typeArgs(t)[0], at)})`;
   reject(at, `cannot express type \`${checker.typeToString(t)}\` in the subset`);
 }
 
@@ -378,6 +402,14 @@ function expr(e, env) {
       return `${expr(e.expression, env)}.${id(e.name.text)}`;
     }
     case ts.SyntaxKind.CallExpression: return call(e, env);
+    case ts.SyntaxKind.NewExpression: {
+      const c = e.expression.getText(), a = e.arguments ?? [], t = tyOf(e);
+      if ((c === "Map" || c === "Set") && a.length <= 1) {
+        const lib = c === "Map" ? "PDD.JsMap" : "PDD.JsSet";
+        return a.length ? `(${lib}.ofList ${iterList(a[0], env)} : ${typeToLean(t, e)})` : `(${lib}.empty : ${typeToLean(t, e)})`;
+      }
+      reject(e, "`new` only for Map and Set");
+    }
     case ts.SyntaxKind.ObjectLiteralExpression: return objectLit(e, env);
     case ts.SyntaxKind.TemplateExpression: {
       const lit = (t) => { if (!/^[\x20-\x7e]*$/.test(t)) reject(e, "string literals must be printable ASCII"); return JSON.stringify(t); };
@@ -392,9 +424,13 @@ function expr(e, env) {
       return `(${parts.filter((x) => x !== '""').join(" ++ ") || '""'})`;
     }
     case ts.SyntaxKind.ArrayLiteralExpression: {
+      // a pair [a, b] where the type is a 2-tuple (Map entries)
+      const tt = checker.getContextualType(e) ?? tyOf(e);
+      if (tt && checker.isTupleType(tt) && e.elements.length === 2 && !e.elements.some(ts.isSpreadElement))
+        return `(${exprC(e.elements[0], env, typeArgs(tt)[0])}, ${exprC(e.elements[1], env, typeArgs(tt)[1])})`;
       const parts = []; let cur = [];
       for (const el of e.elements) {
-        if (ts.isSpreadElement(el)) { if (cur.length) parts.push(`[${cur.join(", ")}]`); cur = []; parts.push(expr(el.expression, env)); }
+        if (ts.isSpreadElement(el)) { if (cur.length) parts.push(`[${cur.join(", ")}]`); cur = []; parts.push(iterList(el.expression, env)); }
         else cur.push(exprC(el, env));
       }
       if (cur.length || !parts.length) parts.push(`[${cur.join(", ")}]`);
@@ -477,11 +513,22 @@ function divisorNonzero(b) {
   return false;
 }
 
+/** Something iterable as a Lean list: an array, a Map (its entries), a Set, or keys()/values()/entries(). */
+function iterList(x, env) {
+  const t = tyOf(x);
+  if (isMapT(t)) return `${expr(x, env)}.entries`;
+  if (isSetT(t)) return `${expr(x, env)}.elems`;
+  if (checker.isArrayType(t) || checker.isTupleType(t) || /Iterator$/.test(t?.symbol?.name ?? "")) return expr(x, env);
+  reject(x, "iterate arrays, Maps, Sets, or their keys()/values()/entries()");
+}
+
 /** `xs.length` compared with the literal 0 (left side) on an array: the list, else undefined. */
 function lengthVsZero(e, env) {
   const l = e.left, r = e.right;
   if (ts.isPropertyAccessExpression(l) && l.name.text === "length" && !l.questionDotToken && checker.isArrayType(tyOf(l.expression))
       && ts.isNumericLiteral(r) && r.text === "0") return expr(l.expression, env);
+  if (ts.isPropertyAccessExpression(l) && l.name.text === "size" && (isMapT(tyOf(l.expression)) || isSetT(tyOf(l.expression)))
+      && ts.isNumericLiteral(r) && r.text === "0") return iterList(l.expression, env);
   return undefined;
 }
 
@@ -590,6 +637,18 @@ function call(e, env) {
     const recv = e.expression.expression, m = e.expression.name.text, rt = tyOf(recv);
     if (isBig(rt) && m === "toString" && e.arguments.length === 0) return `(PDD.Str.ofInt ${expr(recv, env)})`;
     if (isStr(rt) && !hasUndef(rt)) return strMethod(e, m, recv, env);
+    if (ts.isIdentifier(recv) && recv.text === "Array" && m === "from" && e.arguments.length === 1) return iterList(e.arguments[0], env);
+    if (isMapT(rt) || isSetT(rt)) {
+      const lib = isMapT(rt) ? "PDD.JsMap" : "PDD.JsSet", x = expr(recv, env), a = e.arguments;
+      if (isMapT(rt) && m === "get" && a.length === 1) return `(PDD.JsMap.get? ${x} ${expr(a[0], env)})`;
+      if (m === "has" && a.length === 1) return `(${lib}.has ${x} ${expr(a[0], env)})`;
+      if (isMapT(rt) && m === "keys" && !a.length) return `${x}.keys`;
+      if (isMapT(rt) && m === "values" && !a.length) return `${x}.values`;
+      if (isMapT(rt) && m === "entries" && !a.length) return `${x}.entries`;
+      if (isSetT(rt) && (m === "values" || m === "keys") && !a.length) return `${x}.elems`;
+      if (["set", "add", "delete", "clear"].includes(m)) reject(e, `\`${m}\` changes the ${isMapT(rt) ? "Map" : "Set"}: only as a statement on a local variable`);
+      reject(e, `${isMapT(rt) ? "Map" : "Set"} method \`${m}\` is outside the subset`);
+    }
     if (!checker.isArrayType(rt)) reject(e, `method \`${m}\` on a non-array value`);
     const xs = expr(recv, env), a = e.arguments;
     switch (m) {
@@ -626,7 +685,9 @@ function call(e, env) {
     const x = e.arguments[0];
     if (ts.isPropertyAccessExpression(x) && x.name.text === "length" && !x.questionDotToken && checker.isArrayType(tyOf(x.expression)))
       return `(Int.ofNat (List.length ${expr(x.expression, env)}))`;
-    reject(e, "BigInt(…) only of an array's length");
+    if (ts.isPropertyAccessExpression(x) && x.name.text === "size" && (isMapT(tyOf(x.expression)) || isSetT(tyOf(x.expression))))
+      return `(Int.ofNat (List.length ${iterList(x.expression, env)}))`;
+    reject(e, "BigInt(…) only of an array's length or a Map/Set's size");
   }
   if (ts.isIdentifier(e.expression) && e.expression.text === "String" && e.arguments.length === 1) {
     const t = tyOf(e.arguments[0]);
@@ -881,6 +942,13 @@ function doBlock(ss, env, ind, isUnit) {
         const rhs = exprC(x.right, env2, declaredType(x.left));
         const op = { [ts.SyntaxKind.PlusEqualsToken]: "+", [ts.SyntaxKind.MinusEqualsToken]: "-", [ts.SyntaxKind.AsteriskEqualsToken]: "*" }[x.operatorToken.kind];
         L.push(`${pad}${id(x.left.text)} := ${op ? `${id(x.left.text)} ${op} ${rhs}` : rhs}`);
+      } else if (ts.isCallExpression(x) && ts.isPropertyAccessExpression(x.expression) && ["set", "add", "delete"].includes(x.expression.name.text)
+                 && ts.isIdentifier(x.expression.expression) && env2.get(x.expression.expression.text)?.mut
+                 && (isMapT(tyOf(x.expression.expression)) || isSetT(tyOf(x.expression.expression)))) {
+        const v = x.expression.expression.text, m = x.expression.name.text, lib = isMapT(tyOf(x.expression.expression)) ? "PDD.JsMap" : "PDD.JsSet";
+        if (m === "set" && lib === "PDD.JsSet") reject(x, "Set has add, not set");
+        if (m === "add" && lib === "PDD.JsMap") reject(x, "Map has set, not add");
+        L.push(`${pad}${id(v)} := ${lib}.${m} ${id(v)} ${x.arguments.map((a) => exprC(a, env2)).join(" ")}`);
       } else if (ts.isCallExpression(x) && ts.isPropertyAccessExpression(x.expression) && x.expression.name.text === "sort"
                  && x.arguments.length === 1 && ts.isIdentifier(x.expression.expression) && env2.get(x.expression.expression.text)?.mut) {
         const v = x.expression.expression.text;
@@ -920,11 +988,17 @@ function doBlock(ss, env, ind, isUnit) {
       if (s.elseStatement) L.push(`${pad}else`, ...nested(s.elseStatement, env2));
     } else if (ts.isForOfStatement(s)) {
       const dl = s.initializer;
-      if (!ts.isVariableDeclarationList(dl) || dl.declarations.length !== 1 || !ts.isIdentifier(dl.declarations[0].name)) reject(s, "loops must be `for (const x of xs)`");
-      if (!checker.isArrayType(tyOf(s.expression))) reject(s.expression, "for…of over a non-array");
-      const x = dl.declarations[0].name.text;
-      const envB = new Map(env2); envB.set(x, { let: false, unwrapped: false });
-      L.push(`${pad}for ${id(x)} in ${expr(s.expression, env2)} do`, ...nested(s.statement, envB));
+      if (!ts.isVariableDeclarationList(dl) || dl.declarations.length !== 1) reject(s, "loops must be `for (const x of xs)`");
+      const b = dl.declarations[0].name;
+      const envB = new Map(env2);
+      let pat;
+      if (ts.isIdentifier(b)) { pat = id(b.text); envB.set(b.text, { let: false, unwrapped: false }); }
+      else if (ts.isArrayBindingPattern(b) && b.elements.length === 2 && b.elements.every((el) => ts.isBindingElement(el) && ts.isIdentifier(el.name) && !el.initializer && !el.dotDotDotToken)) {
+        // for (const [k, v] of pairs)
+        pat = `(${b.elements.map((el) => id(el.name.text)).join(", ")})`;
+        for (const el of b.elements) envB.set(el.name.text, { let: false, unwrapped: false });
+      } else reject(s, "loops bind `const x` or a pair `const [k, v]`");
+      L.push(`${pad}for ${pat} in ${iterList(s.expression, env2)} do`, ...nested(s.statement, envB));
     } else if (ts.isBreakStatement(s) || ts.isContinueStatement(s)) {
       if (s.label) reject(s, "labelled break/continue are not in the subset");
       L.push(`${pad}${ts.isBreakStatement(s) ? "break" : "continue"}`);
@@ -978,7 +1052,7 @@ for (const [decl, f] of funcs) {
     // locals that are pushed to (const xs: T[] = []; xs.push(…)) are mutable in Lean
     curPushed = new Set();
     const scanPush = (n) => {
-      if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && ["push", "sort"].includes(n.expression.name.text)
+      if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && ["push", "sort", "set", "add", "delete"].includes(n.expression.name.text)
           && ts.isIdentifier(n.expression.expression) && ts.isExpressionStatement(n.parent))
         curPushed.add(n.expression.expression.text);
       ts.forEachChild(n, scanPush);
@@ -1058,6 +1132,7 @@ const lean = `-- GENERATED by tools/pdd-ts (ts2lean) from ${path.relative(proces
 import PDD.Str
 import PDD.Regex
 import PDD.Eff
+import PDD.JsMap
 ${[...externalModules].sort().map((m) => `import ${m}`).join("\n")}
 ${deps.map((p) => `import Gen.TS.${camel(p)}`).join("\n")}
 namespace ${ns}
@@ -1100,11 +1175,16 @@ if (conformN > 0) {
   const elemOf = (t) => (ts.isArrayTypeNode(t) ? t.elementType : t.typeArguments[0]);
   const isArr = (t) => ts.isArrayTypeNode(t) || (ts.isTypeReferenceNode(t) && ["ReadonlyArray", "Array"].includes(t.typeName.getText()));
   const strip = (t) => (ts.isTypeOperatorNode(t) || ts.isParenthesizedTypeNode(t) ? strip(t.type) : t);
+  const isMapNode = (t) => ts.isTypeReferenceNode(t) && ["Map", "ReadonlyMap"].includes(t.typeName.getText()) && t.typeArguments?.length === 2;
+  const isSetNode = (t) => ts.isTypeReferenceNode(t) && ["Set", "ReadonlySet"].includes(t.typeName.getText()) && t.typeArguments?.length === 1;
   let small = false; // builtins (e.g. range) are sampled with small values only
   const gen = (t0) => {
     const t = strip(t0);
     if (ts.isUnionTypeNode(t)) return rnd() < 0.3 ? (t.types.some(isNullNode) ? null : undefined) : gen(t.types.find((m) => !isUndefNode(m)));
     if (isArr(t)) return Array.from({ length: Math.floor(rnd() * 6) }, () => gen(elemOf(t)));
+    if (ts.isTupleTypeNode(t)) return [gen(t.elements[0]), gen(t.elements[1])];
+    if (isMapNode(t)) return new Map(Array.from({ length: Math.floor(rnd() * 5) }, () => [gen(t.typeArguments[0]), gen(t.typeArguments[1])]));
+    if (isSetNode(t)) return new Set(Array.from({ length: Math.floor(rnd() * 5) }, () => gen(t.typeArguments[0])));
     switch (t.kind) {
       case ts.SyntaxKind.VoidKeyword: return undefined;
       case ts.SyntaxKind.BigIntKeyword: return !small && rnd() < 0.1 ? BigInt(pick([-1, 1])) * 2n ** 70n + BigInt(Math.floor(rnd() * 100)) : BigInt(Math.floor(rnd() * 41) - 20);
@@ -1118,6 +1198,12 @@ if (conformN > 0) {
     const t = strip(t0);
     if (ts.isUnionTypeNode(t)) { const b = t.types.find((m) => !isUndefNode(m)); return v === undefined || v === null ? `(none : Option ${leanType(b)})` : `(some ${show(v, b)})`; }
     if (isArr(t)) return `([${v.map((x) => show(x, elemOf(t))).join(", ")}] : List ${leanType(elemOf(t))})`;
+    if (ts.isTupleTypeNode(t)) return `(${show(v[0], t.elements[0])}, ${show(v[1], t.elements[1])})`;
+    if (isMapNode(t)) {
+      const [K, V] = t.typeArguments;
+      return `({ entries := [${[...v].map(([k, x]) => `(${show(k, K)}, ${show(x, V)})`).join(", ")}] } : PDD.JsMap ${leanType(K)} ${leanType(V)})`;
+    }
+    if (isSetNode(t)) return `({ elems := [${[...v].map((x) => show(x, t.typeArguments[0])).join(", ")}] } : PDD.JsSet ${leanType(t.typeArguments[0])})`;
     switch (t.kind) {
       case ts.SyntaxKind.VoidKeyword: return "()";
       case ts.SyntaxKind.BigIntKeyword: return `(${v} : Int)`;

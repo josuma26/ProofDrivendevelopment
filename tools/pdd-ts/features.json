@@ -66,10 +66,9 @@
    "recipe": "R7 loops-as-folds"
   },
   "collections": {
-   "feature": "Map / Set",
-   "status": "planned",
-   "recipe": "R8 maps-as-keyed-lists",
-   "mechanical": true
+   "feature": "Map / Set with string, bigint, boolean or enum keys (PDD.JsMap/JsSet: insertion order; get/has/keys/values/entries; set/add/delete on locals; for\u2026of incl. [k, v])",
+   "status": "supported",
+   "recipe": "R8 maps-as-keyed-lists"
   },
   "recursion": {
    "feature": "recursion with a measure",
@@ -160,6 +159,11 @@
    "feature": "array destructuring, rest, defaults, nested patterns",
    "status": "none",
    "recipe": "R12 small-syntax"
+  },
+  "collections-other": {
+   "feature": "WeakMap/WeakSet, object keys, forEach/clear, Map/Set mutation through expressions",
+   "status": "none",
+   "recipe": "R8 maps-as-keyed-lists"
   }
  },
  "shell": [

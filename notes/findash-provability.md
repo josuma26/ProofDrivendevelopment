@@ -24,10 +24,10 @@ Functions in src: **433**, 10883 lines of code. View: **current framework** (fea
 | untyped | any / unknown / casts | none | R11 parse-dont-cast | 85 | 4959 |
 | ui | UI (JSX / React) | none | shell | 84 | 4882 |
 | destructuring-other | array destructuring, rest, defaults, nested patterns | none | R12 small-syntax | 71 | 4362 |
-| mutation-other | other mutation: field assignment, sort/splice/pop/shift/unshift/reverse/fill, Map/Set set/add/delete | none | R7 loops-as-folds | 45 | 3624 |
+| mutation | local mutation: let accumulators, ++/--, push onto local arrays (do-notation; pure functions as Id.run do) | supported | R7 loops-as-folds | 57 | 3637 |
 | sql | pdd-sql: schema.sql + named queries.sql → PDD.SQL semantics (SELECT/JOIN/LEFT JOIN/GROUP BY/aggregates/CASE/COALESCE/IN, INSERT/upsert, UPDATE, DELETE + cascades, NOT NULL/UNIQUE/FK/CHECK), ≡ SQLite on random DBs | available | R2 aggregation-out-of-sql | 75 | 3606 |
-| mutation | local mutation: let accumulators, ++/--, push onto local arrays (do-notation; pure functions as Id.run do) | supported | R7 loops-as-folds | 51 | 3454 |
-| collections | Map / Set | planned | R8 maps-as-keyed-lists | 48 | 3104 |
+| mutation-other | other mutation: field assignment, sort/splice/pop/shift/unshift/reverse/fill, Map/Set set/add/delete | none | R7 loops-as-folds | 35 | 3413 |
+| collections | Map / Set with string, bigint, boolean or enum keys (PDD.JsMap/JsSet: insertion order; get/has/keys/values/entries; set/add/delete on locals; for…of incl. [k, v]) | supported | R8 maps-as-keyed-lists | 48 | 3104 |
 | nullable-other | non-null assertion (!), optional chaining chains/calls/indexing | none | R10 null-to-undefined | 25 | 2981 |
 | async-io | effects: ports (interfaces) + PDD.Eff.M (async/await, throw, try/catch, let mut, for/break, push) | supported | R3 decision-from-effect | 43 | 2760 |
 | strings-other | other string APIs (replace, match, localeCompare, normalize, indexOf, charCodeAt, JSON, Number/parseInt) | none | R6 regex-subset | 53 | 2544 |
@@ -41,6 +41,7 @@ Functions in src: **433**, 10883 lines of code. View: **current framework** (fea
 | regex-other | regexes outside the subset (\\b, lookaround, backreferences, g/y/m/s/u flags) | none | R6 regex-subset | 20 | 564 |
 | io | direct I/O (fs, fetch, crypto, child_process, console) | none | R3 decision-from-effect | 19 | 466 |
 | recursion | recursion with a measure | none | R7 loops-as-folds | 1 | 419 |
+| collections-other | WeakMap/WeakSet, object keys, forEach/clear, Map/Set mutation through expressions | none | R8 maps-as-keyed-lists | 3 | 361 |
 | random | randomness | none | R3 decision-from-effect | 3 | 50 |
 | env | process.env / globals | none | R3 decision-from-effect | 6 | 34 |
 
@@ -171,7 +172,7 @@ Functions in src: **433**, 10883 lines of code. View: **current framework** (fea
 - `src/lib/advisor/market.ts#readSeries` (13 lines, 9 decisions): exceptions, strings-other, io, strings, nullable, number, untyped, regex
 - `src/lib/http.ts#rejectCrossOrigin` (12 lines, 9 decisions): number, exceptions, library, nullable
 - `src/app/api/plaid/link-token/route.ts#POST` (31 lines, 9 decisions): async-io, destructuring, untyped, exceptions, regex, regex-other, number, library
-- `src/app/budget/actions.ts#saveBudgets` (26 lines, 9 decisions): async-io, sql, collections, nullable, strings, number, mutation-other, loops, mutation, exceptions, destructuring-other, library
+- `src/app/budget/actions.ts#saveBudgets` (26 lines, 9 decisions): async-io, sql, collections, nullable, strings, number, mutation, loops, exceptions, destructuring-other, library
 - `src/components/SyncButton.tsx#refresh` (31 lines, 9 decisions): async-io, nullable, exceptions, number, io, untyped, library, strings, mutation-other
 - `src/lib/db.ts#moneyToCents` (38 lines, 8 decisions): strings, io, sql, strings-other, number, untyped, exceptions, destructuring-other, loops, regex, regex-other
 - `src/lib/plaid/sync.ts#refreshInvestments` (28 lines, 8 decisions): async-io, destructuring-other, nullable, time, number, exceptions, library, sql
@@ -189,14 +190,14 @@ Functions in src: **433**, 10883 lines of code. View: **current framework** (fea
 | R1 money-as-cents | number, float-math | 160 | 4514 |
 | R11 parse-dont-cast | untyped | 70 | 3378 |
 | R2 aggregation-out-of-sql | sql | 63 | 3230 |
-| R7 loops-as-folds | mutation-other, loops-other, recursion | 50 | 3178 |
+| R7 loops-as-folds | mutation-other, loops-other, recursion | 42 | 3050 |
 | R12 small-syntax | destructuring-other, oop | 52 | 2882 |
 | R5 inject-time | time | 61 | 2684 |
-| R8 maps-as-keyed-lists | collections | 42 | 2477 |
 | R10 null-to-undefined | nullable-other | 19 | 2240 |
 | R6 regex-subset | strings-other, regex-other | 47 | 1449 |
 | R3 decision-from-effect | env, library, io | 23 | 553 |
 | R9 format-at-the-edge | format | 11 | 482 |
+| R8 maps-as-keyed-lists | collections-other | 3 | 361 |
 
 ## Provable now
 

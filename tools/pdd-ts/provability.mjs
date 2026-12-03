@@ -100,6 +100,14 @@ const importModuleOf = (decl) => {
   return n ? n.moduleSpecifier.text : undefined;
 };
 
+/** Map/Set with primitive keys (what pdd-ts models). */
+function primitiveKeys(t) {
+  const k = (t.aliasTypeArguments ?? checker.getTypeArguments(t) ?? [])[0];
+  if (!k) return false;
+  const prim = (u) => !!(u.flags & (ts.TypeFlags.StringLike | ts.TypeFlags.BigIntLike | ts.TypeFlags.BooleanLike));
+  return k.isUnion() ? k.types.every(prim) : prim(k);
+}
+
 for (const f of fns) {
   const add = (k, at) => { if (!f.blockers.has(k)) f.blockers.set(k, []); const a = f.blockers.get(k); if (a.length < 3) a.push(at.getText().split("\n")[0].slice(0, 60)); };
   const n0 = f.node;
@@ -167,7 +175,8 @@ for (const f of fns) {
     if (ts.isNewExpression(n)) {
       const c = n.expression.getText();
       if (c === "Date") add("time", n);
-      else if (c === "Map" || c === "Set" || c === "WeakMap") add("collections", n);
+      else if (c === "Map" || c === "Set") add(primitiveKeys(checker.getTypeAtLocation(n)) ? "collections" : "collections-other", n);
+      else if (c === "WeakMap" || c === "WeakSet") add("collections-other", n);
       else if (c === "RegExp") add("regex", n);
       else if (c === "URL" || c === "Response" || c === "Request") add("library", n);
       else if (/^[A-Z]/.test(c) && !/Error$/.test(c)) add("oop", n);
@@ -188,9 +197,14 @@ for (const f of fns) {
         const m = callee.name.text, rt = checker.getTypeAtLocation(callee.expression), rts = typeStr(callee.expression);
         if (["prepare", "exec", "pragma", "transaction"].includes(m) && /Database|Statement/.test(rts)) add("sql", n);
         if (["run", "all", "get", "iterate"].includes(m) && /Statement/.test(rts)) add("sql", n);
-        if (MUTATING.has(m) && (checker.isArrayType(rt) || /^(Map|Set)</.test(rts)))
-          add((m === "push" || m === "sort") && checker.isArrayType(rt) && (ts.isIdentifier(callee.expression) || ts.isArrayLiteralExpression(callee.expression)) ? "mutation" : "mutation-other", n);
-        if (/^(Map|Set|ReadonlyMap|ReadonlySet)</.test(rts)) add("collections", n);
+        if (MUTATING.has(m) && (checker.isArrayType(rt) || /^(Map|Set)</.test(rts))) {
+          const local = ts.isIdentifier(callee.expression) && ts.isExpressionStatement(n.parent);
+          const ok = checker.isArrayType(rt) ? (m === "push" || m === "sort") && (local || ts.isArrayLiteralExpression(callee.expression))
+            : ["set", "add", "delete"].includes(m) && local;
+          add(ok ? "mutation" : "mutation-other", n);
+        }
+        if (/^(Map|Set|ReadonlyMap|ReadonlySet)</.test(rts))
+          add(primitiveKeys(rt) && ["get", "has", "keys", "values", "entries", "set", "add", "delete"].includes(m) ? "collections" : "collections-other", n);
         if (isStringType(rt) && (STRING_METHODS.has(m) || ["replace", "replaceAll", "match", "matchAll", "search", "includes"].includes(m))) {
           add(STRING_SUPPORTED.has(m) ? "strings" : "strings-other", n);
           if (n.arguments.some((a) => ts.isRegularExpressionLiteral(a))) add("regex", n);

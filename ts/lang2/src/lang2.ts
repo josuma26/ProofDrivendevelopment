@@ -123,3 +123,46 @@ export function summary(xs: readonly Item[]): string {
   }
   return xs.length > 0 ? `n=${BigInt(xs.length)}` : "never";
 }
+
+/** Map: build, update in place, look up, iterate pairs; Set: dedupe in order */
+export function totalsByName(xs: readonly Item[]): Map<string, bigint> {
+  const m = new Map<string, bigint>();
+  for (const x of xs) {
+    m.set(x.name, (m.get(x.name) ?? 0n) + x.cents);
+  }
+  return m;
+}
+
+export function biggestName(m: ReadonlyMap<string, bigint>): string {
+  let best = "";
+  let top = 0n;
+  for (const [k, v] of m) {
+    if (v > top) {
+      top = v;
+      best = k;
+    }
+  }
+  return best;
+}
+
+export function byNameIndex(xs: readonly Item[], k: string): bigint | undefined {
+  const m = new Map(xs.map((x): [string, bigint] => [x.name, x.cents]));
+  return m.has(k) ? m.get(k) : undefined;
+}
+
+export function distinctNames(xs: readonly Item[]): string[] {
+  const s = new Set(xs.map((x) => x.name));
+  s.add("zzz");
+  s.delete("a");
+  return [...s];
+}
+
+export function nameCount(xs: readonly Item[]): bigint {
+  return BigInt(new Set(xs.map((x) => x.name)).size);
+}
+
+export function dropKey(m: ReadonlyMap<string, bigint>, k: string): string[] {
+  const c = new Map(m);
+  c.delete(k);
+  return [...c.keys()];
+}

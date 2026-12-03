@@ -83,3 +83,17 @@ actions, Plaid/market I/O) that stays trusted and thin.
   generic transaction drill) onto the core (G24); then `advisor/facts.ts` and the asset/account
   drills (load + compute split).
 - **2026-12-02, 90262f6:** remaining spending SQL (budget page, cash flow, calendar, merchants, alerts) onto the core; SP1–SP4 proven. Provable TypeScript: 544 → 595 lines (82 functions, 5%). Framework deficiencies now dominate the cost of further slices (G25).
+
+## After pdd-ts v2 (TP.15–TP.16), measured 2026-12-02
+Provable share of finance-dashboard under cumulative recipes (`--assume`), with the framework as of
+this morning vs now:
+
+| After recipes | Before pdd-ts v2 | Now |
+|---|---|---|
+| none (as is) | 608 lines | 608 lines (6%) |
+| R1 bigint money/counts | 695 | 847 (8%) |
+| + R5 time, R6/R11 strings and parsing, R2 SQL into queries | 1,007 | **1,664 (15%)** |
+
+The same refactoring now unlocks ~65% more code. What stays out is large multi-blocker functions
+(advisor/brief facts, drills, assets view: split load/compute) and genuine shell (UI 45%, routes,
+I/O). `number` itself is not supported on purpose (G26).

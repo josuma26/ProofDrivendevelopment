@@ -5,6 +5,7 @@
 import PDD.Str
 import PDD.Regex
 import PDD.Eff
+import PDD.JsMap
 
 
 namespace ts.lang2
@@ -118,5 +119,47 @@ def topTwo (xs : (List Item)) : (List Item) :=
 /-- ts/lang2/src/lang2.ts:120:1 -/
 def summary (xs : (List Item)) : String :=
   (if (List.isEmpty xs) then "empty" else (if (!(List.isEmpty xs)) then ("n=" ++ (PDD.Str.ofInt (Int.ofNat (List.length xs)))) else "never"))
+
+/-- ts/lang2/src/lang2.ts:128:1 -/
+def totalsByName (xs : (List Item)) : (PDD.JsMap String Int) :=
+  Id.run do
+  let mut m : (PDD.JsMap String Int) := (PDD.JsMap.empty : (PDD.JsMap String Int))
+  for x in xs do
+    m := PDD.JsMap.set m x.name ((Option.getD (PDD.JsMap.get? m x.name) (0 : Int)) + x.cents)
+  return m
+
+/-- ts/lang2/src/lang2.ts:136:1 -/
+def biggestName (m : (PDD.JsMap String Int)) : String :=
+  Id.run do
+  let mut best : String := ""
+  let mut top : Int := (0 : Int)
+  for (k, v) in m.entries do
+    if (decide (v > top)) then
+      top := v
+      best := k
+  return best
+
+/-- ts/lang2/src/lang2.ts:148:1 -/
+def byNameIndex (xs : (List Item)) (k : String) : (Option Int) :=
+  (let m := (PDD.JsMap.ofList (List.map (fun x => (x.name, x.cents)) xs) : (PDD.JsMap String Int)); (if (PDD.JsMap.has m k) then (PDD.JsMap.get? m k) else (none : (Option Int))))
+
+/-- ts/lang2/src/lang2.ts:153:1 -/
+def distinctNames (xs : (List Item)) : (List String) :=
+  Id.run do
+  let mut s : (PDD.JsSet String) := (PDD.JsSet.ofList (List.map (fun x => x.name) xs) : (PDD.JsSet String))
+  s := PDD.JsSet.add s "zzz"
+  s := PDD.JsSet.delete s "a"
+  return (s.elems : (List String))
+
+/-- ts/lang2/src/lang2.ts:160:1 -/
+def nameCount (xs : (List Item)) : Int :=
+  (Int.ofNat (List.length (PDD.JsSet.ofList (List.map (fun x => x.name) xs) : (PDD.JsSet String)).elems))
+
+/-- ts/lang2/src/lang2.ts:164:1 -/
+def dropKey (m : (PDD.JsMap String Int)) (k : String) : (List String) :=
+  Id.run do
+  let mut c : (PDD.JsMap String Int) := (PDD.JsMap.ofList m.entries : (PDD.JsMap String Int))
+  c := PDD.JsMap.delete c k
+  return (c.keys : (List String))
 
 end ts.lang2
