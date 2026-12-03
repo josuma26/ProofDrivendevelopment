@@ -97,3 +97,6 @@ this morning vs now:
 The same refactoring now unlocks ~65% more code. What stays out is large multi-blocker functions
 (advisor/brief facts, drills, assets view: split load/compute) and genuine shell (UI 45%, routes,
 I/O). `number` itself is not supported on purpose (G26).
+- **2026-12-02, 4837c64 + a89d74f:** accounts drill (AD), net worth history (H1), Assets tab
+  drill-downs (AS1, AS2, after fixing a Q6 bug) on the core. Provable TypeScript: 608 → 707 lines
+  (99 functions). Remaining large modules: advisor/brief facts, holding/account drills.
