@@ -10,6 +10,7 @@ import Proofs.FindashAppAuth
 import Proofs.FindashAppHistory
 import Proofs.FindashCore
 import Proofs.FindashTenant
+import Proofs.FindashVault
 import Proofs.Fixmat
 import Proofs.Ledger
 import Proofs.Philosophers

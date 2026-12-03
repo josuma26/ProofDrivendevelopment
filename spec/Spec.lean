@@ -10,6 +10,7 @@ import Spec.Findash
 import Spec.FindashApp
 import Spec.FindashCore
 import Spec.FindashTenant
+import Spec.FindashVault
 import Spec.Fixmat
 import Spec.Ledger
 import Spec.Philosophers
