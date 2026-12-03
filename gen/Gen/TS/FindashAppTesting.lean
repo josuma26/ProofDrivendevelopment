@@ -28,6 +28,18 @@ deriving instance Arbitrary for ClassTotal
 instance : Shrinkable ClassTotal := ⟨fun _ => []⟩
 deriving instance Arbitrary for WhatPart
 instance : Shrinkable WhatPart := ⟨fun _ => []⟩
+deriving instance Arbitrary for AuthUser
+instance : Shrinkable AuthUser := ⟨fun _ => []⟩
+deriving instance Arbitrary for StoredSession
+instance : Shrinkable StoredSession := ⟨fun _ => []⟩
+deriving instance Arbitrary for SignUpKind
+instance : Shrinkable SignUpKind := ⟨fun _ => []⟩
+deriving instance Arbitrary for SignUpPlan
+instance : Shrinkable SignUpPlan := ⟨fun _ => []⟩
+deriving instance Arbitrary for LoginPlan
+instance : Shrinkable LoginPlan := ⟨fun _ => []⟩
+deriving instance Arbitrary for LoginResult
+instance : Shrinkable LoginResult := ⟨fun _ => []⟩
 deriving instance Arbitrary for LinkedAccount
 instance : Shrinkable LinkedAccount := ⟨fun _ => []⟩
 deriving instance Arbitrary for HistBalance
