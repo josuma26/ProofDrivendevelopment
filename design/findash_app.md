@@ -46,7 +46,10 @@ the app's own code rather than a model of it. Amounts are whole cents.
 - The large-charge alert lists exactly the spending transactions of at least the alert amount.
 - Drill-downs (Q6) for accounts: the accounts listed for net worth, assets or what you owe add up
   exactly to the dashboard's net worth, assets or liabilities.
-- Net worth history has one point per local calendar day, in date order.
+- Net worth history has one point per local calendar day, in date order. Each day's point is the
+  net worth right after that day's last change: the sum of every account's latest balance at that
+  moment, where an account's latest balance is its last recorded balance, and a closed account counts
+  for nothing. Events later that day that change nothing leave the point as it is.
 - Drill-downs (Q6) on the Assets tab: the classes listed for total assets, plus an adjustment for
   classes that net below zero, add up exactly to total assets; each class's holdings add up exactly
   to the class.

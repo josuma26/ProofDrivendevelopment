@@ -1,6 +1,7 @@
 import PDD
 import Gen.TS.FindashApp
 import Gen.TS.FindashAppTesting
+import Mathlib.Data.List.Dedup
 /-!
 # Spec: findash_app — finance-dashboard's own core code (src/core)
 
@@ -175,6 +176,24 @@ def AD : Prop := ∀ accts : List Holdings,
 @[req "findash_app#H1"]
 def H1 : Prop := ∀ (rows : List HistBalance) (cls : List Closure),
   List.Pairwise (fun p q => p.day < q.day) (netWorthHistory rows cls)
+
+/-- An account's latest balance after the events `es`: its last recorded balance, or nothing once
+its last event is a closure (or it has no events). -/
+def latestAfter (es : List HistEvent) (a : String) : Option Int :=
+  es.foldl (fun m e => if e.accountId = a then (if e.isClosure then none else some e.cents) else m) none
+
+/-- Net worth after the events `es`: the sum, over the accounts that appear, of their latest balance. -/
+def nwAfter (es : List HistEvent) : Int :=
+  ((es.map (·.accountId)).dedup.map fun a => (latestAfter es a).getD 0).sum
+
+/-- H2: each day's point is the net worth right after an event of that day, and every later event
+of that day leaves the net worth unchanged (so the point is the day's closing net worth). -/
+@[req "findash_app#H2"]
+def H2 : Prop := ∀ (rows : List HistBalance) (cls : List Closure), ∀ p ∈ netWorthHistory rows cls,
+  ∃ pre e post, historyEvents rows cls = pre ++ e :: post ∧ e.day = p.day ∧
+    p.cents = nwAfter (pre ++ [e]) ∧
+    ∀ mid e' post', post = mid ++ e' :: post' → e'.day = p.day →
+      nwAfter (pre ++ e :: mid ++ [e']) = nwAfter (pre ++ e :: mid)
 
 /-- AS1 (Q6, Assets tab): the classes shown plus the negative-class adjustment add up to total assets. -/
 @[req "findash_app#AS1"]
