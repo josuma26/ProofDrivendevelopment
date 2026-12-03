@@ -6,7 +6,9 @@ import Proofs.DijkstraPrecise
 import Proofs.Factorial
 import Proofs.Findash
 import Proofs.FindashApp
+import Proofs.FindashAppHistory
 import Proofs.FindashCore
+import Proofs.FindashTenant
 import Proofs.Fixmat
 import Proofs.Ledger
 import Proofs.Philosophers

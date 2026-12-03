@@ -63,6 +63,14 @@
     "note": "Reviewed against design (Q6 accounts drill; history one point per day); falsify PASS",
     "scheme": 2
   },
+  "H2": {
+    "at": "2026-12-03T12:49:11",
+    "by": "josesulaimanmanzur",
+    "decision": "approved",
+    "hash": "f4d3d30e08421614",
+    "note": "",
+    "scheme": 2
+  },
   "M1": {
     "at": "2026-12-02T15:20:45",
     "by": "claude (delegated by the owner, 2026-12-02)",

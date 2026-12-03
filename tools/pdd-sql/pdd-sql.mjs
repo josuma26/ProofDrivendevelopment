@@ -72,7 +72,7 @@ function parseSchema(src) {
     for (;;) {
       if (p.kw("PRIMARY")) { p.i++; p.needKw("KEY"); t.key = list(p); }
       else if (p.kw("UNIQUE")) { p.i++; t.uniques.push(list(p)); }
-      else if (p.kw("FOREIGN")) { p.i++; p.needKw("KEY"); const [c] = list(p); const fk = references(p, c); t.fks.push(fk); }
+      else if (p.kw("FOREIGN")) { p.i++; p.needKw("KEY"); const cs = list(p); t.fks.push(references(p, cs)); }
       else if (p.kw("CHECK")) { p.i++; t.pendingChecks = [...(t.pendingChecks ?? []), checkTokens(p)]; }
       else {
         const col = { name: p.ident(), notNull: false, default: null, type: null };
@@ -86,7 +86,7 @@ function parseSchema(src) {
           else if (p.kw("NULL")) { p.i++; }
           else if (p.kw("DEFAULT")) { p.i++; col.default = literal(p); }
           else if (p.kw("UNIQUE")) { p.i++; t.uniques.push([col.name]); }
-          else if (p.kw("REFERENCES")) { t.fks.push(references(p, col.name, true)); }
+          else if (p.kw("REFERENCES")) { t.fks.push(references(p, [col.name])); }
           else if (p.kw("CHECK")) { p.i++; t.pendingChecks = [...(t.pendingChecks ?? []), checkTokens(p)]; }
           else if (p.kw("COLLATE")) no(`COLLATE is not in the subset (${name}.${col.name})`);
           else break;
@@ -110,13 +110,14 @@ function parseSchema(src) {
   return tables;
 }
 const list = (p) => { p.needOp("("); const xs = [p.ident()]; while (p.eatOp(",")) xs.push(p.ident()); p.needOp(")"); return xs; };
-function references(p, col, inline) {
+function references(p, cols) {
   p.needKw("REFERENCES");
   const refTable = p.ident();
-  const [refCol] = list(p);
+  const refCols = list(p);
+  if (refCols.length !== cols.length) no(`foreign key (${cols}) → ${refTable}(${refCols}): column counts differ`);
   let cascade = false;
   while (p.kw("ON")) { p.i++; p.needKw("DELETE"); if (p.eatKw("CASCADE")) cascade = true; else no("only ON DELETE CASCADE is in the subset"); }
-  return { col, refTable, refCol, cascade };
+  return { cols, refTable, refCols, cascade };
 }
 function checkTokens(p) { // the tokens of CHECK ( … ), parsed later against the full schema
   p.needOp("(");
@@ -342,7 +343,7 @@ function parseQuery(src, tables) {
     if (q.eatKw("LIMIT")) { const t = q.peek(); if (t?.t !== "num") no("LIMIT takes an integer literal"); q.i++; limit = t.v; }
     q.done();
     kind = "select";
-    lean = `{ distinct := ${distinct}, cols := [${cols.join(", ")}], from_ := [${from.map((f) => `{ table := ${JSON.stringify(f.table)}, alias := ${JSON.stringify(f.alias)}, on := ${f.on ? `some ${f.on.e}` : "none"}, left := ${f.left} }`).join(", ")}], where_ := ${where ? `some ${where.e}` : "none"}, groupBy := [${groupBy.map((g) => g.e).join(", ")}], aggregated := ${cq.hasAgg || q.hasAgg}, orderBy := [${ob.join(", ")}], limit := ${limit === null ? "none" : `some ${limit}`} }`;
+    lean = `{ distinct := ${distinct}, cols := [${cols.join(", ")}], from_ := [${from.map((f) => `{ table := ${JSON.stringify(f.table)}, «alias» := ${JSON.stringify(f.alias)}, on := ${f.on ? `some ${f.on.e}` : "none"}, left := ${f.left} }`).join(", ")}], where_ := ${where ? `some ${where.e}` : "none"}, groupBy := [${groupBy.map((g) => g.e).join(", ")}], aggregated := ${cq.hasAgg || q.hasAgg}, orderBy := [${ob.join(", ")}], limit := ${limit === null ? "none" : `some ${limit}`} }`;
   } else if (q.kw("INSERT")) {
     q.i++; if (q.eatKw("OR")) no("INSERT OR … is not in the subset (use ON CONFLICT)");
     q.needKw("INTO");
@@ -407,11 +408,11 @@ for (const m of querySrc.split(/^--\s*name:\s*/m).slice(1)) {
 if (errors.length) { for (const e of errors) console.error("✖ outside the pdd-sql subset:", e); process.exit(1); }
 
 const valLean = (v) => (v === null || v?.k === "null" ? "Value.null" : v.k === "int" ? `(Value.int (${v.v}))` : `(Value.text ${JSON.stringify(v.v)})`);
-const tLean = (t) => `{ name := ${JSON.stringify(t.name)}, cols := [${t.cols.map((c) => `{ name := ${JSON.stringify(c.name)}, notNull := ${c.notNull}, default := ${valLean(c.default)} }`).join(", ")}], key := [${t.key.map((k) => JSON.stringify(k)).join(", ")}], rowidKey := ${t.rowidKey}, uniques := [${t.uniques.map((u) => `[${u.map((x) => JSON.stringify(x)).join(", ")}]`).join(", ")}], fks := [${t.fks.map((f) => `{ col := ${JSON.stringify(f.col)}, refTable := ${JSON.stringify(f.refTable)}, refCol := ${JSON.stringify(f.refCol)}, cascade := ${f.cascade} }`).join(", ")}], checks := [${t.checks.map((c) => c.e).join(", ")}] }`;
+const tLean = (t) => `{ name := ${JSON.stringify(t.name)}, cols := [${t.cols.map((c) => `{ name := ${JSON.stringify(c.name)}, notNull := ${c.notNull}, default := ${valLean(c.default)} }`).join(", ")}], key := [${t.key.map((k) => JSON.stringify(k)).join(", ")}], rowidKey := ${t.rowidKey}, uniques := [${t.uniques.map((u) => `[${u.map((x) => JSON.stringify(x)).join(", ")}]`).join(", ")}], fks := [${t.fks.map((f) => `{ cols := [${f.cols.map((c) => JSON.stringify(c)).join(", ")}], refTable := ${JSON.stringify(f.refTable)}, refCols := [${f.refCols.map((c) => JSON.stringify(c)).join(", ")}], cascade := ${f.cascade} }`).join(", ")}], checks := [${t.checks.map((c) => c.e).join(", ")}] }`;
 const ns = `sql.${path.basename(path.resolve(dir))}`;
 const L = [
   `-- GENERATED by tools/pdd-sql from ${path.relative(process.cwd(), dir)}/{schema,queries}.sql. Do not edit.`,
-  "import PDD.SQL", "import PDD.Eff", `namespace ${ns}`, "open PDD.SQL", "",
+  "import PDD.SQL", "import PDD.Eff", ...(/^--\s*pdd-sql:\s*tenant\s+\w+/m.test(schemaSrc) ? ["import PDD.Tenancy"] : []), `namespace ${ns}`, "open PDD.SQL", "",
   ...tables.map((t) => `def table_${camelId(t.name)} : TableSchema :=\n  ${tLean(t)}\n`),
   `def schema : List TableSchema := [${tables.map((t) => `table_${camelId(t.name)}`).join(", ")}]`, "",
   `def empty : DB := [${tables.map((t) => `(${JSON.stringify(t.name)}, [])`).join(", ")}]`, "",
@@ -463,6 +464,41 @@ for (const q of queries) {
   else L.push(`  ${lid(q.name)} := ${lam}do`, `    match ${q.name}_t (← get) ${ps} with`, `    | .ok db => set db`, `    | .error e => throw e`);
 }
 L.push("");
+// Tenant schemas (`-- pdd-sql: tenant <owner column>` in schema.sql): every query must be scoped to
+// `:user`; the checks run in Lean (`decide`), and each query gets its isolation theorems from
+// PDD.Tenancy, so a query that forgets the owner filter does not build.
+const tenant = (schemaSrc.match(/^--\s*pdd-sql:\s*tenant\s+(\w+)/m) ?? [])[1];
+if (tenant) {
+  const noUser = queries.filter((q) => !q.params.some(([n]) => n === "user"));
+  if (noUser.length) { for (const q of noUser) console.error(`✖ tenant schema (${tenant}): query ${q.name} does not take :user, so it cannot be scoped to one user`); process.exit(1); }
+  const T = "PDD.SQL.Tenancy", uc = JSON.stringify(tenant);
+  L.push(`/-! ## Tenancy: every table is owned by \`${tenant}\`; every query is scoped to \`:user\` -/`, "",
+    `theorem tenant_schema : ${T}.tenantSchema schema ${uc} = true := by decide`, "");
+  for (const q of queries) {
+    const ps = q.params.map(([n]) => `(${pid(camelId(n))} : Value)`).join(" ");
+    const args = q.params.map(([n]) => pid(camelId(n))).join(" ");
+    const pl = `[${q.params.map(([n]) => `(${JSON.stringify(n)}, ${pid(camelId(n))})`).join(", ")}]`;
+    const hps = `(by simp [${T}.paramOf])`;
+    if (q.kind === "select") {
+      L.push(`theorem ${q.name}_scoped : ${T}.scopedSelect schema ${uc} ${q.name}_q = true := by decide`,
+        `/-- Read isolation: ${q.name} returns what it returns on the user's own rows. -/`,
+        `theorem ${q.name}_isolated (db : DB) ${ps} :`,
+        `    ${q.name} db ${args} = ${q.name} (${T}.restrict schema ${uc} user db) ${args} :=`,
+        `  ${T}.select_isolated schema ${uc} user ${pl} ${hps} ${q.name}_q ${q.name}_scoped db`, "");
+    } else {
+      L.push(`theorem ${q.name}_scoped : ${T}.scopedStmt schema ${uc} ${q.name}_q = true := by decide`,
+        `/-- Write isolation: ${q.name} never changes another user's rows. -/`,
+        `theorem ${q.name}_others (db db' : DB) ${ps} (h : ${q.name} db ${args} = .ok db') (t : String) :`,
+        `    ${T}.theirs schema ${uc} user db' t = ${T}.theirs schema ${uc} user db t :=`,
+        `  ${T}.exec_others schema ${uc} user ${pl} tenant_schema ${hps} ${q.name}_q ${q.name}_scoped db db' h t`, "");
+      const thm = q.lean.startsWith("Stmt.insert") ? "insert_isolated" : q.lean.startsWith("Stmt.delete") ? "delete_isolated" : null;
+      if (thm) L.push(`/-- No oracle: ${q.name}'s outcome for the user is the same on the user's own rows alone. -/`,
+        `theorem ${q.name}_isolated (db : DB) ${ps} :`,
+        `    ${T}.SameFor schema ${uc} user (${q.name} db ${args}) (${q.name} (${T}.restrict schema ${uc} user db) ${args}) :=`,
+        `  ${T}.${thm} schema ${uc} user ${pl} tenant_schema ${hps} _ _ ${thm === "insert_isolated" ? "_ _ " : ""}${q.name}_scoped db`, "");
+    }
+  }
+}
 L.push(`end ${ns}`, "");
 // language-neutral description for bindings (tools/pdd-sql/bind-*.mjs)
 fs.mkdirSync(path.join(process.cwd(), ".lake"), { recursive: true });
@@ -499,11 +535,14 @@ if (checkN > 0) {
       const rows = [];
       const n = Math.floor(rnd() * 5);
       for (let r = 0; r < n; r++) {
-        const row = t.cols.map((c) => {
-          const fk = t.fks.find((f) => f.col === c.name);
-          if (fk) { const parent = data.get(fk.refTable) ?? []; const pt = tables.find((x) => x.name === fk.refTable); const idx = pt.cols.findIndex((x) => x.name === fk.refCol); return parent.length && rnd() < 0.85 ? parent[Math.floor(rnd() * parent.length)][idx] : (c.notNull ? null : null); }
-          return genVal(c.type, !c.notNull && !t.key.includes(c.name));
-        });
+        const row = t.cols.map((c) => genVal(c.type, !c.notNull && !t.key.includes(c.name)));
+        // each foreign key mostly points at one random parent row (all its columns); otherwise random values
+        for (const fk of t.fks) {
+          const parent = data.get(fk.refTable) ?? [];
+          const pt = tables.find((x) => x.name === fk.refTable);
+          const pr = parent.length && rnd() < 0.85 ? parent[Math.floor(rnd() * parent.length)] : null;
+          if (pr) fk.cols.forEach((c, i) => { row[t.cols.findIndex((x) => x.name === c)] = pr[pt.cols.findIndex((x) => x.name === fk.refCols[i])]; });
+        }
         try {
           db.prepare(`INSERT INTO ${t.name} (${t.cols.map((c) => c.name).join(", ")}) VALUES (${t.cols.map(() => "?").join(", ")})`).run(...row);
           rows.push(row);

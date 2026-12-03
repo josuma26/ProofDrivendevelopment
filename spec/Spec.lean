@@ -9,6 +9,7 @@ import Spec.Factorial
 import Spec.Findash
 import Spec.FindashApp
 import Spec.FindashCore
+import Spec.FindashTenant
 import Spec.Fixmat
 import Spec.Ledger
 import Spec.Philosophers

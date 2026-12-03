@@ -150,10 +150,12 @@ structure Column where
   default : Value := .null
   deriving Repr, Inhabited
 
+/-- `FOREIGN KEY (cols) REFERENCES refTable (refCols)`: one column, or several (composite). A row
+whose key has a NULL column is not checked (SQLite's MATCH SIMPLE). -/
 structure ForeignKey where
-  col : String
+  cols : List String
   refTable : String
-  refCol : String
+  refCols : List String
   cascade : Bool
   deriving Repr, Inhabited
 
@@ -183,6 +185,7 @@ def setRows : DB → String → List Row → DB
 def bind (s : TableSchema) (alias : String) (r : Row) : JRow := (s.cols.map (·.name)).zip r |>.map fun (c, v) => ((alias, c), v)
 def colIdx (s : TableSchema) (c : String) : Nat := (s.cols.map (·.name)).idxOf c
 def getCol (s : TableSchema) (r : Row) (c : String) : Value := r.getD (colIdx s c) .null
+def keyOf (s : TableSchema) (cols : List String) (r : Row) : List Value := cols.map (getCol s r)
 
 /-! ## SELECT -/
 
@@ -259,7 +262,6 @@ inductive Stmt where
   | delete (table : String) (where_ : Option Ex)
   deriving Repr, Inhabited
 
-def keyOf (s : TableSchema) (cols : List String) (r : Row) : List Value := cols.map (getCol s r)
 
 /-- Rows of `rs` that clash with `r` on the primary key or a UNIQUE column set (NULLs never clash). -/
 def clashes (s : TableSchema) (rs : List Row) (r : Row) : List Row :=
@@ -279,10 +281,10 @@ def checkLocal (s : TableSchema) (r : Row) : Except String Unit := do
 def checkRow (sch : List TableSchema) (db : DB) (s : TableSchema) (r : Row) : Except String Unit := do
   checkLocal s r
   for fk in s.fks do
-    let v := getCol s r fk.col
-    if v != .null then
+    let v := keyOf s fk.cols r
+    if !v.contains .null then
       let ps := schemaOf sch fk.refTable
-      unless (rowsOf db fk.refTable).any (getCol ps · fk.refCol == v) do throw "FOREIGN KEY constraint failed"
+      unless (rowsOf db fk.refTable).any (keyOf ps fk.refCols · == v) do throw "FOREIGN KEY constraint failed"
 
 /-- Delete rows `gone` of table `t`, then cascade (bounded by the number of tables). -/
 def cascade (sch : List TableSchema) : Nat → DB → String → List Row → DB
@@ -293,8 +295,9 @@ def cascade (sch : List TableSchema) : Nat → DB → String → List Row → DB
     sch.foldl (fun db c =>
       c.fks.foldl (fun db fk =>
         if fk.refTable == t && fk.cascade then
-          let goneKeys := gone.map (getCol s · fk.refCol)
-          let child := (rowsOf db c.name).filter fun r => goneKeys.contains (getCol c r fk.col)
+          let goneKeys := gone.map (keyOf s fk.refCols ·)
+          let child := (rowsOf db c.name).filter fun r =>
+            !(keyOf c fk.cols r).contains .null && goneKeys.contains (keyOf c fk.cols r)
           if child.isEmpty then db else cascade sch fuel db c.name child
         else db) db) db
 
