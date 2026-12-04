@@ -67,6 +67,19 @@ the app's own code rather than a model of it. Amounts are whole cents.
   transaction once, under its tag's key: a tag's spending is the spending (the month view's
   definition) of its transactions in the period, and there is one total per tag key in use.
 
+## Carrying edits
+
+- When a pending charge posts, edits already on the posted charge win: its override is left
+  exactly as it was.
+- An edit leaves the pending charge only by landing on the posted charge: when the posted charge
+  has no override, the pending charge's override becomes the posted charge's, and the pending
+  charge keeps none.
+- Tags merge by key: every tag key on the pending charge ends up on the posted charge, and the
+  posted charge keeps all its own tags.
+- The writes are exactly the decisions: writing the planned operations in order (an override or
+  tag that already exists is left alone, as the queries do) gives the overrides and tags the
+  planner decided.
+
 ## Sign-in
 
 Users sign in with an email and a password; a session token in a cookie keeps them signed in. The

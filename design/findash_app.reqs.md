@@ -255,3 +255,31 @@ source-hash: cc9f21b486e42f8b
 - statement: tagTotals ts tags: keys distinct; a key has a total iff some tag with that key is on a transaction in ts; its count is the number of such tags, its spent the sum over them of the transaction's spending (−amount when isSpending, else 0)
 - lean: Spec.FindashApp.T1
 - status: formalized
+
+## C1
+- kind: invariant
+- source: "When a pending charge posts, edits already on the posted charge win: its override is left exactly as it was."
+- statement: hasOverride s c.to → (carryOne s c parked).overrides = s.overrides
+- lean: Spec.FindashApp.C1
+- status: formalized
+
+## C2
+- kind: invariant
+- source: "An edit leaves the pending charge only by landing on the posted charge: when the posted charge has no override, the pending charge's override becomes the posted charge's, and the pending charge keeps none."
+- statement: first override o of c.from, ¬hasOverride s c.to, c.from ≠ c.to → (carryOne s c parked).overrides = (s.overrides ++ [⟨c.to, o.edit⟩]).filter (·.txnId ≠ c.from)
+- lean: Spec.FindashApp.C2
+- status: formalized
+
+## C3
+- kind: invariant
+- source: "Tags merge by key: every tag key on the pending charge ends up on the posted charge, and the posted charge keeps all its own tags."
+- statement: c.from ≠ c.to → (∀ g ∈ s.tags, g.txnId = c.to → g ∈ result.tags) ∧ ∀ k, hasTag s c.from k → hasTag result c.to k
+- lean: Spec.FindashApp.C3
+- status: formalized
+
+## C4
+- kind: invariant
+- source: "The writes are exactly the decisions: writing the planned operations in order (an override or tag that already exists is left alone, as the queries do) gives the overrides and tags the planner decided."
+- statement: (planCarries …).ops.foldl applyOp (overrides, tags) = ((planCarries …).overrides, (planCarries …).tags)
+- lean: Spec.FindashApp.C4
+- status: formalized

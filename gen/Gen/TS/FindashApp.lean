@@ -155,47 +155,31 @@ structure BalanceRow where
   takenAt : String
   deriving DecidableEq, Repr, Inhabited, Hashable
 
-/-- ts/findash_app/src/connections.ts:6:1 -/
-structure LinkedAccount where
-  itemId : (Option String)
-  type : AccountType
-  closed : Bool
-  deriving DecidableEq, Repr, Inhabited, Hashable
-
-/-- ts/findash_app/src/history.ts:7:1 -/
-structure HistBalance where
-  takenAt : String
-  day : String
+/-- ts/findash_app/src/sync.ts:12:1 -/
+structure TxnRef where
+  id : String
   accountId : String
-  cents : Int
-  liability : Bool
+  date : String
+  description : String
+  amountCents : Int
+  category : (Option String)
+  merchant : (Option String)
+  pending : Int
+  pendingId : (Option String)
   deriving DecidableEq, Repr, Inhabited, Hashable
 
-/-- ts/findash_app/src/history.ts:16:1 -/
-structure Closure where
-  accountId : String
-  closedAt : String
-  day : String
+/-- ts/findash_app/src/sync.ts:26:1 -/
+structure Carry where
+  «from» : String
+  «to» : String
   deriving DecidableEq, Repr, Inhabited, Hashable
 
-/-- ts/findash_app/src/history.ts:19:1 -/
-structure HistEvent where
-  isClosure : Bool
-  accountId : String
-  day : String
-  cents : Int
-  deriving DecidableEq, Repr, Inhabited, Hashable
-
-/-- ts/findash_app/src/history.ts:26:1 -/
-structure HistState where
-  latest : (PDD.JsMap String Int)
-  byDay : (PDD.JsMap String Int)
-  deriving DecidableEq, Repr, Inhabited, Hashable
-
-/-- ts/findash_app/src/history.ts:33:1 -/
-structure HistPoint where
-  day : String
-  cents : Int
+/-- ts/findash_app/src/sync.ts:28:1 -/
+structure SyncPlan where
+  upserts : (List TxnRef)
+  carries : (List Carry)
+  parks : (List String)
+  deletes : (List String)
   deriving DecidableEq, Repr, Inhabited, Hashable
 
 /-- ts/findash_app/src/month.ts:8:1 -/
@@ -274,31 +258,130 @@ structure MerchantSpend where
   count : Int
   deriving DecidableEq, Repr, Inhabited, Hashable
 
-/-- ts/findash_app/src/sync.ts:12:1 -/
-structure TxnRef where
-  id : String
-  accountId : String
-  date : String
-  description : String
-  amountCents : Int
+/-- ts/findash_app/src/tags.ts:11:1 -/
+structure TxnTag where
+  txnId : String
+  tag : String
+  key : String
+  deriving DecidableEq, Repr, Inhabited, Hashable
+
+/-- ts/findash_app/src/tags.ts:16:1 -/
+structure TagTotal where
+  tag : String
+  key : String
+  spentCents : Int
+  receivedCents : Int
+  count : Int
+  deriving DecidableEq, Repr, Inhabited, Hashable
+
+/-- ts/findash_app/src/carry.ts:12:1 -/
+structure Edit where
   category : (Option String)
   merchant : (Option String)
-  pending : Int
-  pendingId : (Option String)
+  excluded : Int
+  note : (Option String)
+  myShareCents : (Option Int)
+  source : String
   deriving DecidableEq, Repr, Inhabited, Hashable
 
-/-- ts/findash_app/src/sync.ts:26:1 -/
-structure Carry where
-  «from» : String
-  «to» : String
+/-- ts/findash_app/src/carry.ts:20:1 -/
+structure OverrideRow where
+  txnId : String
+  edit : Edit
   deriving DecidableEq, Repr, Inhabited, Hashable
 
-/-- ts/findash_app/src/sync.ts:28:1 -/
-structure SyncPlan where
-  upserts : (List TxnRef)
-  carries : (List Carry)
-  parks : (List String)
-  deletes : (List String)
+/-- ts/findash_app/src/carry.ts:21:1 -/
+structure TagRow where
+  txnId : String
+  tag : String
+  key : String
+  source : String
+  deriving DecidableEq, Repr, Inhabited, Hashable
+
+/-- ts/findash_app/src/carry.ts:22:1 -/
+structure ParkedTag where
+  tag : String
+  source : String
+  deriving DecidableEq, Repr, Inhabited, Hashable
+
+/-- ts/findash_app/src/carry.ts:24:1 -/
+structure Parked where
+  pendingId : String
+  edit : Edit
+  tags : (List ParkedTag)
+  deriving DecidableEq, Repr, Inhabited, Hashable
+
+/-- ts/findash_app/src/carry.ts:26:1 -/
+inductive CarryOpKind where
+  | restore
+  | clearOverride
+  | addTag
+  | clearTag
+  | unpark
+  | park
+  deriving DecidableEq, Repr, Inhabited, Hashable
+
+/-- ts/findash_app/src/carry.ts:28:1 -/
+structure CarryOp where
+  kind : CarryOpKind
+  txnId : String
+  edit : Edit
+  tag : String
+  key : String
+  source : String
+  tags : (List ParkedTag)
+  deriving DecidableEq, Repr, Inhabited, Hashable
+
+/-- ts/findash_app/src/carry.ts:38:1 -/
+structure CarryPlan where
+  overrides : (List OverrideRow)
+  tags : (List TagRow)
+  ops : (List CarryOp)
+  unparked : (List String)
+  carried : Int
+  deriving DecidableEq, Repr, Inhabited, Hashable
+
+/-- ts/findash_app/src/connections.ts:6:1 -/
+structure LinkedAccount where
+  itemId : (Option String)
+  type : AccountType
+  closed : Bool
+  deriving DecidableEq, Repr, Inhabited, Hashable
+
+/-- ts/findash_app/src/history.ts:7:1 -/
+structure HistBalance where
+  takenAt : String
+  day : String
+  accountId : String
+  cents : Int
+  liability : Bool
+  deriving DecidableEq, Repr, Inhabited, Hashable
+
+/-- ts/findash_app/src/history.ts:16:1 -/
+structure Closure where
+  accountId : String
+  closedAt : String
+  day : String
+  deriving DecidableEq, Repr, Inhabited, Hashable
+
+/-- ts/findash_app/src/history.ts:19:1 -/
+structure HistEvent where
+  isClosure : Bool
+  accountId : String
+  day : String
+  cents : Int
+  deriving DecidableEq, Repr, Inhabited, Hashable
+
+/-- ts/findash_app/src/history.ts:26:1 -/
+structure HistState where
+  latest : (PDD.JsMap String Int)
+  byDay : (PDD.JsMap String Int)
+  deriving DecidableEq, Repr, Inhabited, Hashable
+
+/-- ts/findash_app/src/history.ts:33:1 -/
+structure HistPoint where
+  day : String
+  cents : Int
   deriving DecidableEq, Repr, Inhabited, Hashable
 
 /-- ts/findash_app/src/plaid.ts:8:1 -/
@@ -392,22 +475,6 @@ structure RuleResult where
   matched : Bool
   override : (Option Override)
   tags : (List String)
-  deriving DecidableEq, Repr, Inhabited, Hashable
-
-/-- ts/findash_app/src/tags.ts:11:1 -/
-structure TxnTag where
-  txnId : String
-  tag : String
-  key : String
-  deriving DecidableEq, Repr, Inhabited, Hashable
-
-/-- ts/findash_app/src/tags.ts:16:1 -/
-structure TagTotal where
-  tag : String
-  key : String
-  spentCents : Int
-  receivedCents : Int
-  count : Int
   deriving DecidableEq, Repr, Inhabited, Hashable
 
 
@@ -599,62 +666,27 @@ def latestBalances (rows : (List BalanceRow)) : (List BalanceRow) :=
       best := PDD.JsMap.set best r.accountId r
   return (best.values : (List BalanceRow))
 
-/-- ts/findash_app/src/connections.ts:14:1 -/
-def investmentItemIds (itemIds : (List String)) (accounts : (List LinkedAccount)) : (List String) :=
-  (List.filter (fun i => (List.any accounts (fun a => (((a.itemId == (some i)) && (!a.closed)) && ((a.type == AccountType.brokerage) || (a.type == AccountType.retirement)))))) itemIds)
+/-- ts/findash_app/src/sync.ts:37:1 -/
+def pendingOf (t : TxnRef) : String :=
+  (let p := t.pendingId; (match p with | none => "" | some p => p))
 
-/-- ts/findash_app/src/history.ts:35:1 -/
-def closedAtOf (closures : (List Closure)) (accountId : String) : (Option String) :=
-  (let c := (List.find? (fun x => (x.accountId == accountId)) closures); (match c with | none => (none : (Option String)) | some c => (some c.closedAt)))
+/-- ts/findash_app/src/sync.ts:42:1 -/
+def planTxnChanges (knownAccounts : (List String)) (added : (List TxnRef)) (modified : (List TxnRef)) (removed : (List String)) : SyncPlan :=
+  (let upserts := (List.filter (fun t => (List.contains knownAccounts t.accountId)) (added ++ modified : (List TxnRef))); (let carries := (List.map (fun t => ({ «from» := (pendingOf t), «to» := t.id } : Carry)) (List.filter (fun t => (((pendingOf t) != "") && (List.any upserts (fun u => (u.id == t.id))))) added)); (let parks := (List.filter (fun id => (!(List.any carries (fun c => (c.«from» == id))))) removed); ({ upserts := upserts, carries := carries, parks := parks, deletes := removed } : SyncPlan))))
 
-/-- ts/findash_app/src/history.ts:42:1 -/
-def historyEvents (rows : (List HistBalance)) (closures : (List Closure)) : (List HistEvent) :=
-  Id.run do
-  let mut out : (List HistEvent) := ([] : (List HistEvent))
-  let mut applied : (PDD.JsSet String) := (PDD.JsSet.empty : (PDD.JsSet String))
-  for r in rows do
-    for c in closures do
-      if ((!(PDD.JsSet.has applied c.accountId)) && (decide (c.closedAt ≤ r.takenAt))) then
-        applied := PDD.JsSet.add applied c.accountId
-        out := out ++ [({ isClosure := true, accountId := c.accountId, day := c.day, cents := (0 : Int) } : HistEvent)]
-    let closed := (closedAtOf closures r.accountId)
-    let afterClosure := (match closed with | none => false | some closed => (decide (closed ≤ r.takenAt)))
-    if afterClosure then
-      continue
-    out := out ++ [({ isClosure := false, accountId := r.accountId, day := r.day, cents := (if r.liability then ((0 : Int) - r.cents) else r.cents) } : HistEvent)]
-  for c in closures do
-    if (!(PDD.JsSet.has applied c.accountId)) then
-      applied := PDD.JsSet.add applied c.accountId
-      out := out ++ [({ isClosure := true, accountId := c.accountId, day := c.day, cents := (0 : Int) } : HistEvent)]
-  return out
+/-- ts/findash_app/src/sync.ts:58:1 -/
+def writeUpserts {σ : Type} (q : (sql.findash_app.Queries σ)) (user : String) (plan : SyncPlan) : PDD.Eff.M σ Unit :=
+  do
+  for t in plan.upserts do
+    let _ ← (q.upsertTxn user t.id t.accountId t.date t.description t.amountCents t.category t.merchant t.pending)
+  pure ()
 
-/-- ts/findash_app/src/history.ts:68:1 -/
-def netWorthOf (latest : (PDD.JsMap String Int)) : Int :=
-  (List.foldl (fun s v => (s + v)) (0 : Int) (latest.values : (List Int)))
-
-/-- ts/findash_app/src/history.ts:74:1 -/
-def historyStep (st : HistState) (e : HistEvent) : HistState :=
-  Id.run do
-  let mut latest : (PDD.JsMap String Int) := (PDD.JsMap.ofList st.latest.entries : (PDD.JsMap String Int))
-  let mut byDay : (PDD.JsMap String Int) := (PDD.JsMap.ofList st.byDay.entries : (PDD.JsMap String Int))
-  if e.isClosure then
-    if (!(PDD.JsMap.has latest e.accountId)) then
-      return st
-    latest := PDD.JsMap.delete latest e.accountId
-  else
-    latest := PDD.JsMap.set latest e.accountId e.cents
-  byDay := PDD.JsMap.set byDay e.day (netWorthOf latest)
-  return ({ latest := latest, byDay := byDay } : HistState)
-
-/-- ts/findash_app/src/history.ts:89:1 -/
-def netWorthHistory (rows : (List HistBalance)) (closures : (List Closure)) : (List HistPoint) :=
-  Id.run do
-  let empty : HistState := ({ latest := (PDD.JsMap.empty : (PDD.JsMap String Int)), byDay := (PDD.JsMap.empty : (PDD.JsMap String Int)) } : HistState)
-  let «end» := (List.foldl (fun st e => (historyStep st e)) empty (historyEvents rows closures))
-  let mut pts : (List HistPoint) := ([] : (List HistPoint))
-  for (day, cents) in «end».byDay.entries do
-    pts := pts ++ [({ day := day, cents := cents } : HistPoint)]
-  return (List.mergeSort pts (fun __a __b => decide ((fun a b => (if (decide (a.day < b.day)) then (-1 : Int) else (if (decide (a.day > b.day)) then (1 : Int) else (0 : Int)))) __a __b ≤ 0)))
+/-- ts/findash_app/src/sync.ts:65:1 -/
+def writeDeletes {σ : Type} (q : (sql.findash_app.Queries σ)) (user : String) (plan : SyncPlan) : PDD.Eff.M σ Unit :=
+  do
+  for id in plan.deletes do
+    let _ ← (q.deleteTxn user id)
+  pure ()
 
 /-- ts/findash_app/src/month.ts:53:1 -/
 def notSpending  : (List String) :=
@@ -768,27 +800,152 @@ def byMerchant (ts : (List PeriodTxn)) : (List MerchantSpend) :=
 def largeCharges (ts : (List PeriodTxn)) (minCents : Int) : (List PeriodTxn) :=
   (List.filter (fun t => ((isSpending t) && (decide (((0 : Int) - t.amountCents) ≥ minCents)))) ts)
 
-/-- ts/findash_app/src/sync.ts:37:1 -/
-def pendingOf (t : TxnRef) : String :=
-  (let p := t.pendingId; (match p with | none => "" | some p => p))
+/-- ts/findash_app/src/tags.ts:6:1 -/
+def tagKey (tag : String) : String :=
+  (PDD.Str.toLowerCase tag)
 
-/-- ts/findash_app/src/sync.ts:42:1 -/
-def planTxnChanges (knownAccounts : (List String)) (added : (List TxnRef)) (modified : (List TxnRef)) (removed : (List String)) : SyncPlan :=
-  (let upserts := (List.filter (fun t => (List.contains knownAccounts t.accountId)) (added ++ modified : (List TxnRef))); (let carries := (List.map (fun t => ({ «from» := (pendingOf t), «to» := t.id } : Carry)) (List.filter (fun t => (((pendingOf t) != "") && (List.any upserts (fun u => (u.id == t.id))))) added)); (let parks := (List.filter (fun id => (!(List.any carries (fun c => (c.«from» == id))))) removed); ({ upserts := upserts, carries := carries, parks := parks, deletes := removed } : SyncPlan))))
+/-- ts/findash_app/src/tags.ts:25:1 -/
+def addTagTotal (acc : (PDD.JsMap String TagTotal)) (ts : (List PeriodTxn)) (g : TxnTag) : (PDD.JsMap String TagTotal) :=
+  Id.run do
+  let mut out : (PDD.JsMap String TagTotal) := (PDD.JsMap.ofList acc.entries : (PDD.JsMap String TagTotal))
+  let t := (List.find? (fun x => (x.id == g.txnId)) ts)
+  let some t := t | return out
+  let spent := (if (isSpending t) then ((0 : Int) - t.amountCents) else (0 : Int))
+  let received := (if ((!t.excluded) && (decide (t.amountCents > (0 : Int)))) then t.amountCents else (0 : Int))
+  let cur := (PDD.JsMap.get? out g.key)
+  let next : TagTotal := (match cur with | none => ({ tag := g.tag, key := g.key, spentCents := spent, receivedCents := received, count := (1 : Int) } : TagTotal) | some cur => ({ tag := (if (decide (g.tag < cur.tag)) then g.tag else cur.tag), key := g.key, spentCents := (cur.spentCents + spent), receivedCents := (cur.receivedCents + received), count := (cur.count + (1 : Int)) } : TagTotal))
+  out := PDD.JsMap.set out g.key next
+  return out
 
-/-- ts/findash_app/src/sync.ts:58:1 -/
-def writeUpserts {σ : Type} (q : (sql.findash_app.Queries σ)) (user : String) (plan : SyncPlan) : PDD.Eff.M σ Unit :=
+/-- ts/findash_app/src/tags.ts:50:1 -/
+def tagTotals (ts : (List PeriodTxn)) (tags : (List TxnTag)) : (List TagTotal) :=
+  (let out := (List.foldl (fun acc g => (addTagTotal acc ts g)) (PDD.JsMap.empty : (PDD.JsMap String TagTotal)) tags); (List.mergeSort (out.values : (List TagTotal)) (fun __a __b => decide ((fun a b => (let x := (a.spentCents + a.receivedCents); (let y := (b.spentCents + b.receivedCents); (if (decide (x > y)) then (-1 : Int) else (if (decide (x < y)) then (1 : Int) else (if (decide (a.key < b.key)) then (-1 : Int) else (if (decide (a.key > b.key)) then (1 : Int) else (0 : Int)))))))) __a __b ≤ 0))))
+
+/-- ts/findash_app/src/carry.ts:49:1 -/
+def hasEdit (e : Edit) : Bool :=
+  (((((Option.isSome e.category) || (Option.isSome e.merchant)) || (e.excluded != (0 : Int))) || (Option.isSome e.note)) || (Option.isSome e.myShareCents))
+
+/-- ts/findash_app/src/carry.ts:59:1 -/
+def op (kind : CarryOpKind) (txnId : String) (edit : Edit) (tag : String) (key : String) (source : String) : CarryOp :=
+  (let «none» : (List ParkedTag) := ([] : (List ParkedTag)); ({ kind := kind, txnId := txnId, edit := edit, tag := tag, key := key, source := source, tags := «none» } : CarryOp))
+
+/-- ts/findash_app/src/carry.ts:64:1 -/
+def hasOverride (s : CarryPlan) (txn : String) : Bool :=
+  (List.any s.overrides (fun o => (o.txnId == txn)))
+
+/-- ts/findash_app/src/carry.ts:68:1 -/
+def hasTag (s : CarryPlan) (txn : String) (key : String) : Bool :=
+  (List.any s.tags (fun g => ((g.txnId == txn) && (g.key == key))))
+
+/-- ts/findash_app/src/carry.ts:73:1 -/
+def restoreOn (s : CarryPlan) («to» : String) (edit : Edit) : CarryPlan :=
+  (if (hasOverride s «to») then s else (let row : OverrideRow := ({ txnId := «to», edit := edit } : OverrideRow); ({ s with overrides := (s.overrides ++ [row] : (List OverrideRow)), ops := (s.ops ++ [(op CarryOpKind.restore «to» edit "" "" "")] : (List CarryOp)), carried := (s.carried + (1 : Int)) } : CarryPlan)))
+
+/-- ts/findash_app/src/carry.ts:142:1 -/
+def noEdit  : Edit :=
+  ({ category := (none : (Option String)), merchant := (none : (Option String)), excluded := (0 : Int), note := (none : (Option String)), myShareCents := (none : (Option Int)), source := "manual" } : Edit)
+
+/-- ts/findash_app/src/carry.ts:85:1 -/
+def tagOn (s : CarryPlan) («to» : String) (tag : String) (key : String) (source : String) : CarryPlan :=
+  (if (hasTag s «to» key) then s else (let row : TagRow := ({ txnId := «to», tag := tag, key := key, source := source } : TagRow); ({ s with tags := (s.tags ++ [row] : (List TagRow)), ops := (s.ops ++ [(op CarryOpKind.addTag «to» (noEdit ) tag key source)] : (List CarryOp)), carried := (s.carried + (1 : Int)) } : CarryPlan)))
+
+/-- ts/findash_app/src/carry.ts:97:1 -/
+def moveOverride (s : CarryPlan) (c : Carry) : CarryPlan :=
+  (let o := (List.find? (fun x => (x.txnId == c.«from»)) s.overrides); (match o with | none => s | some o => (if (hasOverride s c.«to») then s else (let moved := (restoreOn s c.«to» o.edit); ({ moved with overrides := (List.filter (fun x => (x.txnId != c.«from»)) moved.overrides), ops := (moved.ops ++ [(op CarryOpKind.clearOverride c.«from» (noEdit ) "" "" "")] : (List CarryOp)) } : CarryPlan)))))
+
+/-- ts/findash_app/src/carry.ts:110:1 -/
+def moveTag (s : CarryPlan) (c : Carry) (g : TagRow) : CarryPlan :=
+  (if (hasTag s c.«to» g.key) then s else (let added := (tagOn s c.«to» g.tag g.key g.source); ({ added with tags := (List.filter (fun x => (!((x.txnId == c.«from») && (x.key == g.key)))) added.tags), ops := (added.ops ++ [(op CarryOpKind.clearTag c.«from» (noEdit ) g.tag g.key g.source)] : (List CarryOp)) } : CarryPlan)))
+
+/-- ts/findash_app/src/carry.ts:121:1 -/
+def restoreParked (s : CarryPlan) (c : Carry) (p : Parked) : CarryPlan :=
+  (let withEdit := (if (hasEdit p.edit) then (restoreOn s c.«to» p.edit) else s); (let withTags := (List.foldl (fun acc g => (tagOn acc c.«to» g.tag (tagKey g.tag) g.source)) withEdit p.tags); ({ withTags with unparked := (withTags.unparked ++ [c.«from»] : (List String)), ops := (withTags.ops ++ [(op CarryOpKind.unpark c.«from» (noEdit ) "" "" "")] : (List CarryOp)) } : CarryPlan)))
+
+/-- ts/findash_app/src/carry.ts:131:1 -/
+def carryOne (s : CarryPlan) (c : Carry) (parked : (List Parked)) : CarryPlan :=
+  (let withOverride := (moveOverride s c); (let fromTags := (List.filter (fun g => (g.txnId == c.«from»)) withOverride.tags); (let withTags := (List.foldl (fun acc g => (moveTag acc c g)) withOverride fromTags); (let p := (List.find? (fun x => (x.pendingId == c.«from»)) parked); (match p with | none => withTags | some p => (if (List.contains withTags.unparked c.«from») then withTags else (restoreParked withTags c p)))))))
+
+/-- ts/findash_app/src/carry.ts:154:1 -/
+def parkOne (s : CarryPlan) (id : String) (pendingIds : (List String)) : CarryPlan :=
+  (if (!(List.contains pendingIds id)) then s else (let o := (List.find? (fun x => (x.txnId == id)) s.overrides); (let tags := (List.mergeSort (List.filter (fun g => (g.txnId == id)) s.tags) (fun __a __b => decide ((fun a b => (if (decide (a.key < b.key)) then (-1 : Int) else (if (decide (a.key > b.key)) then (1 : Int) else (0 : Int)))) __a __b ≤ 0))); (if ((Option.isNone o) && (List.isEmpty tags)) then s else (let edit := (match o with | none => (noEdit ) | some o => o.edit); (let kept := (List.map (fun g => ({ tag := g.tag, source := g.source } : ParkedTag)) tags); (let row : CarryOp := ({ kind := CarryOpKind.park, txnId := id, edit := edit, tag := "", key := "", source := edit.source, tags := kept } : CarryOp); ({ s with ops := (s.ops ++ [row] : (List CarryOp)) } : CarryPlan))))))))
+
+/-- ts/findash_app/src/carry.ts:169:1 -/
+def planCarries (overrides : (List OverrideRow)) (tags : (List TagRow)) (parked : (List Parked)) (carries : (List Carry)) (parks : (List String)) (pendingIds : (List String)) : CarryPlan :=
+  (let start : CarryPlan := ({ overrides := overrides, tags := tags, ops := ([] : (List CarryOp)), unparked := ([] : (List String)), carried := (0 : Int) } : CarryPlan); (let carried := (List.foldl (fun acc c => (carryOne acc c parked)) start carries); (List.foldl (fun acc id => (parkOne acc id pendingIds)) carried parks)))
+
+/-- ts/findash_app/src/carry.ts:190:1 -/
+def writeCarries {σ : Type} (q : (sql.findash_app.Queries σ)) (user : String) (plan : CarryPlan) : PDD.Eff.M σ Unit :=
   do
-  for t in plan.upserts do
-    let _ ← (q.upsertTxn user t.id t.accountId t.date t.description t.amountCents t.category t.merchant t.pending)
+  for o in plan.ops do
+    let e := o.edit
+    if (o.kind == CarryOpKind.restore) then
+      let _ ← (q.restoreOverride user o.txnId e.category e.merchant e.excluded e.note e.myShareCents e.source)
+    if (o.kind == CarryOpKind.clearOverride) then
+      let _ ← (q.deleteOverride user o.txnId)
+    if (o.kind == CarryOpKind.addTag) then
+      let _ ← (q.addTag user o.txnId o.tag o.key o.source)
+    if (o.kind == CarryOpKind.clearTag) then
+      let _ ← (q.deleteTag user o.txnId o.key)
+    if (o.kind == CarryOpKind.unpark) then
+      let _ ← (q.unpark user o.txnId)
   pure ()
 
-/-- ts/findash_app/src/sync.ts:65:1 -/
-def writeDeletes {σ : Type} (q : (sql.findash_app.Queries σ)) (user : String) (plan : SyncPlan) : PDD.Eff.M σ Unit :=
-  do
-  for id in plan.deletes do
-    let _ ← (q.deleteTxn user id)
-  pure ()
+/-- ts/findash_app/src/connections.ts:14:1 -/
+def investmentItemIds (itemIds : (List String)) (accounts : (List LinkedAccount)) : (List String) :=
+  (List.filter (fun i => (List.any accounts (fun a => (((a.itemId == (some i)) && (!a.closed)) && ((a.type == AccountType.brokerage) || (a.type == AccountType.retirement)))))) itemIds)
+
+/-- ts/findash_app/src/history.ts:35:1 -/
+def closedAtOf (closures : (List Closure)) (accountId : String) : (Option String) :=
+  (let c := (List.find? (fun x => (x.accountId == accountId)) closures); (match c with | none => (none : (Option String)) | some c => (some c.closedAt)))
+
+/-- ts/findash_app/src/history.ts:42:1 -/
+def historyEvents (rows : (List HistBalance)) (closures : (List Closure)) : (List HistEvent) :=
+  Id.run do
+  let mut out : (List HistEvent) := ([] : (List HistEvent))
+  let mut applied : (PDD.JsSet String) := (PDD.JsSet.empty : (PDD.JsSet String))
+  for r in rows do
+    for c in closures do
+      if ((!(PDD.JsSet.has applied c.accountId)) && (decide (c.closedAt ≤ r.takenAt))) then
+        applied := PDD.JsSet.add applied c.accountId
+        out := out ++ [({ isClosure := true, accountId := c.accountId, day := c.day, cents := (0 : Int) } : HistEvent)]
+    let closed := (closedAtOf closures r.accountId)
+    let afterClosure := (match closed with | none => false | some closed => (decide (closed ≤ r.takenAt)))
+    if afterClosure then
+      continue
+    out := out ++ [({ isClosure := false, accountId := r.accountId, day := r.day, cents := (if r.liability then ((0 : Int) - r.cents) else r.cents) } : HistEvent)]
+  for c in closures do
+    if (!(PDD.JsSet.has applied c.accountId)) then
+      applied := PDD.JsSet.add applied c.accountId
+      out := out ++ [({ isClosure := true, accountId := c.accountId, day := c.day, cents := (0 : Int) } : HistEvent)]
+  return out
+
+/-- ts/findash_app/src/history.ts:68:1 -/
+def netWorthOf (latest : (PDD.JsMap String Int)) : Int :=
+  (List.foldl (fun s v => (s + v)) (0 : Int) (latest.values : (List Int)))
+
+/-- ts/findash_app/src/history.ts:74:1 -/
+def historyStep (st : HistState) (e : HistEvent) : HistState :=
+  Id.run do
+  let mut latest : (PDD.JsMap String Int) := (PDD.JsMap.ofList st.latest.entries : (PDD.JsMap String Int))
+  let mut byDay : (PDD.JsMap String Int) := (PDD.JsMap.ofList st.byDay.entries : (PDD.JsMap String Int))
+  if e.isClosure then
+    if (!(PDD.JsMap.has latest e.accountId)) then
+      return st
+    latest := PDD.JsMap.delete latest e.accountId
+  else
+    latest := PDD.JsMap.set latest e.accountId e.cents
+  byDay := PDD.JsMap.set byDay e.day (netWorthOf latest)
+  return ({ latest := latest, byDay := byDay } : HistState)
+
+/-- ts/findash_app/src/history.ts:89:1 -/
+def netWorthHistory (rows : (List HistBalance)) (closures : (List Closure)) : (List HistPoint) :=
+  Id.run do
+  let empty : HistState := ({ latest := (PDD.JsMap.empty : (PDD.JsMap String Int)), byDay := (PDD.JsMap.empty : (PDD.JsMap String Int)) } : HistState)
+  let «end» := (List.foldl (fun st e => (historyStep st e)) empty (historyEvents rows closures))
+  let mut pts : (List HistPoint) := ([] : (List HistPoint))
+  for (day, cents) in «end».byDay.entries do
+    pts := pts ++ [({ day := day, cents := cents } : HistPoint)]
+  return (List.mergeSort pts (fun __a __b => decide ((fun a b => (if (decide (a.day < b.day)) then (-1 : Int) else (if (decide (a.day > b.day)) then (1 : Int) else (0 : Int)))) __a __b ≤ 0)))
 
 /-- ts/findash_app/src/plaid.ts:65:1 -/
 def savingsSubtypes  : (List String) :=
@@ -866,26 +1023,5 @@ def writeRuleOverride {σ : Type} (q : (sql.findash_app.Queries σ)) (user : Str
   if (res.matched && o.byRule) then
     let _ ← (q.ruleOverride user txnId o.category o.merchant o.excluded)
   pure ()
-
-/-- ts/findash_app/src/tags.ts:6:1 -/
-def tagKey (tag : String) : String :=
-  (PDD.Str.toLowerCase tag)
-
-/-- ts/findash_app/src/tags.ts:25:1 -/
-def addTagTotal (acc : (PDD.JsMap String TagTotal)) (ts : (List PeriodTxn)) (g : TxnTag) : (PDD.JsMap String TagTotal) :=
-  Id.run do
-  let mut out : (PDD.JsMap String TagTotal) := (PDD.JsMap.ofList acc.entries : (PDD.JsMap String TagTotal))
-  let t := (List.find? (fun x => (x.id == g.txnId)) ts)
-  let some t := t | return out
-  let spent := (if (isSpending t) then ((0 : Int) - t.amountCents) else (0 : Int))
-  let received := (if ((!t.excluded) && (decide (t.amountCents > (0 : Int)))) then t.amountCents else (0 : Int))
-  let cur := (PDD.JsMap.get? out g.key)
-  let next : TagTotal := (match cur with | none => ({ tag := g.tag, key := g.key, spentCents := spent, receivedCents := received, count := (1 : Int) } : TagTotal) | some cur => ({ tag := (if (decide (g.tag < cur.tag)) then g.tag else cur.tag), key := g.key, spentCents := (cur.spentCents + spent), receivedCents := (cur.receivedCents + received), count := (cur.count + (1 : Int)) } : TagTotal))
-  out := PDD.JsMap.set out g.key next
-  return out
-
-/-- ts/findash_app/src/tags.ts:50:1 -/
-def tagTotals (ts : (List PeriodTxn)) (tags : (List TxnTag)) : (List TagTotal) :=
-  (let out := (List.foldl (fun acc g => (addTagTotal acc ts g)) (PDD.JsMap.empty : (PDD.JsMap String TagTotal)) tags); (List.mergeSort (out.values : (List TagTotal)) (fun __a __b => decide ((fun a b => (let x := (a.spentCents + a.receivedCents); (let y := (b.spentCents + b.receivedCents); (if (decide (x > y)) then (-1 : Int) else (if (decide (x < y)) then (1 : Int) else (if (decide (a.key < b.key)) then (-1 : Int) else (if (decide (a.key > b.key)) then (1 : Int) else (0 : Int)))))))) __a __b ≤ 0))))
 
 end ts.findash_app

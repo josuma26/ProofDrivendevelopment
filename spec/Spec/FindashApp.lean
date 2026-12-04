@@ -290,4 +290,40 @@ def T1 : Prop := ∀ (ts : List PeriodTxn) (tags : List TxnTag),
     x.count = ((tags.filter fun g => g.key == x.key && (taggedTxn ts g).isSome).length : Int) ∧
     x.spentCents = ((tags.filter fun g => g.key == x.key).map (tagSpend ts)).sum)
 
+/-- C1: edits already on the posted charge win: carrying leaves its overrides exactly as they were. -/
+@[req "findash_app#C1"]
+def C1 : Prop := ∀ (s : CarryPlan) (c : Carry) (parked : List Parked),
+  hasOverride s c.«to» = true → (carryOne s c parked).overrides = s.overrides
+
+/-- C2: an edit leaves the pending charge only by landing on the posted one. -/
+@[req "findash_app#C2"]
+def C2 : Prop := ∀ (s : CarryPlan) (c : Carry) (parked : List Parked) (o : OverrideRow),
+  s.overrides.find? (·.txnId == c.«from») = some o → hasOverride s c.«to» = false → c.«from» ≠ c.«to» →
+  (carryOne s c parked).overrides = (s.overrides ++ [({ txnId := c.«to», edit := o.edit } : OverrideRow)]).filter (·.txnId != c.«from»)
+
+/-- C3: tags merge by key: the posted charge keeps its tags and gets every key of the pending one. -/
+@[req "findash_app#C3"]
+def C3 : Prop := ∀ (s : CarryPlan) (c : Carry) (parked : List Parked), c.«from» ≠ c.«to» →
+  (∀ g ∈ s.tags, g.txnId = c.«to» → g ∈ (carryOne s c parked).tags) ∧
+  (∀ k, hasTag s c.«from» k = true → hasTag (carryOne s c parked) c.«to» k = true)
+
+/-- What writing one operation does to the overrides and tags, as the checked queries do it:
+`restoreOverride` and `addTag` leave an existing row alone (ON CONFLICT DO NOTHING). -/
+def applyOp (st : List OverrideRow × List TagRow) (o : CarryOp) : List OverrideRow × List TagRow :=
+  match o.kind with
+  | .restore => if st.1.any (·.txnId == o.txnId) then st else (st.1 ++ [{ txnId := o.txnId, edit := o.edit }], st.2)
+  | .clearOverride => (st.1.filter (·.txnId != o.txnId), st.2)
+  | .addTag => if st.2.any (fun g => g.txnId == o.txnId && g.key == o.key) then st
+      else (st.1, st.2 ++ [{ txnId := o.txnId, tag := o.tag, key := o.key, source := o.source }])
+  | .clearTag => (st.1, st.2.filter (fun g => !(g.txnId == o.txnId && g.key == o.key)))
+  | .unpark => st
+  | .park => st
+
+/-- C4: writing the planned operations in order gives exactly the overrides and tags planned. -/
+@[req "findash_app#C4"]
+def C4 : Prop := ∀ (overrides : List OverrideRow) (tags : List TagRow) (parked : List Parked) (carries : List Carry)
+    (parks pendingIds : List String),
+  let p := planCarries overrides tags parked carries parks pendingIds
+  p.ops.foldl applyOp (overrides, tags) = (p.overrides, p.tags)
+
 end Spec.FindashApp

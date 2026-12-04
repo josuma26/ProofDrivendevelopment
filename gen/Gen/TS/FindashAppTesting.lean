@@ -42,18 +42,12 @@ deriving instance Arbitrary for LoginResult
 instance : Shrinkable LoginResult := ⟨fun _ => []⟩
 deriving instance Arbitrary for BalanceRow
 instance : Shrinkable BalanceRow := ⟨fun _ => []⟩
-deriving instance Arbitrary for LinkedAccount
-instance : Shrinkable LinkedAccount := ⟨fun _ => []⟩
-deriving instance Arbitrary for HistBalance
-instance : Shrinkable HistBalance := ⟨fun _ => []⟩
-deriving instance Arbitrary for Closure
-instance : Shrinkable Closure := ⟨fun _ => []⟩
-deriving instance Arbitrary for HistEvent
-instance : Shrinkable HistEvent := ⟨fun _ => []⟩
-deriving instance Arbitrary for HistState
-instance : Shrinkable HistState := ⟨fun _ => []⟩
-deriving instance Arbitrary for HistPoint
-instance : Shrinkable HistPoint := ⟨fun _ => []⟩
+deriving instance Arbitrary for TxnRef
+instance : Shrinkable TxnRef := ⟨fun _ => []⟩
+deriving instance Arbitrary for Carry
+instance : Shrinkable Carry := ⟨fun _ => []⟩
+deriving instance Arbitrary for SyncPlan
+instance : Shrinkable SyncPlan := ⟨fun _ => []⟩
 deriving instance Arbitrary for PeriodTxn
 instance : Shrinkable PeriodTxn := ⟨fun _ => []⟩
 deriving instance Arbitrary for Expected
@@ -68,12 +62,38 @@ deriving instance Arbitrary for MonthDrill
 instance : Shrinkable MonthDrill := ⟨fun _ => []⟩
 deriving instance Arbitrary for MerchantSpend
 instance : Shrinkable MerchantSpend := ⟨fun _ => []⟩
-deriving instance Arbitrary for TxnRef
-instance : Shrinkable TxnRef := ⟨fun _ => []⟩
-deriving instance Arbitrary for Carry
-instance : Shrinkable Carry := ⟨fun _ => []⟩
-deriving instance Arbitrary for SyncPlan
-instance : Shrinkable SyncPlan := ⟨fun _ => []⟩
+deriving instance Arbitrary for TxnTag
+instance : Shrinkable TxnTag := ⟨fun _ => []⟩
+deriving instance Arbitrary for TagTotal
+instance : Shrinkable TagTotal := ⟨fun _ => []⟩
+deriving instance Arbitrary for Edit
+instance : Shrinkable Edit := ⟨fun _ => []⟩
+deriving instance Arbitrary for OverrideRow
+instance : Shrinkable OverrideRow := ⟨fun _ => []⟩
+deriving instance Arbitrary for TagRow
+instance : Shrinkable TagRow := ⟨fun _ => []⟩
+deriving instance Arbitrary for ParkedTag
+instance : Shrinkable ParkedTag := ⟨fun _ => []⟩
+deriving instance Arbitrary for Parked
+instance : Shrinkable Parked := ⟨fun _ => []⟩
+deriving instance Arbitrary for CarryOpKind
+instance : Shrinkable CarryOpKind := ⟨fun _ => []⟩
+deriving instance Arbitrary for CarryOp
+instance : Shrinkable CarryOp := ⟨fun _ => []⟩
+deriving instance Arbitrary for CarryPlan
+instance : Shrinkable CarryPlan := ⟨fun _ => []⟩
+deriving instance Arbitrary for LinkedAccount
+instance : Shrinkable LinkedAccount := ⟨fun _ => []⟩
+deriving instance Arbitrary for HistBalance
+instance : Shrinkable HistBalance := ⟨fun _ => []⟩
+deriving instance Arbitrary for Closure
+instance : Shrinkable Closure := ⟨fun _ => []⟩
+deriving instance Arbitrary for HistEvent
+instance : Shrinkable HistEvent := ⟨fun _ => []⟩
+deriving instance Arbitrary for HistState
+instance : Shrinkable HistState := ⟨fun _ => []⟩
+deriving instance Arbitrary for HistPoint
+instance : Shrinkable HistPoint := ⟨fun _ => []⟩
 deriving instance Arbitrary for PlaidAccountIn
 instance : Shrinkable PlaidAccountIn := ⟨fun _ => []⟩
 deriving instance Arbitrary for SecurityIn
@@ -94,10 +114,6 @@ deriving instance Arbitrary for Override
 instance : Shrinkable Override := ⟨fun _ => []⟩
 deriving instance Arbitrary for RuleResult
 instance : Shrinkable RuleResult := ⟨fun _ => []⟩
-deriving instance Arbitrary for TxnTag
-instance : Shrinkable TxnTag := ⟨fun _ => []⟩
-deriving instance Arbitrary for TagTotal
-instance : Shrinkable TagTotal := ⟨fun _ => []⟩
 deriving instance Arbitrary for sql.findash_app.knownAccounts_Row
 instance : Shrinkable sql.findash_app.knownAccounts_Row := ⟨fun _ => []⟩
 deriving instance Arbitrary for sql.findash_app.allAccounts_Row

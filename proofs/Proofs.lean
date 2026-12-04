@@ -8,6 +8,7 @@ import Proofs.Findash
 import Proofs.FindashApp
 import Proofs.FindashAppAuth
 import Proofs.FindashAppBalances
+import Proofs.FindashAppCarry
 import Proofs.FindashAppHistory
 import Proofs.FindashCore
 import Proofs.FindashTenant

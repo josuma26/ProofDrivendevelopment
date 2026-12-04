@@ -1,11 +1,12 @@
+import PDD.UnicodeCase
 /-!
 # PDD.Str — JavaScript string operations, as pdd-ts translates them
 
 Each function follows ECMAScript semantics on strings of Unicode code points. Where JavaScript
 works on UTF-16 code units (`slice`, `padStart` counts, `length`), the two agree on the Basic
 Multilingual Plane; pdd-ts's Node ≡ Lean differential check covers the cases it generates.
-Case conversion is ASCII-only here (JavaScript's is full Unicode): pdd-ts documents this, and
-the differential check uses strings where they agree.
+Case conversion is JavaScript's full Unicode default case conversion (language-insensitive):
+per-code-point tables and the Final_Sigma rule, generated from Node (PDD.UnicodeCase).
 -/
 namespace PDD.Str
 
@@ -19,8 +20,31 @@ def trim (s : String) : String :=
 
 def lowerAscii (c : Char) : Char := if 'A' ≤ c ∧ c ≤ 'Z' then Char.ofNat (c.toNat + 32) else c
 def upperAscii (c : Char) : Char := if 'a' ≤ c ∧ c ≤ 'z' then Char.ofNat (c.toNat - 32) else c
-def toLowerCase (s : String) : String := String.mk (s.toList.map lowerAscii)
-def toUpperCase (s : String) : String := String.mk (s.toList.map upperAscii)
+
+/-- What one code point alone converts to under a case table (itself when the table omits it). -/
+def caseOf (t : Array (Nat × List Nat)) (c : Char) : List Char :=
+  match t.find? (·.1 == c.toNat) with
+  | some (_, l) => l.map Char.ofNat
+  | none => [c]
+
+def inRanges (rs : Array (Nat × Nat)) (c : Char) : Bool := rs.any fun r => r.1 ≤ c.toNat && c.toNat ≤ r.2
+def isCased (c : Char) : Bool := inRanges UnicodeCase.casedRanges c
+def isCaseIgnorable (c : Char) : Bool := inRanges UnicodeCase.ignorableRanges c
+
+/-- Final_Sigma: a cased letter before Σ and none after it (skipping case-ignorable code points).
+`before` is what precedes Σ, nearest first. -/
+def finalSigma (before after : List Char) : Bool :=
+  ((before.dropWhile isCaseIgnorable).head?.any isCased) && !((after.dropWhile isCaseIgnorable).head?.any isCased)
+
+/-- Lower-cases `rest`; `before` is what precedes it, nearest first. -/
+def lowerGo : List Char → List Char → List Char
+  | _, [] => []
+  | before, c :: rest =>
+    (if c.toNat == 0x3A3 then [if finalSigma before rest then Char.ofNat 0x3C2 else Char.ofNat 0x3C3]
+     else caseOf UnicodeCase.lowerTable c) ++ lowerGo (c :: before) rest
+
+def toLowerCase (s : String) : String := String.mk (lowerGo [] s.toList)
+def toUpperCase (s : String) : String := String.mk (s.toList.flatMap (caseOf UnicodeCase.upperTable))
 
 def startsWith (s t : String) : Bool := t.toList.isPrefixOf s.toList
 def endsWith (s t : String) : Bool := t.toList.isSuffixOf s.toList

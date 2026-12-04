@@ -1170,7 +1170,10 @@ if (conformN > 0) {
   const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
   const pick = (xs) => xs[Math.floor(rnd() * xs.length)];
   const STR = ["", "a", "food", "rent", "Salary", "x y", "acc-1", "acc-2", "12", "1,250.50", "$12", "12.5", "1e5",
-    "0x10", "-3", "2026-11-01", "Venmo", "Jane Doe", " 7 ", "A-Z"];
+    "0x10", "-3", "2026-11-01", "Venmo", "Jane Doe", " 7 ", "A-Z",
+    // non-ASCII, so case conversion (PDD.UnicodeCase) is checked against Node: accents, Greek final
+    // sigma, a letter that lower-cases to two code points, one that upper-cases to two, a ligature
+    "Café", "CAFÉ", "ΟΔΟΣ", "ΑΣ'Β", "İzmir", "Straße", "ﬁle"];
   const infoOfNode = (t) => typeInfoOfSym(checker.getSymbolAtLocation(t.typeName));
   const elemOf = (t) => (ts.isArrayTypeNode(t) ? t.elementType : t.typeArguments[0]);
   const isArr = (t) => ts.isArrayTypeNode(t) || (ts.isTypeReferenceNode(t) && ["ReadonlyArray", "Array"].includes(t.typeName.getText()));
