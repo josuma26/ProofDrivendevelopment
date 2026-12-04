@@ -241,3 +241,17 @@ source-hash: cc9f21b486e42f8b
 - lean: Spec.FindashApp.L5
 - status: formalized
 
+
+## B1
+- kind: invariant
+- source: "Each account's current balance is its balance in the latest snapshot that includes it (by time, then by insertion order): there is exactly one current balance for each account that has any balance, it is one of that account's recorded balances, and no recorded balance of that account is later."
+- statement: latestBalances rows: one row per account (account ids distinct); an account has a row iff it has a recorded balance; each row is in rows, and no row of the same account is laterThan it
+- lean: Spec.FindashApp.B1
+- status: formalized
+
+## T1
+- kind: invariant
+- source: "Tags compare ignoring case (by their lower-case key). The totals per tag count each tagged transaction once, under its tag's key: a tag's spending is the spending (the month view's definition) of its transactions in the period, and there is one total per tag key in use."
+- statement: tagTotals ts tags: keys distinct; a key has a total iff some tag with that key is on a transaction in ts; its count is the number of such tags, its spent the sum over them of the transaction's spending (−amount when isSpending, else 0)
+- lean: Spec.FindashApp.T1
+- status: formalized

@@ -263,4 +263,31 @@ def L4 : Prop := ∀ (users : List AuthUser) (email ownerId newId : String),
 @[req "findash_app#L5"]
 def L5 : Prop := ∀ n : Int, passwordProblem n = none ↔ 12 ≤ n ∧ n ≤ 256
 
+/-- B1: each account's current balance is its latest recorded one: one per account, exactly the
+accounts with a balance, each one of that account's rows, and no row of that account later. -/
+@[req "findash_app#B1"]
+def B1 : Prop := ∀ rows : List BalanceRow,
+  ((latestBalances rows).map (·.accountId)).Nodup ∧
+  (∀ a, (∃ r ∈ rows, r.accountId = a) ↔ (∃ b ∈ latestBalances rows, b.accountId = a)) ∧
+  (∀ b ∈ latestBalances rows, b ∈ rows ∧ ∀ r ∈ rows, r.accountId = b.accountId → laterThan r b = false)
+
+/-- The transaction a tag is on, when it is among `ts`. -/
+def taggedTxn (ts : List PeriodTxn) (g : TxnTag) : Option PeriodTxn := ts.find? (·.id == g.txnId)
+
+/-- What a tagged transaction adds to its tag's spending (the month view's definition). -/
+def tagSpend (ts : List PeriodTxn) (g : TxnTag) : Int :=
+  match taggedTxn ts g with
+  | some t => if isSpending t then -t.amountCents else 0
+  | none => 0
+
+/-- T1: one total per tag key in use on the period's transactions; its count is the number of
+those tags, its spending the sum of their transactions' spending. -/
+@[req "findash_app#T1"]
+def T1 : Prop := ∀ (ts : List PeriodTxn) (tags : List TxnTag),
+  ((tagTotals ts tags).map (·.key)).Nodup ∧
+  (∀ k, (∃ x ∈ tagTotals ts tags, x.key = k) ↔ (∃ g ∈ tags, g.key = k ∧ (taggedTxn ts g).isSome)) ∧
+  (∀ x ∈ tagTotals ts tags,
+    x.count = ((tags.filter fun g => g.key == x.key && (taggedTxn ts g).isSome).length : Int) ∧
+    x.spentCents = ((tags.filter fun g => g.key == x.key).map (tagSpend ts)).sum)
+
 end Spec.FindashApp

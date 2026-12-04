@@ -57,6 +57,16 @@ the app's own code rather than a model of it. Amounts are whole cents.
   debts are the dashboard's, their invested total is the investment accounts' drill-down total,
   and their spending (per day, per month, by category) is the month view's spending.
 
+## Balances and tags
+
+- Each account's current balance is its balance in the latest snapshot that includes it (by time,
+  then by insertion order): there is exactly one current balance for each account that has any
+  balance, it is one of that account's recorded balances, and no recorded balance of that account
+  is later.
+- Tags compare ignoring case (by their lower-case key). The totals per tag count each tagged
+  transaction once, under its tag's key: a tag's spending is the spending (the month view's
+  definition) of its transactions in the period, and there is one total per tag key in use.
+
 ## Sign-in
 
 Users sign in with an email and a password; a session token in a cookie keeps them signed in. The

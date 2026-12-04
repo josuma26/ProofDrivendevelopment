@@ -83,6 +83,79 @@ theorem ofList_entries (m : JsMap κ ν) (h : m.KeysNodup) : ofList m.entries = 
       · rfl
       · exact absurd ((has_iff _ _).mp hh) he
     simp [set, hn]
+/-! ## Reading after writing; values are what the keys find -/
+
+theorem get?_set (m : JsMap κ ν) (k : κ) (v : ν) (k' : κ) :
+    (m.set k v).get? k' = if k == k' then some v else m.get? k' := by
+  unfold set get?
+  by_cases hk : m.has k = true
+  · simp only [hk, ite_true, List.find?_map]
+    have hp : ((fun e : κ × ν => e.1 == k') ∘ fun e => if e.1 == k then (e.1, v) else e) = (fun e => e.1 == k') := by
+      funext e; by_cases he : e.1 == k <;> simp [he]
+    rw [hp]
+    by_cases hkk : k = k'
+    · subst hkk
+      simp only [beq_self_eq_true, ite_true]
+      obtain ⟨e, he, hek⟩ := List.any_eq_true.mp hk
+      cases hf : m.entries.find? (fun e => e.1 == k) with
+      | none => exact absurd hek (by simpa using List.find?_eq_none.mp hf e he)
+      | some e' =>
+        have := List.find?_some hf
+        simp [this]
+    · have hb : (k == k') = false := by simpa using hkk
+      simp only [hb, Bool.false_eq_true, ite_false]
+      cases hf : m.entries.find? (fun e => e.1 == k') with
+      | none => rfl
+      | some e' =>
+        have h1 := List.find?_some hf
+        have : ¬ (e'.1 == k) = true := by
+          simp at h1 ⊢; rw [h1]; exact Ne.symm hkk
+        simp [this]
+  · have hk' : ∀ e ∈ m.entries, ¬ e.1 = k := by
+      intro e he hek; apply hk; exact List.any_eq_true.mpr ⟨e, he, by simp [hek]⟩
+    simp only [hk, Bool.false_eq_true, ite_false, List.find?_append]
+    by_cases hkk : k = k'
+    · subst hkk
+      simp only [beq_self_eq_true, ite_true]
+      have : m.entries.find? (fun e => e.1 == k) = none := by
+        rw [List.find?_eq_none]; intro e he; simpa using hk' e he
+      simp [this]
+    · have hb : (k == k') = false := by simpa using hkk
+      simp only [hb, Bool.false_eq_true, ite_false]
+      cases hf : m.entries.find? (fun e => e.1 == k') with
+      | none => simp [hkk]
+      | some e' => simp
+
+/-- With distinct keys, an entry is what its key finds. -/
+theorem get?_of_mem (m : JsMap κ ν) (h : m.KeysNodup) {k : κ} {v : ν} (hm : (k, v) ∈ m.entries) :
+    m.get? k = some v := by
+  obtain ⟨xs⟩ := m
+  unfold KeysNodup at h; unfold get?; simp only at h hm ⊢
+  induction xs with
+  | nil => simp at hm
+  | cons e xs ih =>
+    simp only [List.map_cons, List.nodup_cons] at h
+    rcases List.mem_cons.mp hm with he | hm
+    · subst he; simp
+    · have hne : ¬ e.1 = k := fun hek => h.1 (hek ▸ List.mem_map.mpr ⟨(k, v), hm, rfl⟩)
+      simp [hne, ih h.2 hm]
+
+theorem mem_of_get? (m : JsMap κ ν) {k : κ} {v : ν} (h : m.get? k = some v) : (k, v) ∈ m.entries := by
+  unfold get? at h
+  obtain ⟨e, he, rfl⟩ := Option.map_eq_some_iff.mp h
+  have h1 := List.find?_some he
+  have h2 := List.mem_of_find?_eq_some he
+  simp at h1; subst h1; exact h2
+
+theorem mem_values (m : JsMap κ ν) (h : m.KeysNodup) (v : ν) :
+    v ∈ m.values ↔ ∃ k, m.get? k = some v := by
+  unfold values
+  constructor
+  · intro hv; obtain ⟨⟨k, v'⟩, he, rfl⟩ := List.mem_map.mp hv; exact ⟨k, get?_of_mem m h he⟩
+  · rintro ⟨k, hk⟩; exact List.mem_map.mpr ⟨(k, v), mem_of_get? m hk, rfl⟩
+
+theorem get?_ofList_entries (m : JsMap κ ν) (h : m.KeysNodup) (k : κ) : (ofList m.entries).get? k = m.get? k := by
+  rw [ofList_entries m h]
 end JsMap
 
 structure JsSet (α : Type) where
