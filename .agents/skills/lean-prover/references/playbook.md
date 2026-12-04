@@ -82,7 +82,7 @@ theorem f_loop_spec (…) (hinv : Inv s0) : f_loop … s0 ⦃ r => Post r ⦄ :=
 
 ## Partial correctness ("if it returns v, then …")
 Aeneas triples are total. For specs of the form `∀ v, f x = ok v → P v` (no promise of success),
-see `proofs/Proofs/Fixmat.lean`:
+see `examples/linear_algebra/Proofs/Fixmat.lean`:
 - `bind_eq_ok'` splits `(m >>= k) = ok y` into `m = ok x ∧ k x = ok y`.
 - `of_spec_eq_ok (total_spec …) h` gets the post of an op that cannot fail here.
 - `IScalar.add_equiv` / `mul_equiv`, `massert_eq_ok` handle ops that may fail.

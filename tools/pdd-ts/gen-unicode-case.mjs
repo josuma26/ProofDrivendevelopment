@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Generates spec/PDD/UnicodeCase.lean: JavaScript's String.prototype.toLowerCase/toUpperCase as
+// Generates PDD/UnicodeCase.lean: JavaScript's String.prototype.toLowerCase/toUpperCase as
 // this Node implements them (Unicode default case conversion, language-insensitive), so that
 // PDD.Str's case conversion is JavaScript's and not an approximation.
 //   - per code point: what one code point alone maps to (1 → 1..3 code points), when it changes;
@@ -82,6 +82,6 @@ def ignorableRanges : Array (Nat × Nat) := #[${rs(ignorable)}]
 
 end PDD.UnicodeCase
 `;
-const out = path.join(ROOT, "spec/PDD/UnicodeCase.lean");
+const out = path.join(ROOT, "PDD/UnicodeCase.lean");
 fs.writeFileSync(out, lean);
 console.log(`▶ ${lower.length} lower, ${upper.length} upper mappings; ${cased.length} cased, ${ignorable.length} case-ignorable ranges → ${path.relative(ROOT, out)}`);

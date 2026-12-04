@@ -58,7 +58,7 @@ Concurrency properties split into two layers, and the options differ per layer:
 
 ## 4. D5 proposal (needs approval)
 **Phase 2a (now):** *LTS protocol models + actor-structured Rust.*
-1. `spec/PDD/LTS.lean`: transition systems, `Reachable`, `Invariant`, `DeadlockFree`, simulation /
+1. `PDD/LTS.lean`: transition systems, `Reachable`, `Invariant`, `DeadlockFree`, simulation /
    refinement (stuttering allowed). Borrow Leslie's design (refinement mappings, WF1) and port
    pieces rather than depending on it, because of the Lean-version pin. Re-evaluate the dependency
    once it tracks current Lean.

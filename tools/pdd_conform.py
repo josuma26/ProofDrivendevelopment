@@ -15,10 +15,12 @@ Writes kotlin/<module>/target/vectors.jsonl and runs `mvn -q test`.
 import json, pathlib, subprocess, sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools"))
+from pdd_paths import package_dir  # noqa: E402
 
 def main(args):
     mod = args[0]
-    d = ROOT / "kotlin" / mod
+    d = package_dir("kotlin", mod)
     cfg = json.loads((d / "pdd-conform.json").read_text())
     out = d / "target" / "vectors.jsonl"
     out.parent.mkdir(parents=True, exist_ok=True)

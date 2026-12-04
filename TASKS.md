@@ -7,7 +7,7 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · 🔒 blocked on approva
 - [x] T0.2 Install elan/Lean 4, create Lake project with pinned Mathlib
 - [x] T0.3 Install Charon + Aeneas (script in `tools/setup.sh`), add Aeneas Lean lib as dependency
 - [x] T0.4 Write `rust/factorial` (u64, checked mul; recursive + iterative)
-- [x] T0.5 Extract to `gen/Gen/Factorial.lean` via Charon/Aeneas
+- [x] T0.5 Extract to `examples/factorial/Gen/Factorial.lean` via Charon/Aeneas
 - [x] T0.6 Hand-write spec + proof: returns `n!` when `n! ≤ U64.max` (recursive + iterative)
 - [—] T0.6b Overflow behaviour — dropped; factorial frozen as M0 smoke test (A1/A2 deferred)
 - [x] T0.7 `tools/pdd check`: one command that extracts + builds + reports
@@ -44,7 +44,7 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · 🔒 blocked on approva
 - [x] T4.2 Design doc with linear-algebra theorems (`design/fixmat.md`, free-form)
 - [x] T4.2b spec-writer on fixmat: 22 reqs, 16 obligations + 3 predicates against Mathlib `Matrix ℚ`; falsify all PASS; A1 (mul assoc **false**, counterexample → claim dropped), A2 (intermediate i128 panic → allowed), A3 (diagram conceptual), A4 (shape mismatch unspecified) resolved; approved
 - [x] T4.3 Rust impl in Aeneas subset (`rust/fixmat`, extracted); refinement to Mathlib `Matrix` via `realMat`/`toMat` (release `overflow-checks = true`, A5)
-- [x] T4.4 Prove all clauses: 16/16 fixmat obligations proven (`proofs/Proofs/Fixmat.lean`), incl. partial-correctness layer (`loop_partial`)
+- [x] T4.4 Prove all clauses: 16/16 fixmat obligations proven (`examples/linear_algebra/Proofs/Fixmat.lean`), incl. partial-correctness layer (`loop_partial`)
 - [x] T4.5 Promote total mul correctness (`mat_mul_spec`, no panic when all i128 prefix sums fit) to a requirement
 
 ## M5 — Phase 2: concurrency (D5 approved: LTS protocol models + actors)

@@ -21,6 +21,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 REPORT = ROOT / ".lake" / "falsify" / "spec-report.json"   # spec-only (no proofs needed)
 OUT = ROOT / ".lake" / "falsify"
 sys.path.insert(0, str(ROOT / "tools"))
+from pdd_paths import module_file  # noqa: E402
 from pdd_reqs import approval_state, spec_hash  # noqa: E402
 
 import time
@@ -87,8 +88,8 @@ def matrix_header(mod):
     """Specs over Mathlib `Matrix`: instance search can't see that a matrix *variable* applied to
     indices (`A i j`) is a function, so `∀ i j, A i j ≤ …` / `A = B` aren't found `Decidable`.
     Making `Matrix` reducible in the (testing-only) batch file fixes it; proofs are unaffected."""
-    src = ROOT / "spec" / (mod.replace(".", "/") + ".lean")
-    if src.exists() and "Matrix" in src.read_text():
+    src = module_file(mod)
+    if src is not None and "Matrix" in src.read_text():
         return "set_option allowUnsafeReducibility true\nattribute [local reducible] Matrix\n"
     return ""
 
@@ -190,8 +191,8 @@ FZ = ROOT / ".lake" / "falsify" / "results.json"
 
 def ts_header(mod):
     """Specs about pdd-ts code: small-biased Int and a small String pool (ids collide)."""
-    src = ROOT / "spec" / (mod.replace(".", "/") + ".lean")
-    return "open PDD.Falsify.Data\n" if src.exists() and "import Gen.TS." in src.read_text() else ""
+    src = module_file(mod)
+    return "open PDD.Falsify.Data\n" if src is not None and "import Gen.TS." in src.read_text() else ""
 
 def main(args):
     n, timeout, allflag = 300, 90, "--all" in args

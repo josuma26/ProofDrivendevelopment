@@ -13,7 +13,8 @@ asserts, unwrap/expect, calls to other fallible functions) and reports, per func
 import json, pathlib, re, sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-GEN = ROOT / "gen" / "Gen"
+sys.path.insert(0, str(ROOT / "tools"))
+from pdd_paths import design_dir, gen_files  # noqa: E402
 REPORT = ROOT / ".lake" / "pdd-report.json"
 
 # Scalar arithmetic in Aeneas output is always checked (monadic), with or without `←`.
@@ -49,7 +50,7 @@ def assumptions(docs):
     from pdd_reqs import parse_reqs
     out = set()
     for d in docs:
-        p = ROOT / "design" / f"{d}.reqs.md"
+        p = design_dir(d) / f"{d}.reqs.md"
         if p.exists():
             out |= {f["lean"].strip() for f in parse_reqs(p)[1].values()
                     if f.get("kind") == "assumption" and f.get("lean", "—").strip() not in ("—", "")}
@@ -61,7 +62,7 @@ def acknowledged(docs):
     from pdd_reqs import parse_reqs
     out = {}
     for d in docs:
-        p = ROOT / "design" / f"{d}.reqs.md"
+        p = design_dir(d) / f"{d}.reqs.md"
         if not p.exists(): continue
         for rid, f in parse_reqs(p)[1].items():
             if f.get("on-violation") and f.get("lean", "—") not in ("—", ""):
@@ -72,7 +73,7 @@ def main():
     report = json.loads(REPORT.read_text()) if REPORT.exists() else []
     from pdd_reqs import approval_state
     fns = {}
-    for f in sorted(GEN.rglob("*.lean")):
+    for f in gen_files():
         ns = re.search(r"^namespace (\w+)", f.read_text(), re.M)
         ns = ns.group(1) if ns else ""
         for name, src, body in functions(f):

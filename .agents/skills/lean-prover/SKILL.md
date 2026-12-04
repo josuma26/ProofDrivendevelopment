@@ -1,6 +1,6 @@
 ---
 name: lean-prover
-description: Write and debug Lean 4 proofs that Aeneas-extracted Rust code (gen/Gen/*.lean) satisfies user-approved specs (spec/Spec/*.lean) in the proof-driven-development pipeline. Use when `tools/pdd pending` lists approved-but-unproven requirements, when a proof breaks after a code/spec change, or when asked to prove a spec.
+description: Write and debug Lean 4 proofs that Aeneas-extracted Rust code (<example>/Gen/*.lean) satisfies user-approved specs (<example>/Spec/*.lean) in the proof-driven-development pipeline. Use when `tools/pdd pending` lists approved-but-unproven requirements, when a proof breaks after a code/spec change, or when asked to prove a spec.
 ---
 # lean-prover
 
@@ -8,7 +8,7 @@ You prove approved specs. You do **not** change what is being proved.
 
 ## Hard rules
 - Work only on items from `tools/pdd pending` (approved, unproven). Never prove unapproved specs.
-- Never edit `spec/Spec/*.lean`, `gen/Gen/*.lean`, `design/*`, or approvals. If a spec looks
+- Never edit `Spec/*.lean`, `Gen/*.lean`, `design/*` (of any example under `examples/` or `lib/`), or approvals. If a spec looks
   false or unprovable, stop and report (with a counterexample if you have one) — that is a
   spec-writer / user issue, not yours.
 - No `sorry`, `admit`, `axiom`, `native_decide`, or `set_option … debug.skipKernelTC`.
@@ -24,10 +24,10 @@ You prove approved specs. You do **not** change what is being proved.
    - `DIVERGE?` on small values → suspected non-termination: report, do not prove.
    - `PASS` / `PASS*` → proceed (PASS* = edge phase inconclusive, usually an expensive guard).
    - `UNTESTABLE` → statement isn't executable (missing `Decidable`/`Arbitrary` instance);
-     proceed, and consider adding an instance to `spec/PDD/Falsify.lean`.
+     proceed, and consider adding an instance to `PDD/Falsify.lean`.
    Why: a broken loop otherwise shows up only as an opaque proof error
    (`And is not a supported spec statement`).
-3. Create/extend `proofs/Proofs/<X>.lean` (add `import Proofs.<X>` to `proofs/Proofs.lean`):
+3. Create/extend `<example>/Proofs/<X>.lean`, next to the spec (`tools/pdd` picks it up; no registration):
    - helper lemmas for each function/loop, bottom-up (loop body/loop first, then caller)
    - the final obligation: `theorem Spec.<X>.Rn_proof : Spec.<X>.Rn := …`
    Mark helper specs `@[step]` so `step` can use them in callers.

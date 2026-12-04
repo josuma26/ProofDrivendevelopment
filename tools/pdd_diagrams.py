@@ -19,7 +19,8 @@ Exit status 1 if any CONFLICT or ARCH violation.
 import json, pathlib, re, sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-DESIGN = ROOT / "design"
+sys.path.insert(0, str(ROOT / "tools"))
+from pdd_paths import design_dir, design_files, package_dir  # noqa: E402
 
 NODE_RE = re.compile(r'([A-Za-z_][\w]*)\s*(\[\(|\(\(|\[\[|\[|\(|\{|>)\s*"?([^\]\)\}"]*)"?\s*(\)\]|\)\)|\]\]|\]|\)|\})')
 EDGE_RE = re.compile(r'^\s*(.+?)\s*(-->|---|-.->|==>|--x|--o)\s*(?:\|([^|]*)\|)?\s*(.+?)\s*$')
@@ -123,7 +124,7 @@ def mentioned(label, prose_n):
     return bool(words) and all(w in prose_n for w in words)
 
 def check(doc, with_code=False):
-    path = DESIGN / f"{doc}.md"
+    path = design_dir(doc) / f"{doc}.md"
     text = path.read_text()
     prose = prose_of(text)
     prose_n = " " + norm(prose) + " "
@@ -136,7 +137,7 @@ def check(doc, with_code=False):
             kind = "flowchart-algorithm"
         diagrams.append({"line": start, "kind": kind, "nodes": nodes, "edges": edges, "members": members})
     if diagrams:
-        (DESIGN / f"{doc}.diagrams.json").write_text(json.dumps(diagrams, indent=2, ensure_ascii=False) + "\n")
+        (design_dir(doc) / f"{doc}.diagrams.json").write_text(json.dumps(diagrams, indent=2, ensure_ascii=False) + "\n")
 
     defs = defined_components(prose)
     all_labels = {norm(lbl) for d in diagrams for lbl in d["nodes"].values()} | \
@@ -194,7 +195,7 @@ def check(doc, with_code=False):
 
 def call_graph(crate):
     """{caller path: set of callee paths} for the crate's own functions, from Charon's LLBC."""
-    llbc = ROOT / "rust" / crate / f"{crate}.llbc"
+    llbc = package_dir("rust", crate) / f"{crate}.llbc"
     d = json.loads(llbc.read_text())["translated"]
     fns = {f["def_id"]: f for f in d["fun_decls"] if f}
     def path(f):
@@ -210,7 +211,7 @@ def call_graph(crate):
 
 def crate_aliases(doc):
     """Components defined as another doc's system (`- **Name**: … design/x.md …`) map to crate x."""
-    prose = prose_of((DESIGN / f"{doc}.md").read_text())
+    prose = prose_of((design_dir(doc) / f"{doc}.md").read_text())
     out = {}
     for m in re.finditer(r"^\s*[-*]\s+\*\*([^*]+)\*\*\s*:(.*)$", prose, re.M):
         ref = re.search(r"design/([\w]+)\.md", m.group(2))
@@ -257,7 +258,7 @@ def arch_check(doc, flows):
     return out
 
 def main(args):
-    docs = [a for a in args if not a.startswith("--")] or sorted(p.stem for p in DESIGN.glob("*.md")
+    docs = [a for a in args if not a.startswith("--")] or sorted(p.stem for p in design_files("*.md")
                                                                if "." not in p.stem)
     bad = 0
     for doc in docs:

@@ -512,7 +512,8 @@ fs.mkdirSync(path.join(process.cwd(), ".lake"), { recursive: true });
 fs.writeFileSync(path.join(process.cwd(), ".lake", `sql-${path.basename(path.resolve(dir))}.json`), JSON.stringify({
   ns, leanModule, queries: queries.map((q) => ({ name: q.name, kind: q.kind, sql: q.sql, params: q.params, cols: q.cols })),
 }, null, 1));
-const genPath = path.join(process.cwd(), "gen", ...leanModule.split(".")) + ".lean";
+// generated Lean goes to the unit holding sql/<db> (lib/<name> or examples/<name>)
+const genPath = path.join(path.resolve(dir, "..", ".."), ...leanModule.split(".")) + ".lean";
 fs.mkdirSync(path.dirname(genPath), { recursive: true });
 fs.writeFileSync(genPath, L.join("\n"));
 console.log(`▶ ${path.basename(dir)}: ${tables.length} tables, ${queries.length} queries → ${path.relative(process.cwd(), genPath)}`);

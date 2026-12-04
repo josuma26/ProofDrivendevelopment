@@ -23,7 +23,8 @@ Subcommands:
 import datetime, getpass, hashlib, json, re, sys, pathlib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-DESIGN = ROOT / "design"
+sys.path.insert(0, str(ROOT / "tools"))
+from pdd_paths import design_dir, design_files, source_of  # noqa: E402  (units: lib/*, examples/*)
 REPORT = ROOT / ".lake" / "pdd-report.json"
 
 def norm(s: str) -> str:
@@ -61,7 +62,7 @@ def spec_hash(r) -> str:
     return hashlib.sha256((norm(r["statement"]) + "\n" + norm(r["doc"]) + "\n" +
                            norm(r.get("deps", ""))).encode()).hexdigest()[:16]
 
-def approvals_path(doc): return DESIGN / f"{doc}.approvals.json"
+def approvals_path(doc): return design_dir(doc) / f"{doc}.approvals.json"
 
 def load_approvals(doc):
     p = approvals_path(doc)
@@ -107,7 +108,7 @@ def migrate(args) -> int:
 
 def reqs_index():
     out = {}
-    for rf in sorted(DESIGN.glob("*.reqs.md")):
+    for rf in design_files("*.reqs.md"):
         doc = rf.name.removesuffix(".reqs.md")
         for rid, f in parse_reqs(rf)[1].items():
             out[f"{doc}#{rid}"] = f
@@ -210,10 +211,10 @@ def main() -> int:
     report = load_report()
     errors, open_items, ok = [], [], []
     seen = set()
-    for rf in sorted(DESIGN.glob("*.reqs.md")):
+    for rf in design_files("*.reqs.md"):
         doc = rf.name.removesuffix(".reqs.md")
         meta, reqs = parse_reqs(rf)
-        src = ROOT / meta.get("source", f"design/{doc}.md")
+        src = source_of(doc, meta)
         if not src.exists():
             errors.append(f"{rf.name}: source {src} missing"); continue
         src_text = norm(src.read_text())

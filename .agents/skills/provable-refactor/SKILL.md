@@ -5,16 +5,16 @@ description: Refactor an existing (brownfield) TypeScript codebase so that its b
 # provable-refactor
 
 Goal: **prove the code itself.** Business decisions move into a *core* written in the pdd-ts
-subset (extracted by `tools/pdd extract`, proven like any `ts/<pkg>`); what remains (I/O, SQL
+subset (extracted by `tools/pdd extract`, proven like any `examples/<name>/ts/<pkg>`); what remains (I/O, SQL
 storage, UI, frameworks) is a thin, listed, trusted *shell* checked by conformance tests.
 Model-based verification (a hand-written model + model ≡ code tests) is the fallback for code
 not refactored yet, never the end state.
 
 ## Hard rules
 - **Behaviour first.** Before changing a function, pin its current behaviour with a
-  side-by-side test: old code and new core on random inputs, equal outputs (the findash harness
-  pattern, `findash-harness/`). Intended changes (bug fixes) are separate commits with their own
-  regression tests and a design-doc rule.
+  side-by-side test: old code and new core on random inputs, equal outputs (the findash refactor
+  did this; the pins are deleted once proofs cover the behaviour). Intended changes (bug fixes) are
+  separate commits with their own regression tests and a design-doc rule.
 - **The design doc leads.** Every rule the core will prove is a sentence in the project's design
   doc first (spec-writer skill), and specs go through the owner's approval like any other.
 - **Never hide a gap.** Anything still proven only about a model, tested instead of proven, or
@@ -33,7 +33,7 @@ not refactored yet, never the end state.
    provable if everything it calls is, so start from leaves (helpers, parsers, money math) and
    move up.
 3. **Create the core package** next to the code (e.g. `src/core/` or a workspace package) with
-   no imports from I/O, frameworks or the database; register it for extraction (`ts/<pkg>` or a
+   no imports from I/O, frameworks or the database; register it for extraction (an example's `ts/<pkg>`, possibly a symlink as in `examples/findash`, or a
    path given to `tools/pdd extract`). The shell imports the core; never the reverse.
 4. **Apply recipes** (references/recipes.md), one blocker kind at a time, each with its pinned
    behaviour test green. Re-run provability after each recipe; the `provable` share must grow.

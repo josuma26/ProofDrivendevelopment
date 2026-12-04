@@ -4,8 +4,8 @@
 //   node ts2lean.mjs <pkgDir> <LeanModule> [--conform N]
 //
 // Run from the repository root. Writes
-//   gen/Gen/TS/<Pkg>.lean          the extracted definitions (namespace ts.<pkg>)
-//   gen/Gen/TS/<Pkg>Testing.lean   random generators (derived Arbitrary) for falsify
+//   <unit>/Gen/TS/<Pkg>.lean        the extracted definitions (namespace ts.<pkg>)
+//   <unit>/Gen/TS/<Pkg>Testing.lean random generators (derived Arbitrary) for falsify
 //   .lake/ts-conform/<Pkg>.lean    with --conform N: N random cases per exported function, run in
 //                                  Node and checked in Lean with #guard (differential test of
 //                                  this translator: any mismatch is a translator bug)
@@ -42,7 +42,8 @@ const [pkgDir, leanModule, ...rest] = process.argv.slice(2);
 const conformN = rest.includes("--conform") ? +rest[rest.indexOf("--conform") + 1] : 0;
 const pkg = path.basename(path.resolve(pkgDir));
 const ns = `ts.${pkg}`;
-const TSROOT = path.resolve("ts");
+// the unit (lib/<name> or examples/<name>) whose ts/<pkg> this is: generated Lean goes to <unit>/Gen
+const UNIT = path.resolve(pkgDir, "..", "..");
 const camel = (s) => s.split("_").map((w) => w[0].toUpperCase() + w.slice(1)).join("");
 
 class Reject extends Error {}
@@ -72,8 +73,9 @@ if (diags.length) {
 const checker = program.getTypeChecker();
 /** ts package a source file belongs to (undefined for lib files). */
 const pkgOf = (sf) => {
-  const rel = path.relative(TSROOT, path.resolve(sf.fileName)).split(path.sep);
-  return rel.length >= 3 && rel[1] === "src" && !rel[0].startsWith("..") ? rel[0] : undefined;
+  const rel = path.relative(process.cwd(), path.resolve(sf.fileName));
+  const m = rel.match(/(?:^|\/)ts\/([A-Za-z0-9_]+)\/src\/[^/]+$/);
+  return m && !rel.startsWith("..") ? m[1] : undefined;
 };
 const sources = program.getSourceFiles().filter((s) => pkgOf(s));
 const own = (n) => pkgOf(n.getSourceFile()) === pkg;
@@ -1145,7 +1147,7 @@ ${ordered.map((d) => d.text).join("\n\n")}
 
 end ${ns}
 `;
-const genPath = path.join(process.cwd(), "gen", ...leanModule.split(".")) + ".lean";
+const genPath = path.join(UNIT, ...leanModule.split(".")) + ".lean";
 fs.mkdirSync(path.dirname(genPath), { recursive: true });
 fs.writeFileSync(genPath, lean);
 fs.writeFileSync(path.join(process.cwd(), ".lake", `ts-deps-${pkg}.json`), JSON.stringify(deps));
@@ -1218,7 +1220,7 @@ if (conformN > 0) {
   };
   // run the real TypeScript in Node: every ts/ source in the program, transpiled in place
   const tmp = fs.mkdtempSync(path.join(process.cwd(), ".lake", "pdd-ts-"));
-  const outOf = (f) => path.join(tmp, path.relative(TSROOT, path.resolve(f))).replace(/\.ts$/, ".mjs");
+  const outOf = (f) => path.join(tmp, path.relative(process.cwd(), path.resolve(f))).replace(/\.ts$/, ".mjs");
   for (const sf of sources) {
     let js = ts.transpileModule(sf.text, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText;
     js = js.replace(/(from\s+["'])(\.[^"']*?)(?:\.js|\.ts)?(["'])/g, "$1$2.mjs$3");

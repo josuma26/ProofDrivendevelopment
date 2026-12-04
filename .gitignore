@@ -1,9 +1,11 @@
 .lake/
-rust/*/target/
+*/*/rust/*/target/
+*/*/kotlin/*/target/
 *.llbc
 __pycache__/
 node_modules/
-kotlin/*/target/
-ts/findash_app/src
-sql/findash_app
-sql/findash_shared
+.DS_Store
+# finance-dashboard's code and SQL, linked in from that repo (see examples/findash/README.md)
+examples/findash/ts/findash_app/src
+examples/findash/sql/findash_app
+examples/findash/sql/findash_shared

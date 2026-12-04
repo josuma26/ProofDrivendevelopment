@@ -1,6 +1,6 @@
 ---
 name: spec-writer
-description: Turn a free-form English design doc (design/<x>.md) into extracted requirements (design/<x>.reqs.md), ambiguity questions (design/<x>.ambiguities.md), and Lean spec statements (spec/Spec/<X>.lean) for the proof-driven-development pipeline. Use when a design doc is added or edited, when `tools/pdd report` reports STALE/OUTDATED requirements, or when the user answers ambiguity questions.
+description: Turn a free-form English design doc (<example>/design/<x>.md) into extracted requirements (design/<x>.reqs.md), ambiguity questions (design/<x>.ambiguities.md), and Lean spec statements (<example>/Spec/<X>.lean) for the proof-driven-development pipeline. Use when a design doc is added or edited, when `tools/pdd report` reports STALE/OUTDATED requirements, or when the user answers ambiguity questions.
 ---
 # spec-writer
 
@@ -12,9 +12,12 @@ Read `references/formats.md` before writing any output file.
 
 ## Workflow
 
+Paths below are relative to the example the doc belongs to (`examples/<name>/` or `lib/<name>/`);
+a new example is a new directory there with a `design/` folder.
+
 1. **Read** `design/<x>.md` (free-form: prose, lists, Mermaid diagrams, tables — no required
    structure). Also read the existing `design/<x>.reqs.md`, `design/<x>.ambiguities.md`, and
-   `spec/Spec/<X>.lean` if present, and the Rust signatures in `gen/Gen/<X>.lean`.
+   `Spec/<X>.lean` if present, and the code's signatures in `Gen/<X>.lean`.
 2. **Extract requirements.** Walk the doc sentence by sentence and classify each normative
    statement:
    - `definition` — introduces a concept/model ("the factorial is the product …")
@@ -46,11 +49,11 @@ Read `references/formats.md` before writing any output file.
    Distinguish `ambiguous` (several meanings → ask) from `deferred` (meaning is clear but not
    provable with the current backend, e.g. wall-clock time → say so, don't ask), and from
    "discharged by types" (`status: informative`, statement says which Rust type guarantees it).
-5. **Write the Lean spec** (`spec/Spec/<X>.lean`) for every non-ambiguous `definition`/`behavior`
+5. **Write the Lean spec** (`Spec/<X>.lean`) for every non-ambiguous `definition`/`behavior`
    requirement: one `@[req "<x>#Rn"] def Rn : Prop := …` each. Rules:
    - statements only — no proofs, no `sorry`, no new axioms
    - state behaviors against an *abstract model* (Mathlib where possible) via
-     `PDD.Implements` / `PDD.ImplementsTotal` / `PDD.Equivalent` (see `spec/PDD/Refine.lean`)
+     `PDD.Implements` / `PDD.ImplementsTotal` / `PDD.Equivalent` (see `PDD/Refine.lean` at the repository root)
    - `definition` requirements: state a theorem connecting the model to the English
      definition (validates the model choice)
    - `assumption` requirements: a predicate `@[req "<x>#Rn"] def P : α → Prop` (approved like
@@ -77,7 +80,7 @@ Read `references/formats.md` before writing any output file.
    - avoid vacuity: prefer `r[t]? = some (f t)` over `∀ x, r[t]? = some x → …` unless a separate
      requirement pins the length; `tools/pdd falsify --all` reports `VACUOUS?` when all specs of a
      function also hold for a trivial result
-6. **Update** `source-hash` in reqs.md (`python3 tools/pdd_reqs.py hash design/<x>.md`).
+6. **Update** `source-hash` in reqs.md (`python3 tools/pdd_reqs.py hash <example>/design/<x>.md`).
 7. **Validate**: `lake build Spec` must succeed, then `tools/pdd report`. Fix any ✖ errors.
    Run `tools/pdd falsify <doc> --all`: `COUNTER` on an unapproved spec means the spec (or the
    code) is wrong — investigate before surfacing; report `UNTESTABLE`/`VACUOUS?` items to the user.

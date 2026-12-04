@@ -50,7 +50,7 @@ fallback that works for any language.
 
 **TypeScript: tier P via our own subset extractor `pdd-ts`**, following Thales' design (strict pure
 subset, shallow embedding into Lean), built on the TypeScript compiler API so it plugs into PDD
-like Charon/Aeneas do: generated `gen/Gen/TS/<Pkg>.lean`, spans, a throw-site list (the analogue of
+like Charon/Aeneas do: generated `<example>/Gen/TS/<Pkg>.lean`, spans, a throw-site list (the analogue of
 `panics`), a call graph for diagram conformance. Why our own rather than adopting Thales/LemmaScript
 now: both are tech previews whose output format changes monthly, and PDD needs control over the
 generated names and the coverage hooks. Revisit adopting lakatos once it stabilises (its JS

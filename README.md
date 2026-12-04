@@ -24,13 +24,13 @@ flowchart LR
   D["design/x.md<br/>(free-form English + diagrams)"] -->|spec-writer agent| R["x.reqs.md<br/>requirements, traced to quotes"]
   D -->|spec-writer agent| Q["x.ambiguities.md<br/>questions + candidate Lean"]
   Q -->|you answer, doc is edited| D
-  R --> S["spec/Spec/X.lean<br/>Lean statements + back-translation"]
-  C["rust/x (Rust code)"] -->|Charon + Aeneas| G["gen/Gen/X.lean<br/>functional model of the code"]
+  R --> S["Spec/X.lean<br/>Lean statements + back-translation"]
+  C["rust/x (Rust code)"] -->|Charon + Aeneas| G["Gen/X.lean<br/>functional model of the code"]
   S --> F{"tools/pdd falsify<br/>break it first"}
   G --> F
   F -->|counterexample| Q
   F -->|no counterexample| A{"tools/pdd review<br/>you approve"}
-  A --> P["proofs/Proofs/X.lean<br/>lean-prover agent"]
+  A --> P["Proofs/X.lean<br/>lean-prover agent"]
   P -->|lake build| K(["✔ approved & proven"])
 ```
 
@@ -55,11 +55,11 @@ decisions (D1–D9).
 
 ## A worked example
 
-The fixed-point matrix doc ([design/fixmat.md](design/fixmat.md)) says:
+The fixed-point matrix doc ([design/fixmat.md](examples/linear_algebra/design/fixmat.md)) says:
 
 > **mul**: … Each entry is computed exactly and rounded **once** to the fixed-point grid (rounding down).
 
-The spec-writer turns that into requirement **R11** in [design/fixmat.reqs.md](design/fixmat.reqs.md),
+The spec-writer turns that into requirement **R11** in [design/fixmat.reqs.md](examples/linear_algebra/design/fixmat.reqs.md),
 with the quote attached, and into a Lean statement against Mathlib's matrices over ℚ:
 
 ```lean
@@ -78,29 +78,52 @@ def R11 : Prop :=
 You review the quote, the restated requirement, the English back-translation (the docstring)
 and the Lean side by side (`tools/pdd review`), then approve. The prover writes
 `theorem Spec.Fixmat.R11_proof : Spec.Fixmat.R11` against the code extracted from
-[rust/fixmat](rust/fixmat/src/lib.rs). If the doc or the spec changes, the approval and the proof
+[rust/fixmat](examples/linear_algebra/rust/fixmat/src/lib.rs). If the doc or the spec changes, the approval and the proof
 status are invalidated automatically.
 
 The same doc also claimed "multiplication is associative". Falsification found
 `A = 3·2⁻¹⁶, B = 0.5, C = 2.0`: `(A·B)·C` gives `2·2⁻¹⁶` but `A·(B·C)` gives `3·2⁻¹⁶`. That
-went back to the author as a question ([design/fixmat.ambiguities.md](design/fixmat.ambiguities.md))
+went back to the author as a question ([design/fixmat.ambiguities.md](examples/linear_algebra/design/fixmat.ambiguities.md))
 instead of becoming an impossible proof obligation.
 
 ## Repository layout
 
+The repository is the framework plus examples. Each example is self-contained: its design, its
+code, its specs and its proofs live in one directory, so it can be read, copied or referenced on
+its own.
+
 ```
-design/        English design docs (source of truth) + derived files per doc:
-               <x>.reqs.md (requirements), <x>.ambiguities.md (questions),
-               <x>.approvals.json (your approvals; written only by tools/pdd)
-spec/PDD/      the PDD Lean framework (see below)
-spec/Spec/     generated specs: one @[req]-tagged Lean statement per requirement
-rust/          Rust crates under verification
-gen/Gen/       Aeneas output: functional Lean model of each crate (generated, never edited)
-proofs/        proofs of the approved specs
-tools/         the `pdd` CLI (bash + Python)
-.agents/skills spec-writer and lean-prover agent skills (also linked as .claude/skills)
-notes/         lessons learned, experiment results, Aeneas limitations, concurrency survey
+PDD/           the PDD Lean framework (see below)
+tools/         the `pdd` CLI (bash + Python) and the translators (pdd-ts, pdd-sql)
+lib/prelude/   the TypeScript prelude (dates, effects), shaped like an example
+examples/<x>/  one example:
+  design/        English design docs (source of truth) + derived files per doc:
+                 <d>.reqs.md (requirements), <d>.ambiguities.md (questions),
+                 <d>.approvals.json (your approvals; written only by tools/pdd)
+  rust/ ts/ sql/ kotlin/   the code under verification, one directory per crate/package/database
+  Gen/           extracted code: functional Lean model of each crate/package (generated, never edited)
+  Spec/          specs: one @[req]-tagged Lean statement per requirement
+  Proofs/        proofs of the approved specs
+.agents/skills spec-writer, lean-prover and provable-refactor agent skills (also .claude/skills)
+notes/         lessons learned, experiment results, Aeneas limitations, verification gaps
 ```
+
+Lean module names do not mention the example (`Spec.Factorial`, `Gen.TS.Ledger`, `Proofs.Rover`):
+`tools/pdd` generates one Lake library per example (the `units` block of `lakefile.lean`) and the
+modules `Spec`, `Gen`, `Proofs` that import them all. A new example needs no registration.
+
+| Example | Shows |
+|---|---|
+| `examples/factorial` | the smallest end-to-end run: Rust, spec, proof |
+| `examples/binary_search` | an assumption (sorted input) stated in the design and carried by the spec |
+| `examples/dijkstra` | the same algorithm from a vague, a medium and a precise design doc |
+| `examples/linear_algebra` | fixed-point matrices (`fixmat`): rounding, a refuted associativity claim |
+| `examples/robot` | a rover with a verified command link (`cmdlink`), diagrams, a thread runtime tested with loom/shuttle/miri |
+| `examples/philosophers` | liveness and deadlock freedom over a labelled transition system |
+| `examples/ledger`, `budget`, `store` | TypeScript (pdd-ts); the ledger also has a Kotlin port checked by conformance; the store is a database layer over PDD.DB |
+| `examples/regexdemo` | regular expressions in the TypeScript subset |
+| `examples/ts_features` | pdd-ts language features, each checked Node ≡ Lean |
+| `examples/findash` | a real app (finance-dashboard): its core TypeScript, its SQL and its multi-user isolation, proven; the app's code is linked in (see its README) |
 
 ## Getting started
 
@@ -128,7 +151,7 @@ tools/pdd check         # extract all crates, build everything, print the covera
 | `tools/pdd diagrams [doc] [--code]` | extract Mermaid diagrams and check them (undefined components, unlabeled edges, conflicts, closed-world reading); `--code` checks the Rust call graph against the component diagram |
 | `tools/pdd reject doc#Rn "why"` / `approve … --by --note` | record review decisions, including delegated reviews |
 | `tools/pdd conform [module…]` | tier C for JVM code: vectors generated by the Lean model, replayed by the module's JUnit test |
-| `tools/pdd impact <doc>` | after editing a doc: which sentences changed, which requirements must be re-derived, which Lean dependents to re-check, which new sentences need extracting; writes the work order `design/<doc>.changes.md` |
+| `tools/pdd impact <doc>` | after editing a doc: which sentences changed, which requirements must be re-derived, which Lean dependents to re-check, which new sentences need extracting; writes the work order `<example>/design/<doc>.changes.md` |
 | `tools/pdd propagate <doc> [--done]` | after re-derivation: **containment** (no approved spec outside the predicted set changed), falsify what changed, list broken proofs and specs to review |
 | `tools/pdd watch [doc…] [--agent CMD]` | re-run `impact` on every save; with `--agent`, hand the work order to an agent and then run `propagate` |
 | `tools/pdd migrate` | upgrade approvals to the dependency-aware hash (approvals cover the definitions a statement uses) |
@@ -154,7 +177,7 @@ Proof errors are a poor way to learn that the code or the spec is wrong. Before 
 Outcomes: `PASS`, `PASS*` (edge phase inconclusive), `COUNTER` (with the counterexample),
 `DIVERGE?`, `VACUOUS?`, `UNTESTABLE`.
 
-## The PDD Lean framework (`spec/PDD/`)
+## The PDD Lean framework (`PDD/`)
 
 | Module | Provides |
 |---|---|
@@ -192,10 +215,10 @@ approve its specs, start a session in the repo, and ask it to use the lean-prove
 
 | Language | Tier | How |
 |---|---|---|
-| Rust | **P** (proved) | Charon + Aeneas extract safe Rust to Lean (`rust/<crate>`) |
-| TypeScript | **P** (proved) | `tools/pdd-ts`: a strict, pure subset translated to plain Lean functions (`ts/<pkg>`): bigint = ℤ exactly (no `number`), imports between packages, `T \| undefined` = `Option` (narrowing ↦ `match`), `for…of` accumulator loops ↦ `foldl`, division only where the divisor is visibly nonzero, generics; no throw/recursion. Every extraction is differentially checked against Node |
+| Rust | **P** (proved) | Charon + Aeneas extract safe Rust to Lean (`<example>/rust/<crate>`) |
+| TypeScript | **P** (proved) | `tools/pdd-ts`: a strict, pure subset translated to plain Lean functions (`<example>/ts/<pkg>`): bigint = ℤ exactly (no `number`), imports between packages, `T \| undefined` = `Option` (narrowing ↦ `match`), `for…of` accumulator loops ↦ `foldl`, division only where the divisor is visibly nonzero, generics; no throw/recursion. Every extraction is differentially checked against Node |
 | SQL (any host language) | **P** (proved) | `tools/pdd sql`: a SQLite subset with a semantics in Lean (`PDD.SQL`, checked against SQLite on random databases); generic lemmas (`PDD.SQLLemmas`); typed query ports generated in Lean, plus language bindings (TypeScript: `bind-ts.mjs`) |
-| Kotlin / Java | **C** (conformance) | the Lean model generates vectors, a JUnit test replays them (`kotlin/<module>`, `tools/pdd conform`) |
+| Kotlin / Java | **C** (conformance) | the Lean model generates vectors, a JUnit test replays them (`<example>/kotlin/<module>`, `tools/pdd conform`) |
 
 Effects are shared too: `PDD.Eff` (a state/error monad, ports, `Ok` triples, `bind` and loop-invariant
 rules) is what every language's effectful code is translated into; only the translation is
@@ -216,7 +239,7 @@ What a "✔ approved & proven" requirement means, and what it relies on:
 - **The Lean kernel and Mathlib**; no other axioms are allowed in proofs.
 - **Fairness assumptions** of liveness requirements are approved as separate `assumption`
   requirements; the scheduler (OS, runtime) must actually provide them.
-- **Thread runtimes** (`rust/rover_rt`, marked `NOEXTRACT`) are outside Aeneas' subset. They are
+- **Thread runtimes** (`examples/robot/rust/rover_rt`, marked `NOEXTRACT`) are outside Aeneas' subset. They are
   small, and tested rather than proven: `tools/pdd runtime-test` runs loom (all interleavings of
   the mutex-protected queue), shuttle (random and PCT schedules, including the E-stop), a
   lost-E-stop mutant that the tests must catch, and Miri for data races/UB. loom itself reports

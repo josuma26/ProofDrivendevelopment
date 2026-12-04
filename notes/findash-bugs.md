@@ -1,7 +1,7 @@
 # maxly/finance-dashboard @ c972b68 — bugs found with PDD
 
 **Update 2026-12-02:** all 8 fixed on branch `pdd/design-and-fixes` (b583405) with regression tests
-(`test/fixes.test.ts`); the rules are proven on a model of the fixed code (`proofs/Proofs/Findash.lean`)
+(`test/fixes.test.ts`); the rules are proven on a model of the fixed code (`examples/findash/Proofs/Findash.lean`)
 and the harness passes 15/15 on that branch. Gaps: `notes/verification-gaps.md`.
 
 Status: 2026-12-02. Design: `design/findash.md` (revised with the owner: server-side multi-user
@@ -9,7 +9,7 @@ service, Coinbase via its API). Method, per suspected bug:
 
 1. **Model** of the *current* code in the pdd-ts subset (`ts/findash/src/findash.ts`, whole cents),
    extracted to Lean (`Gen.TS.Findash`; Node ≡ Lean on 480 random cases).
-2. **Intended rule** as a Lean requirement (`spec/Spec/Findash.lean`); `tools/pdd falsify findash`
+2. **Intended rule** as a Lean requirement (`examples/findash/Spec/Findash.lean`); `tools/pdd falsify findash`
    finds a counterexample on the model. Two control requirements (Q2ok, Q10ok) PASS, so the
    model is not rigged to fail.
 3. **Replay on the real code** (`findash-harness/bugs.test.ts`, the repo's own TypeScript and
