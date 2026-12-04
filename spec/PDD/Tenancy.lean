@@ -856,6 +856,82 @@ theorem where_owned (sch : List TableSchema) (uc : String) (u : Value) (ps : Par
   rw [lookup_bind _ _ _ _ (hasOwner_mem hown)] at this
   simp [owned, this, hps]
 
+theorem any_congr_mem {α : Type} (l : List α) (f g : α → Bool) (h : ∀ x ∈ l, f x = g x) : l.any f = l.any g := by
+  induction l with
+  | nil => rfl
+  | cons x l ih => simp only [List.any_cons, h x List.mem_cons_self, ih (fun y hy => h y (List.mem_cons_of_mem _ hy))]
+
+/-- After a cascade on the user's own data, every row left is the user's. -/
+theorem restrict_cascade_owned (sch : List TableSchema) (uc : String) (u : Value) (n : Nat) (db : DB) (t : String)
+    (gone : List Row) (x : String) :
+    ∀ r ∈ rowsOf (cascade sch n (restrict sch uc u db) t gone) x, owned sch uc u x r = true := by
+  intro r hr
+  have := (cascade_shrinks sch n (restrict sch uc u db) t gone x).subset hr
+  rw [rowsOf_restrict] at this
+  exact (List.mem_filter.mp this).2
+
+theorem mine_of_all_owned (sch : List TableSchema) (uc : String) (u : Value) (d : DB) (x : String)
+    (h : ∀ r ∈ rowsOf d x, owned sch uc u x r = true) : mine sch uc u d x = rowsOf d x := by
+  unfold mine; exact List.filter_eq_self.mpr h
+
+/-- The foreign-key check of a scoped DELETE gives the same answer on the user's own data. -/
+theorem orphans_restrict (sch : List TableSchema) (uc : String) (u : Value) (hT : tenantSchema sch uc = true)
+    (db : DB) (t : String) (gone : List Row) (hg : ∀ g ∈ gone, owned sch uc u t g = true) :
+    orphans sch db (cascade sch (sch.length + 1) db t gone) =
+      orphans sch (restrict sch uc u db) (cascade sch (sch.length + 1) (restrict sch uc u db) t gone) := by
+  set D1 := cascade sch (sch.length + 1) db t gone
+  set D2 := cascade sch (sch.length + 1) (restrict sch uc u db) t gone
+  have hm := (cascade_mine sch uc u hT (sch.length + 1) db (restrict sch uc u db) t gone hg
+    (names_restrict sch uc u db).symm (fun t' => (mine_restrict sch uc u db t').symm)).2
+  have h2own := restrict_cascade_owned sch uc u (sch.length + 1) db t gone
+  have hth := cascade_theirs sch uc u hT (sch.length + 1) db t gone hg
+  -- the rows a delete removed: the same list on both sides, all the user's
+  have hrem : ∀ R, (rowsOf db R).filter (fun p => !(rowsOf D1 R).contains p) =
+      (rowsOf (restrict sch uc u db) R).filter (fun p => !(rowsOf D2 R).contains p) := by
+    intro R
+    rw [rowsOf_restrict, List.filter_filter]
+    apply List.filter_congr
+    intro p hp
+    cases ho : owned sch uc u R p
+    · -- someone else's row stays: it was not removed
+      have : p ∈ theirs sch uc u db R := List.mem_filter.mpr ⟨hp, by simp [ho]⟩
+      rw [← hth R] at this
+      have hin := (List.mem_filter.mp this).1
+      simp [ho]
+      exact hin
+    · have h1 : p ∈ rowsOf D1 R ↔ p ∈ mine sch uc u D1 R := by simp [mine, List.mem_filter, ho]
+      have h2 : p ∈ rowsOf D2 R ↔ p ∈ mine sch uc u D2 R := by
+        rw [mine_of_all_owned sch uc u D2 R (h2own R)]
+      have e : p ∈ rowsOf D1 R ↔ p ∈ rowsOf D2 R := by rw [h1, h2, hm R]
+      simp [ho, e]
+  unfold orphans
+  apply any_congr_mem
+  intro c hc
+  apply any_congr_mem
+  intro fk hfk
+  rw [hrem fk.refTable]
+  congr 1
+  -- the rows that point at removed rows are the user's
+  set rem := (rowsOf (restrict sch uc u db) fk.refTable).filter (fun p => !(rowsOf D2 fk.refTable).contains p)
+  have hremown : ∀ p ∈ rem, owned sch uc u fk.refTable p = true := by
+    intro p hp
+    have := (List.mem_filter.mp hp).1
+    rw [rowsOf_restrict] at this
+    exact (List.mem_filter.mp this).2
+  have hP : ∀ r, ((!(keyOf c fk.cols r).contains .null) &&
+      rem.any (fun p => keyOf (schemaOf sch fk.refTable) fk.refCols p == keyOf c fk.cols r)) = true →
+      owned sch uc u c.name r = true := by
+    intro r hr
+    simp only [Bool.and_eq_true] at hr
+    apply child_owned sch uc u hT fk.refTable rem hremown c hc fk hfk r
+    obtain ⟨p, hp, he⟩ := List.any_eq_true.mp hr.2
+    exact List.contains_iff_mem.mpr (List.mem_map.mpr ⟨p, hp, by simpa using he⟩)
+  rw [← any_filter_of (rowsOf D1 c.name) (owned sch uc u c.name) _ hP,
+    ← any_filter_of (rowsOf D2 c.name) (owned sch uc u c.name) _ hP]
+  have := hm c.name
+  unfold mine at this
+  rw [this]
+
 /-- **No oracle on DELETE.** A scoped DELETE (with its cascades) leaves the user seeing the same
 rows as it would on the user's own data alone. -/
 theorem delete_isolated (sch : List TableSchema) (uc : String) (u : Value) (ps : Params)
@@ -871,9 +947,14 @@ theorem delete_isolated (sch : List TableSchema) (uc : String) (u : Value) (ps :
     cases h : (w.map (holds ps (bind (schemaOf sch t) t r))).getD true
     · simp
     · simp [where_owned sch uc u ps hps t w hown hw r h]
-  simp only [exec, pure, Except.pure, hgone]
-  exact cascade_mine sch uc u hT _ _ _ _ _ (fun g hg => where_owned sch uc u ps hps t w hown hw g (List.mem_filter.mp hg).2)
-    (names_restrict sch uc u db).symm (fun t' => (mine_restrict sch uc u db t').symm)
+  have hgo : ∀ g ∈ (rowsOf db t).filter (fun r => (w.map (holds ps (bind (schemaOf sch t) t r))).getD true),
+      owned sch uc u t g = true := fun g hg => where_owned sch uc u ps hps t w hown hw g (List.mem_filter.mp hg).2
+  simp only [exec, hgone]
+  rw [← orphans_restrict sch uc u hT db t _ hgo]
+  split
+  · rfl
+  · exact cascade_mine sch uc u hT _ _ _ _ _ hgo (names_restrict sch uc u db).symm
+      (fun t' => (mine_restrict sch uc u db t').symm)
 
 /-! ## Other users' rows never change -/
 

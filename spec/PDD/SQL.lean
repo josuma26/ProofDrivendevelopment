@@ -350,6 +350,17 @@ def upsertRow (sch : List TableSchema) (ps : Params) (t : String) (old r : Row) 
   (schemaOf sch t).cols.map fun c => match sets.find? (·.1 == c.name) with
     | some (_, e) => eval ps [env] env e | none => getCol (schemaOf sch t) old c.name
 
+/-- After a delete (db → db'), some remaining row still points, through a foreign key without ON
+DELETE CASCADE, at a row the delete removed: SQLite refuses such a delete. (Only rows that pointed
+at removed rows are checked, as in SQLite.) -/
+def orphans (sch : List TableSchema) (db db' : DB) : Bool :=
+  sch.any fun c => c.fks.any fun fk =>
+    !fk.cascade &&
+    let ps := schemaOf sch fk.refTable
+    let removed := (rowsOf db fk.refTable).filter fun p => !(rowsOf db' fk.refTable).contains p
+    (rowsOf db' c.name).any fun r =>
+      !(keyOf c fk.cols r).contains .null && removed.any fun p => keyOf ps fk.refCols p == keyOf c fk.cols r
+
 def exec (sch : List TableSchema) (db : DB) (ps : Params) : Stmt → Except String DB
   | .insert t cols vals conflict => do
     let s := schemaOf sch t
@@ -379,7 +390,8 @@ def exec (sch : List TableSchema) (db : DB) (ps : Params) : Stmt → Except Stri
   | .delete t w =>
     let s := schemaOf sch t
     let gone := (rowsOf db t).filter fun r => (w.map (holds ps (bind s t r))).getD true
-    pure (cascade sch (sch.length + 1) db t gone)
+    let db' := cascade sch (sch.length + 1) db t gone
+    if orphans sch db db' then throw "FOREIGN KEY constraint failed" else pure db'
 
 /-! ## Typed rows (what language bindings see): decoding a result value -/
 

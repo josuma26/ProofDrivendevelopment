@@ -216,26 +216,20 @@ def HasTxns (s : DB) : Prop := "transactions" ∈ s.map Prod.fst
 
 theorem hsT : schemaOf schema "transactions" = table_transactions := rfl
 
-theorem cascade_overrides_keeps (sch : List TableSchema) (hs : sch = schema) (fuel : Nat) (db : DB) (g : List Row) :
-    rowsOf (cascade sch fuel db "txn_overrides" g) "transactions" = rowsOf db "transactions" := by
-  subst hs
-  cases fuel with
-  | zero => rfl
-  | succ n =>
-    simp only [cascade, schema, List.foldl, table_accounts, table_transactions, table_txn_overrides]
-    simp
-    exact rowsOf_setRows_other _ _ (by decide)
-
 theorem cascade_txn_rows (fuel : Nat) (db : DB) (gone : List Row) (h : HasTxns db) :
     rowsOf (cascade schema (fuel + 1) db "transactions" gone) "transactions" =
       (rowsOf db "transactions").filter (fun r => !gone.contains r) := by
-  simp only [cascade, schema, List.foldl, table_accounts, table_transactions, table_txn_overrides]
-  simp
-  split
-  · exact rowsOf_setRows_mem _ _ _ h
-  · rw [cascade_overrides_keeps]
-    · exact rowsOf_setRows_mem _ _ _ h
-    · rfl
+  apply rowsOf_cascade_self schema fuel db _ gone h
+  -- transactions' cascading children (edits, tags) have no children of their own
+  intro c hc fk hfk h1 h2
+  cases fuel with
+  | zero => simp [touched]
+  | succ n =>
+    simp only [schema, List.mem_cons, List.not_mem_nil, or_false] at hc
+    rcases hc with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+      simp_all [touched, schema, table_accounts, table_snapshots, table_balances, table_holdings,
+        table_transactions, table_plaid_items, table_txn_overrides, table_txn_rules, table_txn_tags, table_budgets,
+        table_recurring_ignored, table_advisor_reviews, table_pay_profile, table_parked_edits]
 
 theorem getCol_id_ne_nil {r : Row} {x : String} (h : getCol table_transactions r "id" = .text x) : r ≠ [] := by
   rintro rfl; simp [getCol] at h
@@ -255,7 +249,7 @@ theorem deleteTxn_step {s s' : DB} {u y : String} (h : deleteTxn_t s u y = .ok s
   refine ⟨by unfold HasTxns; rw [cascade_names]; exact hT, ?_⟩
   rintro x hxy ⟨r, hr, hid, huid⟩
   refine ⟨r, ?_, hid, huid⟩
-  rw [show schema.length + 1 = 3 + 1 from rfl, cascade_txn_rows _ _ _ hT]
+  rw [show schema.length + 1 = 14 + 1 from rfl, cascade_txn_rows _ _ _ hT]
   refine List.mem_filter.mpr ⟨hr, ?_⟩
   rw [Bool.not_eq_true', Bool.eq_false_iff]
   intro hc

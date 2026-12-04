@@ -88,10 +88,19 @@ theorem exec_update_eq {sch : List TableSchema} {db db' : DB} {ps : Params} {t :
   · obtain ⟨_, h3, _⟩ := except_ok_bind h2; cases h3
   · simpa [pure, Except.pure] using h2.symm
 
+/-- A successful DELETE is its cascade. -/
+theorem exec_delete_eq {sch : List TableSchema} {db db' : DB} {ps : Params} {t : String} {w : Option Ex}
+    (h : exec sch db ps (.delete t w) = .ok db') :
+    db' = cascade sch (sch.length + 1) db t
+      ((rowsOf db t).filter fun r => (w.map (holds ps (bind (schemaOf sch t) t r))).getD true) := by
+  simp only [exec] at h
+  split at h
+  · cases h
+  · simpa [pure, Except.pure] using h.symm
+
 theorem exec_delete_shrinks {sch : List TableSchema} {db db' : DB} {ps : Params} {t : String}
     {w : Option Ex} (h : exec sch db ps (.delete t w) = .ok db') : Shrinks db' db := by
-  simp only [exec, pure, Except.pure, Except.ok.injEq] at h
-  subst h
+  rw [exec_delete_eq h]
   exact cascade_shrinks _ _ _ _ _
 
 /-! ## INSERT and upserts -/
@@ -351,12 +360,7 @@ theorem cascade_names (sch : List TableSchema) : ∀ fuel db t gone,
       · exact ih _ _ _
     · rfl
 
-/-- A successful DELETE is its cascade. -/
-theorem exec_delete_eq {sch : List TableSchema} {db db' : DB} {ps : Params} {t : String} {w : Option Ex}
-    (h : exec sch db ps (.delete t w) = .ok db') :
-    db' = cascade sch (sch.length + 1) db t
-      ((rowsOf db t).filter fun r => (w.map (holds ps (bind (schemaOf sch t) t r))).getD true) := by
-  simp only [exec, pure, Except.pure, Except.ok.injEq] at h; exact h.symm
+
 
 /-- A row that clashes with `r` is a row of the table with the same key values as `r` on the
 primary key or a UNIQUE column set. -/
@@ -368,5 +372,70 @@ theorem mem_clashes {s : TableSchema} {rs : List Row} {r old : Row} (h : old ∈
   · cases hin
   · simp only [List.mem_filter, beq_iff_eq] at hin
     exact ⟨hin.1, cols, hc, hin.2⟩
+
+/-! ## Which tables a cascade can change -/
+
+/-- The tables a delete from `t` can change, following ON DELETE CASCADE foreign keys (`fuel` deep). -/
+def touched (sch : List TableSchema) : Nat → String → List String
+  | 0, _ => []
+  | fuel + 1, t => t :: sch.flatMap fun c =>
+      (c.fks.filter fun fk => fk.refTable == t && fk.cascade).flatMap fun _ => touched sch fuel c.name
+
+theorem foldl_preserve {α β : Type} (P : β → Prop) (f : β → α → β) (xs : List α)
+    (h : ∀ b x, x ∈ xs → P b → P (f b x)) : ∀ b, P b → P (xs.foldl f b) := by
+  induction xs with
+  | nil => intro b hb; exact hb
+  | cons x xs ih =>
+    intro b hb
+    exact ih (fun b y hy => h b y (List.mem_cons_of_mem _ hy)) _ (h b x List.mem_cons_self hb)
+
+/-- A cascade leaves every table it can't reach as it was. -/
+theorem rowsOf_cascade_untouched (sch : List TableSchema) :
+    ∀ fuel db t gone x, x ∉ touched sch fuel t → rowsOf (cascade sch fuel db t gone) x = rowsOf db x := by
+  intro fuel
+  induction fuel with
+  | zero => intros; rfl
+  | succ n ih =>
+    intro db t gone x hx
+    simp only [touched, List.mem_cons, not_or, List.mem_flatMap, not_exists, not_and, List.mem_filter,
+      Bool.and_eq_true, beq_iff_eq] at hx
+    obtain ⟨hxt, hrest⟩ := hx
+    simp only [cascade]
+    apply foldl_preserve (fun d => rowsOf d x = rowsOf db x)
+    · intro d c hc hd
+      apply foldl_preserve (fun d => rowsOf d x = rowsOf db x)
+      · intro e fk hfk he
+        split
+        · split
+          · exact he
+          · rename_i hcond _
+            simp only [Bool.and_eq_true, beq_iff_eq] at hcond
+            rw [ih _ _ _ x (hrest c hc fk ⟨hfk, hcond.1, hcond.2⟩)]
+            exact he
+        · exact he
+      · exact hd
+    · exact rowsOf_setRows_other _ _ hxt
+
+/-- A cascade from `t` that can't come back to `t` leaves exactly the rows not deleted. -/
+theorem rowsOf_cascade_self (sch : List TableSchema) (fuel : Nat) (db : DB) (t : String) (gone : List Row)
+    (hmem : t ∈ db.map Prod.fst)
+    (hacyclic : ∀ c ∈ sch, ∀ fk ∈ c.fks, fk.refTable = t → fk.cascade = true → t ∉ touched sch fuel c.name) :
+    rowsOf (cascade sch (fuel + 1) db t gone) t = (rowsOf db t).filter (fun r => !gone.contains r) := by
+  simp only [cascade]
+  set d0 := setRows db t ((rowsOf db t).filter (fun r => !gone.contains r))
+  have h0 : rowsOf d0 t = (rowsOf db t).filter (fun r => !gone.contains r) := rowsOf_setRows_mem _ _ _ hmem
+  rw [← h0]
+  apply foldl_preserve (fun d => rowsOf d t = rowsOf d0 t) _ _ _ _ rfl
+  intro d c hc hd
+  apply foldl_preserve (fun d => rowsOf d t = rowsOf d0 t) _ _ _ _ hd
+  intro e fk hfk he
+  split
+  · split
+    · exact he
+    · rename_i hcond _
+      simp only [Bool.and_eq_true, beq_iff_eq] at hcond
+      rw [rowsOf_cascade_untouched sch fuel _ _ _ t (hacyclic c hc fk hfk hcond.1 hcond.2)]
+      exact he
+  · exact he
 
 end PDD.SQL
