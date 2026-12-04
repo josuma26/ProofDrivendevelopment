@@ -40,6 +40,8 @@ deriving instance Arbitrary for LoginPlan
 instance : Shrinkable LoginPlan := ⟨fun _ => []⟩
 deriving instance Arbitrary for LoginResult
 instance : Shrinkable LoginResult := ⟨fun _ => []⟩
+deriving instance Arbitrary for BalanceRow
+instance : Shrinkable BalanceRow := ⟨fun _ => []⟩
 deriving instance Arbitrary for LinkedAccount
 instance : Shrinkable LinkedAccount := ⟨fun _ => []⟩
 deriving instance Arbitrary for HistBalance
@@ -92,10 +94,50 @@ deriving instance Arbitrary for Override
 instance : Shrinkable Override := ⟨fun _ => []⟩
 deriving instance Arbitrary for RuleResult
 instance : Shrinkable RuleResult := ⟨fun _ => []⟩
+deriving instance Arbitrary for TxnTag
+instance : Shrinkable TxnTag := ⟨fun _ => []⟩
+deriving instance Arbitrary for TagTotal
+instance : Shrinkable TagTotal := ⟨fun _ => []⟩
 deriving instance Arbitrary for sql.findash_app.knownAccounts_Row
 instance : Shrinkable sql.findash_app.knownAccounts_Row := ⟨fun _ => []⟩
+deriving instance Arbitrary for sql.findash_app.allAccounts_Row
+instance : Shrinkable sql.findash_app.allAccounts_Row := ⟨fun _ => []⟩
+deriving instance Arbitrary for sql.findash_app.nextSnapshotId_Row
+instance : Shrinkable sql.findash_app.nextSnapshotId_Row := ⟨fun _ => []⟩
+deriving instance Arbitrary for sql.findash_app.allSnapshots_Row
+instance : Shrinkable sql.findash_app.allSnapshots_Row := ⟨fun _ => []⟩
+deriving instance Arbitrary for sql.findash_app.allBalances_Row
+instance : Shrinkable sql.findash_app.allBalances_Row := ⟨fun _ => []⟩
+deriving instance Arbitrary for sql.findash_app.allHoldings_Row
+instance : Shrinkable sql.findash_app.allHoldings_Row := ⟨fun _ => []⟩
+deriving instance Arbitrary for sql.findash_app.allTxns_Row
+instance : Shrinkable sql.findash_app.allTxns_Row := ⟨fun _ => []⟩
+deriving instance Arbitrary for sql.findash_app.txnView_Row
+instance : Shrinkable sql.findash_app.txnView_Row := ⟨fun _ => []⟩
 deriving instance Arbitrary for sql.findash_app.shownAmount_Row
 instance : Shrinkable sql.findash_app.shownAmount_Row := ⟨fun _ => []⟩
 deriving instance Arbitrary for sql.findash_app.periodTxns_Row
 instance : Shrinkable sql.findash_app.periodTxns_Row := ⟨fun _ => []⟩
+deriving instance Arbitrary for sql.findash_app.allOverrides_Row
+instance : Shrinkable sql.findash_app.allOverrides_Row := ⟨fun _ => []⟩
+deriving instance Arbitrary for sql.findash_app.allTags_Row
+instance : Shrinkable sql.findash_app.allTags_Row := ⟨fun _ => []⟩
+deriving instance Arbitrary for sql.findash_app.allParked_Row
+instance : Shrinkable sql.findash_app.allParked_Row := ⟨fun _ => []⟩
+deriving instance Arbitrary for sql.findash_app.allRules_Row
+instance : Shrinkable sql.findash_app.allRules_Row := ⟨fun _ => []⟩
+deriving instance Arbitrary for sql.findash_app.nextRuleId_Row
+instance : Shrinkable sql.findash_app.nextRuleId_Row := ⟨fun _ => []⟩
+deriving instance Arbitrary for sql.findash_app.allBudgets_Row
+instance : Shrinkable sql.findash_app.allBudgets_Row := ⟨fun _ => []⟩
+deriving instance Arbitrary for sql.findash_app.ignoredRecurring_Row
+instance : Shrinkable sql.findash_app.ignoredRecurring_Row := ⟨fun _ => []⟩
+deriving instance Arbitrary for sql.findash_app.payProfile_Row
+instance : Shrinkable sql.findash_app.payProfile_Row := ⟨fun _ => []⟩
+deriving instance Arbitrary for sql.findash_app.latestReview_Row
+instance : Shrinkable sql.findash_app.latestReview_Row := ⟨fun _ => []⟩
+deriving instance Arbitrary for sql.findash_app.nextReviewId_Row
+instance : Shrinkable sql.findash_app.nextReviewId_Row := ⟨fun _ => []⟩
+deriving instance Arbitrary for sql.findash_app.allItems_Row
+instance : Shrinkable sql.findash_app.allItems_Row := ⟨fun _ => []⟩
 end ts.findash_app

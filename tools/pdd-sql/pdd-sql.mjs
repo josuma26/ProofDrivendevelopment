@@ -388,7 +388,9 @@ function parseQuery(src, tables) {
     lean = `Stmt.delete ${JSON.stringify(table)} ${w ? `(some ${w.e})` : "none"}`;
   } else no("only SELECT, INSERT, UPDATE, DELETE");
   // a parameter written :name? may be NULL (Option in Lean, T | undefined in bindings)
-  return { kind, lean, params: [...q.params].map(([n, ty]) => [n, ty ?? "text", q.optParams.has(n)]), orderBy, cols: outCols };
+  // parameters in order of appearance, except :user (the tenant) always first
+  const params = [...q.params].sort(([a], [b]) => (a === "user" ? -1 : b === "user" ? 1 : 0));
+  return { kind, lean, params: params.map(([n, ty]) => [n, ty ?? "text", q.optParams.has(n)]), orderBy, cols: outCols };
 }
 
 // ── main ──────────────────────────────────────────────────────────────────────────────────────
@@ -400,7 +402,8 @@ const errors = [];
 try { tables = parseSchema(schemaSrc); } catch (e) { if (e instanceof SqlReject) { console.error(`✖ schema.sql: ${e.message}`); process.exit(1); } throw e; }
 for (const m of querySrc.split(/^--\s*name:\s*/m).slice(1)) {
   const name = m.match(/^(\w+)/)[1];
-  const text = m.slice(name.length).trim();
+  // whole-line comments (section headers, notes) are not part of the statement SQLite runs
+  const text = m.slice(name.length).split("\n").filter((l) => !/^\s*--/.test(l)).join("\n").trim();
   // what SQLite runs: `:name?` (nullable parameter) is plain `:name` there
   const sql = text.replace(/([:@$][A-Za-z_]\w*)\?/g, "$1");
   try { queries.push({ name, sql, ...parseQuery(text, tables) }); }

@@ -147,6 +147,14 @@ structure LoginResult where
   error : (Option String)
   deriving DecidableEq, Repr, Inhabited, Hashable
 
+/-- ts/findash_app/src/balances.ts:6:1 -/
+structure BalanceRow where
+  snapshotId : Int
+  accountId : String
+  cents : Int
+  takenAt : String
+  deriving DecidableEq, Repr, Inhabited, Hashable
+
 /-- ts/findash_app/src/connections.ts:6:1 -/
 structure LinkedAccount where
   itemId : (Option String)
@@ -386,6 +394,22 @@ structure RuleResult where
   tags : (List String)
   deriving DecidableEq, Repr, Inhabited, Hashable
 
+/-- ts/findash_app/src/tags.ts:11:1 -/
+structure TxnTag where
+  txnId : String
+  tag : String
+  key : String
+  deriving DecidableEq, Repr, Inhabited, Hashable
+
+/-- ts/findash_app/src/tags.ts:16:1 -/
+structure TagTotal where
+  tag : String
+  key : String
+  spentCents : Int
+  receivedCents : Int
+  count : Int
+  deriving DecidableEq, Repr, Inhabited, Hashable
+
 
 
 /-- ts/findash_app/src/portfolio.ts:48:1 -/
@@ -559,6 +583,21 @@ def loginResult (plan : LoginPlan) (passwordMatched : Bool) (recentFailures : In
 /-- ts/findash_app/src/auth.ts:103:1 -/
 def sessionUser (sessions : (List StoredSession)) (tokenHash : String) (now : String) : (Option String) :=
   (let s := (List.find? (fun x => ((x.tokenHash == tokenHash) && (decide (now < x.expiresAt)))) sessions); (match s with | none => (none : (Option String)) | some s => (some s.userId)))
+
+/-- ts/findash_app/src/balances.ts:14:1 -/
+def laterThan (a : BalanceRow) (b : BalanceRow) : Bool :=
+  (if (decide (a.takenAt > b.takenAt)) then true else (if (decide (a.takenAt < b.takenAt)) then false else (decide (a.snapshotId > b.snapshotId))))
+
+/-- ts/findash_app/src/balances.ts:21:1 -/
+def latestBalances (rows : (List BalanceRow)) : (List BalanceRow) :=
+  Id.run do
+  let mut best : (PDD.JsMap String BalanceRow) := (PDD.JsMap.empty : (PDD.JsMap String BalanceRow))
+  for r in rows do
+    let cur := (PDD.JsMap.get? best r.accountId)
+    let replace := (match cur with | none => true | some cur => (laterThan r cur))
+    if replace then
+      best := PDD.JsMap.set best r.accountId r
+  return (best.values : (List BalanceRow))
 
 /-- ts/findash_app/src/connections.ts:14:1 -/
 def investmentItemIds (itemIds : (List String)) (accounts : (List LinkedAccount)) : (List String) :=
@@ -827,5 +866,26 @@ def writeRuleOverride {σ : Type} (q : (sql.findash_app.Queries σ)) (user : Str
   if (res.matched && o.byRule) then
     let _ ← (q.ruleOverride user txnId o.category o.merchant o.excluded)
   pure ()
+
+/-- ts/findash_app/src/tags.ts:6:1 -/
+def tagKey (tag : String) : String :=
+  (PDD.Str.toLowerCase tag)
+
+/-- ts/findash_app/src/tags.ts:25:1 -/
+def addTagTotal (acc : (PDD.JsMap String TagTotal)) (ts : (List PeriodTxn)) (g : TxnTag) : (PDD.JsMap String TagTotal) :=
+  Id.run do
+  let mut out : (PDD.JsMap String TagTotal) := (PDD.JsMap.ofList acc.entries : (PDD.JsMap String TagTotal))
+  let t := (List.find? (fun x => (x.id == g.txnId)) ts)
+  let some t := t | return out
+  let spent := (if (isSpending t) then ((0 : Int) - t.amountCents) else (0 : Int))
+  let received := (if ((!t.excluded) && (decide (t.amountCents > (0 : Int)))) then t.amountCents else (0 : Int))
+  let cur := (PDD.JsMap.get? out g.key)
+  let next : TagTotal := (match cur with | none => ({ tag := g.tag, key := g.key, spentCents := spent, receivedCents := received, count := (1 : Int) } : TagTotal) | some cur => ({ tag := (if (decide (g.tag < cur.tag)) then g.tag else cur.tag), key := g.key, spentCents := (cur.spentCents + spent), receivedCents := (cur.receivedCents + received), count := (cur.count + (1 : Int)) } : TagTotal))
+  out := PDD.JsMap.set out g.key next
+  return out
+
+/-- ts/findash_app/src/tags.ts:50:1 -/
+def tagTotals (ts : (List PeriodTxn)) (tags : (List TxnTag)) : (List TagTotal) :=
+  (let out := (List.foldl (fun acc g => (addTagTotal acc ts g)) (PDD.JsMap.empty : (PDD.JsMap String TagTotal)) tags); (List.mergeSort (out.values : (List TagTotal)) (fun __a __b => decide ((fun a b => (let x := (a.spentCents + a.receivedCents); (let y := (b.spentCents + b.receivedCents); (if (decide (x > y)) then (-1 : Int) else (if (decide (x < y)) then (1 : Int) else (if (decide (a.key < b.key)) then (-1 : Int) else (if (decide (a.key > b.key)) then (1 : Int) else (0 : Int)))))))) __a __b ≤ 0))))
 
 end ts.findash_app

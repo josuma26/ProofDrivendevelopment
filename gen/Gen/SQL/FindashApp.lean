@@ -73,11 +73,11 @@ def linkAccount (db : DB) (user : Value) (id : Value) (institution : Value) (nam
 
 /-- UPDATE accounts SET closed_at = :at WHERE user_id = :user AND item_id = :item AND closed_at IS NULL -/
 def closeItemAccounts_q : Stmt := Stmt.update "accounts" [("closed_at", (Ex.param "at"))] (some (Ex.bin .and (Ex.bin .and (Ex.bin .eq (Ex.col "accounts" "user_id") (Ex.param "user")) (Ex.bin .eq (Ex.col "accounts" "item_id") (Ex.param "item"))) (Ex.isNull (Ex.col "accounts" "closed_at") false)))
-def closeItemAccounts (db : DB) («at» : Value) (user : Value) (item : Value) : Except String DB := exec schema db [("at", «at»), ("user", user), ("item", item)] closeItemAccounts_q
+def closeItemAccounts (db : DB) (user : Value) («at» : Value) (item : Value) : Except String DB := exec schema db [("user", user), ("at", «at»), ("item", item)] closeItemAccounts_q
 
 /-- UPDATE accounts SET closed_at = :at WHERE user_id = :user AND id = :id -/
 def setClosedAt_q : Stmt := Stmt.update "accounts" [("closed_at", (Ex.param "at"))] (some (Ex.bin .and (Ex.bin .eq (Ex.col "accounts" "user_id") (Ex.param "user")) (Ex.bin .eq (Ex.col "accounts" "id") (Ex.param "id"))))
-def setClosedAt (db : DB) («at» : Value) (user : Value) (id : Value) : Except String DB := exec schema db [("at", «at»), ("user", user), ("id", id)] setClosedAt_q
+def setClosedAt (db : DB) (user : Value) («at» : Value) (id : Value) : Except String DB := exec schema db [("user", user), ("at", «at»), ("id", id)] setClosedAt_q
 
 /-- DELETE FROM accounts WHERE user_id = :user AND id = :id -/
 def deleteAccount_q : Stmt := Stmt.delete "accounts" (some (Ex.bin .and (Ex.bin .eq (Ex.col "accounts" "user_id") (Ex.param "user")) (Ex.bin .eq (Ex.col "accounts" "id") (Ex.param "id"))))
@@ -115,7 +115,7 @@ def deleteAccountBalances (db : DB) (user : Value) (account : Value) : Except St
 def insertHolding_q : Stmt := Stmt.insert "holdings" ["user_id", "snapshot_id", "account_id", "symbol", "name", "asset_class", "quantity_micros", "price_micros", "value_cents", "cost_basis_cents"] [(Ex.param "user"), (Ex.param "snapshot"), (Ex.param "account"), (Ex.param "symbol"), (Ex.param "name"), (Ex.param "asset_class"), (Ex.param "quantity_micros"), (Ex.param "price_micros"), (Ex.param "value_cents"), (Ex.param "cost_basis_cents")] OnConflict.abort
 def insertHolding (db : DB) (user : Value) (snapshot : Value) (account : Value) (symbol : Value) (name : Value) (asset_class : Value) (quantity_micros : Value) (price_micros : Value) (value_cents : Value) (cost_basis_cents : Value) : Except String DB := exec schema db [("user", user), ("snapshot", snapshot), ("account", account), ("symbol", symbol), ("name", name), ("asset_class", asset_class), ("quantity_micros", quantity_micros), ("price_micros", price_micros), ("value_cents", value_cents), ("cost_basis_cents", cost_basis_cents)] insertHolding_q
 
-/-- SELECT h.snapshot_id, h.account_id, h.symbol, h.name, h.asset_class, h.quantity_micros, h.price_micros, h.value_cents, h.cost_basis_cents, s.taken_at FROM holdings h JOIN snapshots s ON s.user_id = :user AND s.id = h.snapshot_id WHERE h.user_id = :user ORDER BY s.taken_at, s.id, h.account_id, h.symbol -- ── transactions, edits, tags ────────────────────────────────────────────────────────────── -/
+/-- SELECT h.snapshot_id, h.account_id, h.symbol, h.name, h.asset_class, h.quantity_micros, h.price_micros, h.value_cents, h.cost_basis_cents, s.taken_at FROM holdings h JOIN snapshots s ON s.user_id = :user AND s.id = h.snapshot_id WHERE h.user_id = :user ORDER BY s.taken_at, s.id, h.account_id, h.symbol -/
 def allHoldings_q : Select := { distinct := false, cols := [(Ex.col "h" "snapshot_id"), (Ex.col "h" "account_id"), (Ex.col "h" "symbol"), (Ex.col "h" "name"), (Ex.col "h" "asset_class"), (Ex.col "h" "quantity_micros"), (Ex.col "h" "price_micros"), (Ex.col "h" "value_cents"), (Ex.col "h" "cost_basis_cents"), (Ex.col "s" "taken_at")], from_ := [{ table := "holdings", «alias» := "h", on := none, left := false }, { table := "snapshots", «alias» := "s", on := some (Ex.bin .and (Ex.bin .eq (Ex.col "s" "user_id") (Ex.param "user")) (Ex.bin .eq (Ex.col "s" "id") (Ex.col "h" "snapshot_id"))), left := false }], where_ := some (Ex.bin .eq (Ex.col "h" "user_id") (Ex.param "user")), groupBy := [], aggregated := false, orderBy := [((Ex.col "s" "taken_at"), false), ((Ex.col "s" "id"), false), ((Ex.col "h" "account_id"), false), ((Ex.col "h" "symbol"), false)], limit := none }
 def allHoldings (db : DB) (user : Value) : List Row := runSelect schema db [("user", user)] allHoldings_q
 
@@ -179,6 +179,10 @@ def allTags (db : DB) (user : Value) : List Row := runSelect schema db [("user",
 def addTag_q : Stmt := Stmt.insert "txn_tags" ["user_id", "txn_id", "tag", "tag_key", "source"] [(Ex.param "user"), (Ex.param "txn"), (Ex.param "tag"), (Ex.param "tag_key"), (Ex.param "source")] (OnConflict.nothing ["user_id", "txn_id", "tag_key"])
 def addTag (db : DB) (user : Value) (txn : Value) (tag : Value) (tag_key : Value) (source : Value) : Except String DB := exec schema db [("user", user), ("txn", txn), ("tag", tag), ("tag_key", tag_key), ("source", source)] addTag_q
 
+/-- DELETE FROM txn_tags WHERE user_id = :user AND txn_id = :txn AND tag_key = :tag_key -/
+def deleteTag_q : Stmt := Stmt.delete "txn_tags" (some (Ex.bin .and (Ex.bin .and (Ex.bin .eq (Ex.col "txn_tags" "user_id") (Ex.param "user")) (Ex.bin .eq (Ex.col "txn_tags" "txn_id") (Ex.param "txn"))) (Ex.bin .eq (Ex.col "txn_tags" "tag_key") (Ex.param "tag_key"))))
+def deleteTag (db : DB) (user : Value) (txn : Value) (tag_key : Value) : Except String DB := exec schema db [("user", user), ("txn", txn), ("tag_key", tag_key)] deleteTag_q
+
 /-- DELETE FROM txn_tags WHERE user_id = :user AND txn_id = :txn -/
 def deleteTxnTags_q : Stmt := Stmt.delete "txn_tags" (some (Ex.bin .and (Ex.bin .eq (Ex.col "txn_tags" "user_id") (Ex.param "user")) (Ex.bin .eq (Ex.col "txn_tags" "txn_id") (Ex.param "txn"))))
 def deleteTxnTags (db : DB) (user : Value) (txn : Value) : Except String DB := exec schema db [("user", user), ("txn", txn)] deleteTxnTags_q
@@ -199,7 +203,7 @@ def park (db : DB) (user : Value) (pending : Value) (category : Value) (merchant
 def unpark_q : Stmt := Stmt.delete "parked_edits" (some (Ex.bin .and (Ex.bin .eq (Ex.col "parked_edits" "user_id") (Ex.param "user")) (Ex.bin .eq (Ex.col "parked_edits" "pending_id") (Ex.param "pending"))))
 def unpark (db : DB) (user : Value) (pending : Value) : Except String DB := exec schema db [("user", user), ("pending", pending)] unpark_q
 
-/-- DELETE FROM parked_edits WHERE user_id = :user AND parked_at < :before -- ── rules, budgets, recurring, pay, reviews ──────────────────────────────────────────────── -/
+/-- DELETE FROM parked_edits WHERE user_id = :user AND parked_at < :before -/
 def purgeParked_q : Stmt := Stmt.delete "parked_edits" (some (Ex.bin .and (Ex.bin .eq (Ex.col "parked_edits" "user_id") (Ex.param "user")) (Ex.bin .lt (Ex.col "parked_edits" "parked_at") (Ex.param "before"))))
 def purgeParked (db : DB) (user : Value) (before : Value) : Except String DB := exec schema db [("user", user), ("before", before)] purgeParked_q
 
@@ -259,7 +263,7 @@ def latestReview (db : DB) (user : Value) : List Row := runSelect schema db [("u
 def nextReviewId_q : Select := { distinct := false, cols := [(Ex.bin .add (Ex.coalesce [(Ex.agg .max (some (Ex.col "advisor_reviews" "id"))), (Ex.lit (.int 0))]) (Ex.lit (.int 1)))], from_ := [{ table := "advisor_reviews", «alias» := "advisor_reviews", on := none, left := false }], where_ := some (Ex.bin .eq (Ex.col "advisor_reviews" "user_id") (Ex.param "user")), groupBy := [], aggregated := true, orderBy := [], limit := none }
 def nextReviewId (db : DB) (user : Value) : List Row := runSelect schema db [("user", user)] nextReviewId_q
 
-/-- INSERT INTO advisor_reviews (user_id, id, created_at, facts_generated_at, review_json, facts_json) VALUES (:user, :id, :at, :facts_at, :review_json, :facts_json) -- ── connections (what the user sees of them) ─────────────────────────────────────────────── -/
+/-- INSERT INTO advisor_reviews (user_id, id, created_at, facts_generated_at, review_json, facts_json) VALUES (:user, :id, :at, :facts_at, :review_json, :facts_json) -/
 def insertReview_q : Stmt := Stmt.insert "advisor_reviews" ["user_id", "id", "created_at", "facts_generated_at", "review_json", "facts_json"] [(Ex.param "user"), (Ex.param "id"), (Ex.param "at"), (Ex.param "facts_at"), (Ex.param "review_json"), (Ex.param "facts_json")] OnConflict.abort
 def insertReview (db : DB) (user : Value) (id : Value) («at» : Value) (facts_at : Value) (review_json : Value) (facts_json : Value) : Except String DB := exec schema db [("user", user), ("id", id), ("at", «at»), ("facts_at", facts_at), ("review_json", review_json), ("facts_json", facts_json)] insertReview_q
 
@@ -273,19 +277,19 @@ def addItem (db : DB) (user : Value) (item : Value) (institution_id : Value) (in
 
 /-- UPDATE plaid_items SET last_synced_at = :at, last_error = NULL WHERE user_id = :user AND item_id = :item -/
 def itemSynced_q : Stmt := Stmt.update "plaid_items" [("last_synced_at", (Ex.param "at")), ("last_error", (Ex.lit .null))] (some (Ex.bin .and (Ex.bin .eq (Ex.col "plaid_items" "user_id") (Ex.param "user")) (Ex.bin .eq (Ex.col "plaid_items" "item_id") (Ex.param "item"))))
-def itemSynced (db : DB) («at» : Value) (user : Value) (item : Value) : Except String DB := exec schema db [("at", «at»), ("user", user), ("item", item)] itemSynced_q
+def itemSynced (db : DB) (user : Value) («at» : Value) (item : Value) : Except String DB := exec schema db [("user", user), ("at", «at»), ("item", item)] itemSynced_q
 
 /-- UPDATE plaid_items SET last_error = :error WHERE user_id = :user AND item_id = :item -/
 def itemError_q : Stmt := Stmt.update "plaid_items" [("last_error", (Ex.param "error"))] (some (Ex.bin .and (Ex.bin .eq (Ex.col "plaid_items" "user_id") (Ex.param "user")) (Ex.bin .eq (Ex.col "plaid_items" "item_id") (Ex.param "item"))))
-def itemError (db : DB) (error : Value) (user : Value) (item : Value) : Except String DB := exec schema db [("error", error), ("user", user), ("item", item)] itemError_q
+def itemError (db : DB) (user : Value) (error : Value) (item : Value) : Except String DB := exec schema db [("user", user), ("error", error), ("item", item)] itemError_q
 
 /-- UPDATE plaid_items SET logo_png_b64 = :logo, primary_color = :color, branding_checked_at = :at WHERE user_id = :user AND item_id = :item -/
 def itemBranding_q : Stmt := Stmt.update "plaid_items" [("logo_png_b64", (Ex.param "logo")), ("primary_color", (Ex.param "color")), ("branding_checked_at", (Ex.param "at"))] (some (Ex.bin .and (Ex.bin .eq (Ex.col "plaid_items" "user_id") (Ex.param "user")) (Ex.bin .eq (Ex.col "plaid_items" "item_id") (Ex.param "item"))))
-def itemBranding (db : DB) (logo : Value) (color : Value) («at» : Value) (user : Value) (item : Value) : Except String DB := exec schema db [("logo", logo), ("color", color), ("at", «at»), ("user", user), ("item", item)] itemBranding_q
+def itemBranding (db : DB) (user : Value) (logo : Value) (color : Value) («at» : Value) (item : Value) : Except String DB := exec schema db [("user", user), ("logo", logo), ("color", color), ("at", «at»), ("item", item)] itemBranding_q
 
 /-- UPDATE plaid_items SET investments_refreshed_at = :at WHERE user_id = :user AND item_id = :item -/
 def itemInvestmentsRefreshed_q : Stmt := Stmt.update "plaid_items" [("investments_refreshed_at", (Ex.param "at"))] (some (Ex.bin .and (Ex.bin .eq (Ex.col "plaid_items" "user_id") (Ex.param "user")) (Ex.bin .eq (Ex.col "plaid_items" "item_id") (Ex.param "item"))))
-def itemInvestmentsRefreshed (db : DB) («at» : Value) (user : Value) (item : Value) : Except String DB := exec schema db [("at", «at»), ("user", user), ("item", item)] itemInvestmentsRefreshed_q
+def itemInvestmentsRefreshed (db : DB) (user : Value) («at» : Value) (item : Value) : Except String DB := exec schema db [("user", user), ("at", «at»), ("item", item)] itemInvestmentsRefreshed_q
 
 /-- DELETE FROM plaid_items WHERE user_id = :user AND item_id = :item -/
 def deleteItem_q : Stmt := Stmt.delete "plaid_items" (some (Ex.bin .and (Ex.bin .eq (Ex.col "plaid_items" "user_id") (Ex.param "user")) (Ex.bin .eq (Ex.col "plaid_items" "item_id") (Ex.param "item"))))
@@ -331,9 +335,9 @@ def renameAccount_t (db : DB) (user : String) (id : String) (institution : Strin
 
 def linkAccount_t (db : DB) (user : String) (id : String) (institution : String) (name : String) («type» : String) (item : String) : Except String DB := linkAccount db (Value.text user) (Value.text id) (Value.text institution) (Value.text name) (Value.text «type») (Value.text item)
 
-def closeItemAccounts_t (db : DB) («at» : String) (user : String) (item : String) : Except String DB := closeItemAccounts db (Value.text «at») (Value.text user) (Value.text item)
+def closeItemAccounts_t (db : DB) (user : String) («at» : String) (item : String) : Except String DB := closeItemAccounts db (Value.text user) (Value.text «at») (Value.text item)
 
-def setClosedAt_t (db : DB) («at» : (Option String)) (user : String) (id : String) : Except String DB := setClosedAt db (Option.elim «at» Value.null Value.text) (Value.text user) (Value.text id)
+def setClosedAt_t (db : DB) (user : String) («at» : (Option String)) (id : String) : Except String DB := setClosedAt db (Value.text user) (Option.elim «at» Value.null Value.text) (Value.text id)
 
 def deleteAccount_t (db : DB) (user : String) (id : String) : Except String DB := deleteAccount db (Value.text user) (Value.text id)
 
@@ -593,6 +597,8 @@ def allTags_t (db : DB) (user : String) : List allTags_Row := (allTags db (Value
 
 def addTag_t (db : DB) (user : String) (txn : String) (tag : String) (tag_key : String) (source : String) : Except String DB := addTag db (Value.text user) (Value.text txn) (Value.text tag) (Value.text tag_key) (Value.text source)
 
+def deleteTag_t (db : DB) (user : String) (txn : String) (tag_key : String) : Except String DB := deleteTag db (Value.text user) (Value.text txn) (Value.text tag_key)
+
 def deleteTxnTags_t (db : DB) (user : String) (txn : String) : Except String DB := deleteTxnTags db (Value.text user) (Value.text txn)
 
 def deleteRuleTags_t (db : DB) (user : String) : Except String DB := deleteRuleTags db (Value.text user)
@@ -805,13 +811,13 @@ def allItems_t (db : DB) (user : String) : List allItems_Row := (allItems db (Va
 
 def addItem_t (db : DB) (user : String) (item : String) (institution_id : (Option String)) (institution_name : String) («at» : String) : Except String DB := addItem db (Value.text user) (Value.text item) (Option.elim institution_id Value.null Value.text) (Value.text institution_name) (Value.text «at»)
 
-def itemSynced_t (db : DB) («at» : String) (user : String) (item : String) : Except String DB := itemSynced db (Value.text «at») (Value.text user) (Value.text item)
+def itemSynced_t (db : DB) (user : String) («at» : String) (item : String) : Except String DB := itemSynced db (Value.text user) (Value.text «at») (Value.text item)
 
-def itemError_t (db : DB) (error : String) (user : String) (item : String) : Except String DB := itemError db (Value.text error) (Value.text user) (Value.text item)
+def itemError_t (db : DB) (user : String) (error : String) (item : String) : Except String DB := itemError db (Value.text user) (Value.text error) (Value.text item)
 
-def itemBranding_t (db : DB) (logo : (Option String)) (color : (Option String)) («at» : String) (user : String) (item : String) : Except String DB := itemBranding db (Option.elim logo Value.null Value.text) (Option.elim color Value.null Value.text) (Value.text «at») (Value.text user) (Value.text item)
+def itemBranding_t (db : DB) (user : String) (logo : (Option String)) (color : (Option String)) («at» : String) (item : String) : Except String DB := itemBranding db (Value.text user) (Option.elim logo Value.null Value.text) (Option.elim color Value.null Value.text) (Value.text «at») (Value.text item)
 
-def itemInvestmentsRefreshed_t (db : DB) («at» : String) (user : String) (item : String) : Except String DB := itemInvestmentsRefreshed db (Value.text «at») (Value.text user) (Value.text item)
+def itemInvestmentsRefreshed_t (db : DB) (user : String) («at» : String) (item : String) : Except String DB := itemInvestmentsRefreshed db (Value.text user) (Value.text «at») (Value.text item)
 
 def deleteItem_t (db : DB) (user : String) (item : String) : Except String DB := deleteItem db (Value.text user) (Value.text item)
 
@@ -823,7 +829,7 @@ structure Queries (σ : Type) where
   renameAccount : String → String → String → String → String → PDD.Eff.M σ Unit
   linkAccount : String → String → String → String → String → String → PDD.Eff.M σ Unit
   closeItemAccounts : String → String → String → PDD.Eff.M σ Unit
-  setClosedAt : (Option String) → String → String → PDD.Eff.M σ Unit
+  setClosedAt : String → (Option String) → String → PDD.Eff.M σ Unit
   deleteAccount : String → String → PDD.Eff.M σ Unit
   nextSnapshotId : String → PDD.Eff.M σ (List nextSnapshotId_Row)
   insertSnapshot : String → Int → String → String → PDD.Eff.M σ Unit
@@ -849,6 +855,7 @@ structure Queries (σ : Type) where
   deleteRuleOverrides : String → PDD.Eff.M σ Unit
   allTags : String → PDD.Eff.M σ (List allTags_Row)
   addTag : String → String → String → String → String → PDD.Eff.M σ Unit
+  deleteTag : String → String → String → PDD.Eff.M σ Unit
   deleteTxnTags : String → String → PDD.Eff.M σ Unit
   deleteRuleTags : String → PDD.Eff.M σ Unit
   allParked : String → PDD.Eff.M σ (List allParked_Row)
@@ -874,7 +881,7 @@ structure Queries (σ : Type) where
   addItem : String → String → (Option String) → String → String → PDD.Eff.M σ Unit
   itemSynced : String → String → String → PDD.Eff.M σ Unit
   itemError : String → String → String → PDD.Eff.M σ Unit
-  itemBranding : (Option String) → (Option String) → String → String → String → PDD.Eff.M σ Unit
+  itemBranding : String → (Option String) → (Option String) → String → String → PDD.Eff.M σ Unit
   itemInvestmentsRefreshed : String → String → String → PDD.Eff.M σ Unit
   deleteItem : String → String → PDD.Eff.M σ Unit
 
@@ -895,12 +902,12 @@ def Queries.ofDB : Queries DB where
     match linkAccount_t (← get) user id institution name «type» item with
     | .ok db => set db
     | .error e => throw e
-  closeItemAccounts := fun «at» user item => do
-    match closeItemAccounts_t (← get) «at» user item with
+  closeItemAccounts := fun user «at» item => do
+    match closeItemAccounts_t (← get) user «at» item with
     | .ok db => set db
     | .error e => throw e
-  setClosedAt := fun «at» user id => do
-    match setClosedAt_t (← get) «at» user id with
+  setClosedAt := fun user «at» id => do
+    match setClosedAt_t (← get) user «at» id with
     | .ok db => set db
     | .error e => throw e
   deleteAccount := fun user id => do
@@ -973,6 +980,10 @@ def Queries.ofDB : Queries DB where
     match addTag_t (← get) user txn tag tag_key source with
     | .ok db => set db
     | .error e => throw e
+  deleteTag := fun user txn tag_key => do
+    match deleteTag_t (← get) user txn tag_key with
+    | .ok db => set db
+    | .error e => throw e
   deleteTxnTags := fun user txn => do
     match deleteTxnTags_t (← get) user txn with
     | .ok db => set db
@@ -1038,20 +1049,20 @@ def Queries.ofDB : Queries DB where
     match addItem_t (← get) user item institution_id institution_name «at» with
     | .ok db => set db
     | .error e => throw e
-  itemSynced := fun «at» user item => do
-    match itemSynced_t (← get) «at» user item with
+  itemSynced := fun user «at» item => do
+    match itemSynced_t (← get) user «at» item with
     | .ok db => set db
     | .error e => throw e
-  itemError := fun error user item => do
-    match itemError_t (← get) error user item with
+  itemError := fun user error item => do
+    match itemError_t (← get) user error item with
     | .ok db => set db
     | .error e => throw e
-  itemBranding := fun logo color «at» user item => do
-    match itemBranding_t (← get) logo color «at» user item with
+  itemBranding := fun user logo color «at» item => do
+    match itemBranding_t (← get) user logo color «at» item with
     | .ok db => set db
     | .error e => throw e
-  itemInvestmentsRefreshed := fun «at» user item => do
-    match itemInvestmentsRefreshed_t (← get) «at» user item with
+  itemInvestmentsRefreshed := fun user «at» item => do
+    match itemInvestmentsRefreshed_t (← get) user «at» item with
     | .ok db => set db
     | .error e => throw e
   deleteItem := fun user item => do
@@ -1110,15 +1121,15 @@ theorem linkAccount_isolated (db : DB) (user : Value) (id : Value) (institution 
 
 theorem closeItemAccounts_scoped : PDD.SQL.Tenancy.scopedStmt schema "user_id" closeItemAccounts_q = true := by decide
 /-- Write isolation: closeItemAccounts never changes another user's rows. -/
-theorem closeItemAccounts_others (db db' : DB) («at» : Value) (user : Value) (item : Value) (h : closeItemAccounts db «at» user item = .ok db') (t : String) :
+theorem closeItemAccounts_others (db db' : DB) (user : Value) («at» : Value) (item : Value) (h : closeItemAccounts db user «at» item = .ok db') (t : String) :
     PDD.SQL.Tenancy.theirs schema "user_id" user db' t = PDD.SQL.Tenancy.theirs schema "user_id" user db t :=
-  PDD.SQL.Tenancy.exec_others schema "user_id" user [("at", «at»), ("user", user), ("item", item)] tenant_schema (by simp [PDD.SQL.Tenancy.paramOf]) closeItemAccounts_q closeItemAccounts_scoped db db' h t
+  PDD.SQL.Tenancy.exec_others schema "user_id" user [("user", user), ("at", «at»), ("item", item)] tenant_schema (by simp [PDD.SQL.Tenancy.paramOf]) closeItemAccounts_q closeItemAccounts_scoped db db' h t
 
 theorem setClosedAt_scoped : PDD.SQL.Tenancy.scopedStmt schema "user_id" setClosedAt_q = true := by decide
 /-- Write isolation: setClosedAt never changes another user's rows. -/
-theorem setClosedAt_others (db db' : DB) («at» : Value) (user : Value) (id : Value) (h : setClosedAt db «at» user id = .ok db') (t : String) :
+theorem setClosedAt_others (db db' : DB) (user : Value) («at» : Value) (id : Value) (h : setClosedAt db user «at» id = .ok db') (t : String) :
     PDD.SQL.Tenancy.theirs schema "user_id" user db' t = PDD.SQL.Tenancy.theirs schema "user_id" user db t :=
-  PDD.SQL.Tenancy.exec_others schema "user_id" user [("at", «at»), ("user", user), ("id", id)] tenant_schema (by simp [PDD.SQL.Tenancy.paramOf]) setClosedAt_q setClosedAt_scoped db db' h t
+  PDD.SQL.Tenancy.exec_others schema "user_id" user [("user", user), ("at", «at»), ("id", id)] tenant_schema (by simp [PDD.SQL.Tenancy.paramOf]) setClosedAt_q setClosedAt_scoped db db' h t
 
 theorem deleteAccount_scoped : PDD.SQL.Tenancy.scopedStmt schema "user_id" deleteAccount_q = true := by decide
 /-- Write isolation: deleteAccount never changes another user's rows. -/
@@ -1345,6 +1356,17 @@ theorem addTag_isolated (db : DB) (user : Value) (txn : Value) (tag : Value) (ta
     PDD.SQL.Tenancy.SameFor schema "user_id" user (addTag db user txn tag tag_key source) (addTag (PDD.SQL.Tenancy.restrict schema "user_id" user db) user txn tag tag_key source) :=
   PDD.SQL.Tenancy.insert_isolated schema "user_id" user [("user", user), ("txn", txn), ("tag", tag), ("tag_key", tag_key), ("source", source)] tenant_schema (by simp [PDD.SQL.Tenancy.paramOf]) _ _ _ _ addTag_scoped db
 
+theorem deleteTag_scoped : PDD.SQL.Tenancy.scopedStmt schema "user_id" deleteTag_q = true := by decide
+/-- Write isolation: deleteTag never changes another user's rows. -/
+theorem deleteTag_others (db db' : DB) (user : Value) (txn : Value) (tag_key : Value) (h : deleteTag db user txn tag_key = .ok db') (t : String) :
+    PDD.SQL.Tenancy.theirs schema "user_id" user db' t = PDD.SQL.Tenancy.theirs schema "user_id" user db t :=
+  PDD.SQL.Tenancy.exec_others schema "user_id" user [("user", user), ("txn", txn), ("tag_key", tag_key)] tenant_schema (by simp [PDD.SQL.Tenancy.paramOf]) deleteTag_q deleteTag_scoped db db' h t
+
+/-- No oracle: deleteTag's outcome for the user is the same on the user's own rows alone. -/
+theorem deleteTag_isolated (db : DB) (user : Value) (txn : Value) (tag_key : Value) :
+    PDD.SQL.Tenancy.SameFor schema "user_id" user (deleteTag db user txn tag_key) (deleteTag (PDD.SQL.Tenancy.restrict schema "user_id" user db) user txn tag_key) :=
+  PDD.SQL.Tenancy.delete_isolated schema "user_id" user [("user", user), ("txn", txn), ("tag_key", tag_key)] tenant_schema (by simp [PDD.SQL.Tenancy.paramOf]) _ _ deleteTag_scoped db
+
 theorem deleteTxnTags_scoped : PDD.SQL.Tenancy.scopedStmt schema "user_id" deleteTxnTags_q = true := by decide
 /-- Write isolation: deleteTxnTags never changes another user's rows. -/
 theorem deleteTxnTags_others (db db' : DB) (user : Value) (txn : Value) (h : deleteTxnTags db user txn = .ok db') (t : String) :
@@ -1555,27 +1577,27 @@ theorem addItem_isolated (db : DB) (user : Value) (item : Value) (institution_id
 
 theorem itemSynced_scoped : PDD.SQL.Tenancy.scopedStmt schema "user_id" itemSynced_q = true := by decide
 /-- Write isolation: itemSynced never changes another user's rows. -/
-theorem itemSynced_others (db db' : DB) («at» : Value) (user : Value) (item : Value) (h : itemSynced db «at» user item = .ok db') (t : String) :
+theorem itemSynced_others (db db' : DB) (user : Value) («at» : Value) (item : Value) (h : itemSynced db user «at» item = .ok db') (t : String) :
     PDD.SQL.Tenancy.theirs schema "user_id" user db' t = PDD.SQL.Tenancy.theirs schema "user_id" user db t :=
-  PDD.SQL.Tenancy.exec_others schema "user_id" user [("at", «at»), ("user", user), ("item", item)] tenant_schema (by simp [PDD.SQL.Tenancy.paramOf]) itemSynced_q itemSynced_scoped db db' h t
+  PDD.SQL.Tenancy.exec_others schema "user_id" user [("user", user), ("at", «at»), ("item", item)] tenant_schema (by simp [PDD.SQL.Tenancy.paramOf]) itemSynced_q itemSynced_scoped db db' h t
 
 theorem itemError_scoped : PDD.SQL.Tenancy.scopedStmt schema "user_id" itemError_q = true := by decide
 /-- Write isolation: itemError never changes another user's rows. -/
-theorem itemError_others (db db' : DB) (error : Value) (user : Value) (item : Value) (h : itemError db error user item = .ok db') (t : String) :
+theorem itemError_others (db db' : DB) (user : Value) (error : Value) (item : Value) (h : itemError db user error item = .ok db') (t : String) :
     PDD.SQL.Tenancy.theirs schema "user_id" user db' t = PDD.SQL.Tenancy.theirs schema "user_id" user db t :=
-  PDD.SQL.Tenancy.exec_others schema "user_id" user [("error", error), ("user", user), ("item", item)] tenant_schema (by simp [PDD.SQL.Tenancy.paramOf]) itemError_q itemError_scoped db db' h t
+  PDD.SQL.Tenancy.exec_others schema "user_id" user [("user", user), ("error", error), ("item", item)] tenant_schema (by simp [PDD.SQL.Tenancy.paramOf]) itemError_q itemError_scoped db db' h t
 
 theorem itemBranding_scoped : PDD.SQL.Tenancy.scopedStmt schema "user_id" itemBranding_q = true := by decide
 /-- Write isolation: itemBranding never changes another user's rows. -/
-theorem itemBranding_others (db db' : DB) (logo : Value) (color : Value) («at» : Value) (user : Value) (item : Value) (h : itemBranding db logo color «at» user item = .ok db') (t : String) :
+theorem itemBranding_others (db db' : DB) (user : Value) (logo : Value) (color : Value) («at» : Value) (item : Value) (h : itemBranding db user logo color «at» item = .ok db') (t : String) :
     PDD.SQL.Tenancy.theirs schema "user_id" user db' t = PDD.SQL.Tenancy.theirs schema "user_id" user db t :=
-  PDD.SQL.Tenancy.exec_others schema "user_id" user [("logo", logo), ("color", color), ("at", «at»), ("user", user), ("item", item)] tenant_schema (by simp [PDD.SQL.Tenancy.paramOf]) itemBranding_q itemBranding_scoped db db' h t
+  PDD.SQL.Tenancy.exec_others schema "user_id" user [("user", user), ("logo", logo), ("color", color), ("at", «at»), ("item", item)] tenant_schema (by simp [PDD.SQL.Tenancy.paramOf]) itemBranding_q itemBranding_scoped db db' h t
 
 theorem itemInvestmentsRefreshed_scoped : PDD.SQL.Tenancy.scopedStmt schema "user_id" itemInvestmentsRefreshed_q = true := by decide
 /-- Write isolation: itemInvestmentsRefreshed never changes another user's rows. -/
-theorem itemInvestmentsRefreshed_others (db db' : DB) («at» : Value) (user : Value) (item : Value) (h : itemInvestmentsRefreshed db «at» user item = .ok db') (t : String) :
+theorem itemInvestmentsRefreshed_others (db db' : DB) (user : Value) («at» : Value) (item : Value) (h : itemInvestmentsRefreshed db user «at» item = .ok db') (t : String) :
     PDD.SQL.Tenancy.theirs schema "user_id" user db' t = PDD.SQL.Tenancy.theirs schema "user_id" user db t :=
-  PDD.SQL.Tenancy.exec_others schema "user_id" user [("at", «at»), ("user", user), ("item", item)] tenant_schema (by simp [PDD.SQL.Tenancy.paramOf]) itemInvestmentsRefreshed_q itemInvestmentsRefreshed_scoped db db' h t
+  PDD.SQL.Tenancy.exec_others schema "user_id" user [("user", user), ("at", «at»), ("item", item)] tenant_schema (by simp [PDD.SQL.Tenancy.paramOf]) itemInvestmentsRefreshed_q itemInvestmentsRefreshed_scoped db db' h t
 
 theorem deleteItem_scoped : PDD.SQL.Tenancy.scopedStmt schema "user_id" deleteItem_q = true := by decide
 /-- Write isolation: deleteItem never changes another user's rows. -/

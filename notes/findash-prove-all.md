@@ -10,6 +10,16 @@ shared database 29 · REAL / dollars 24 · AUTOINCREMENT tables 20 · DDL/migrat
 tags 12 · OR IGNORE/REPLACE 10 · market tables 10 · subqueries 9 · string functions 8 ·
 group_concat/json 2 · window 1 · UNION 1 · date functions 1.
 
+## Status (2026-12-04)
+- Phase 1 done (schema v4, migration tested with a backup).
+- Phase 3 done (finance-dashboard b235e98): 61 vault + 32 shared queries, all checked against
+  SQLite (2,440 + 1,280 random cases) with tenancy theorems; no raw SQL outside the generated
+  drivers, db.ts migrations and takeOwnerData, enforced by an ESLint rule.
+- Phase 2 partly: latestBalances, tagKey, tagTotals in the core (extracted, conformance-checked,
+  not yet proven); search/filters, P2P own-account match, year lists and the carry/park steps
+  are still shell code over checked queries.
+- Next: phase 4 proofs (latestBalances, tagTotals, carries), then phase 2 leftovers, then pins.
+
 ## Phases
 1. **Schema v4 (vault and shared).** Random TEXT ids with (user_id, id) keys instead of
    AUTOINCREMENT (snapshots, txn_rules, advisor_reviews); txn_tags gets `tag_key` (lowercase,

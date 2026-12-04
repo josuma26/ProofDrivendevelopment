@@ -6,3 +6,4 @@ node_modules/
 kotlin/*/target/
 ts/findash_app/src
 sql/findash_app
+sql/findash_shared
