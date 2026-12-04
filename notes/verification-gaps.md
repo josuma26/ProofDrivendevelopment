@@ -8,9 +8,10 @@ verifying real code goes here with a plan; close them, don't hide them. Status p
 - **Proven (Lean, no sorry):** the rules Q1–Q10 of `docs/system-design.md` hold for `ts.findash`,
   a model of the fixed code (branch `pdd/design-and-fixes`, b583405) written in the pdd-ts subset
   and extracted to Lean (`proofs/Proofs/Findash.lean`).
-- **Model ≡ code (tested, not proven):** `findash-harness/bugs.test.ts` runs the real TypeScript
-  and SQLite on random states and compares with the model: net worth (incl. closed accounts),
-  rules, allocation + offset, the split-share cap, investment refresh. All pass.
+- **Model ≡ code (tested, not proven), retired 2026-12-04:** a harness compared the model with
+  the real TypeScript and SQLite on random states (net worth, rules, allocation, split-share cap,
+  investment refresh); all passed. The rules are now proven on the code itself (findash_app),
+  so the harness was removed (git history: `findash-harness/bugs.test.ts`, da5d38e).
 - **Regression tests in the repo:** `test/fixes.test.ts` (11 tests).
 So the chain is *proof about the model* + *testing that the model is the code*. The gaps below
 are the places where that chain is weaker than a proof about the code itself.

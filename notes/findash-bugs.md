@@ -17,7 +17,7 @@ service, Coinbase via its API). Method, per suspected bug:
    and becomes a regression test after the fix. The same file checks **model ≡ code** on random
    states (net worth, rules): both pass.
 
-Run: `cd <finance-dashboard> && FD_REPO=$PWD npx tsx --conditions=react-server --test <proofdrivendev>/findash-harness/bugs.test.ts`
+(The harness was retired on 2026-12-04, once the rules were proven on the code itself (findash_app); it is in git history at da5d38e. The replayed counterexamples live on as finance-dashboard's `test/fixes.test.ts`.)
 
 ## Confirmed (8)
 
