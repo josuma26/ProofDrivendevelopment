@@ -283,3 +283,45 @@ source-hash: cc9f21b486e42f8b
 - statement: (planCarries …).ops.foldl applyOp (overrides, tags) = ((planCarries …).overrides, (planCarries …).tags)
 - lean: Spec.FindashApp.C4
 - status: formalized
+
+## P2P1
+- kind: invariant
+- source: "The person-to-person classifier never touches a transaction the user edited by hand: it neither labels it nor clears its label."
+- statement: overrides.find? (txnId == id) = some o → o.edit.source ≠ "rule" → id ∉ (planP2P txns overrides).label ∧ id ∉ (planP2P txns overrides).clear
+- lean: Spec.FindashApp.P2P1
+- status: formalized
+
+## P2P2
+- kind: invariant
+- source: "Clearing an outdated person-to-person label loses no edit: it only clears an override that is exactly that label (set by the classifier, nothing else in it)."
+- statement: id ∈ (planP2P txns overrides).clear → ∃ o, overrides.find? (txnId == id) = some o ∧ isP2PLabelOnly o
+- lean: Spec.FindashApp.P2P2
+- status: formalized
+
+## P2P3
+- kind: invariant
+- source: "Money to or from a brokerage or exchange is never a person-to-person payment."
+- statement: namesBroker (trim d) → isP2PDescription d c = false
+- lean: Spec.FindashApp.P2P3
+- status: formalized
+
+## SR1
+- kind: invariant
+- source: "A search with no filters lists every transaction; a tag filter compares by the tag's key (ignoring case), listing exactly the transactions that carry it."
+- statement: matchesQuery (all none) t = true
+- lean: Spec.FindashApp.SR1
+- status: formalized
+
+## SR2
+- kind: invariant
+- source: "A search with no filters lists every transaction; a tag filter compares by the tag's key (ignoring case), listing exactly the transactions that carry it."
+- statement: q.tag = some g → (matchesTag q t ↔ tagKey g ∈ t.tagKeys)
+- lean: Spec.FindashApp.SR2
+- status: formalized
+
+## Y1
+- kind: invariant
+- source: "A report's years are exactly the years of its transactions, newest first, each once."
+- statement: (yearsDesc dates).Pairwise (· > ·) ∧ (y ∈ yearsDesc dates ↔ ∃ d ∈ dates, slice d 0 4 = y)
+- lean: Spec.FindashApp.Y1
+- status: formalized

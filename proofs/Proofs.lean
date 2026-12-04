@@ -10,6 +10,8 @@ import Proofs.FindashAppAuth
 import Proofs.FindashAppBalances
 import Proofs.FindashAppCarry
 import Proofs.FindashAppHistory
+import Proofs.FindashAppP2P
+import Proofs.FindashAppSearch
 import Proofs.FindashCore
 import Proofs.FindashTenant
 import Proofs.FindashVault

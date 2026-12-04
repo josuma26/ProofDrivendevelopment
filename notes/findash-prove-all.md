@@ -15,10 +15,9 @@ group_concat/json 2 · window 1 · UNION 1 · date functions 1.
 - Phase 3 done (finance-dashboard b235e98): 61 vault + 32 shared queries, all checked against
   SQLite (2,440 + 1,280 random cases) with tenancy theorems; no raw SQL outside the generated
   drivers, db.ts migrations and takeOwnerData, enforced by an ESLint rule.
-- Phase 2 partly: latestBalances, tagKey, tagTotals in the core (extracted, conformance-checked,
-  not yet proven); search/filters, P2P own-account match, year lists and the carry/park steps
-  are still shell code over checked queries.
-- Next: phase 4 proofs (latestBalances, tagTotals, carries), then phase 2 leftovers, then pins.
+- Phase 2 done: latestBalances (B1), tag totals (T1), carry/park planning (C1–C4), the P2P
+  classifier (P2P1–3), search filters (SR1–2) and report years (Y1) are core code, proven.
+- Next: remove the pins and frozen copies, then reorganize the repo (phase 5).
 
 ## Phases
 1. **Schema v4 (vault and shared).** Random TEXT ids with (user_id, id) keys instead of

@@ -326,4 +326,34 @@ def C4 : Prop := ∀ (overrides : List OverrideRow) (tags : List TagRow) (parked
   let p := planCarries overrides tags parked carries parks pendingIds
   p.ops.foldl applyOp (overrides, tags) = (p.overrides, p.tags)
 
+/-- P2P1: the classifier never labels, nor clears, a transaction the user edited by hand. -/
+@[req "findash_app#P2P1"]
+def P2P1 : Prop := ∀ (txns : List P2PTxn) (overrides : List OverrideRow) (id : String) (o : OverrideRow),
+  overrides.find? (·.txnId == id) = some o → o.edit.source ≠ "rule" →
+  id ∉ (planP2P txns overrides).label ∧ id ∉ (planP2P txns overrides).clear
+
+/-- P2P2: it only clears an override that is exactly its own label. -/
+@[req "findash_app#P2P2"]
+def P2P2 : Prop := ∀ (txns : List P2PTxn) (overrides : List OverrideRow) (id : String),
+  id ∈ (planP2P txns overrides).clear → ∃ o, overrides.find? (·.txnId == id) = some o ∧ isP2PLabelOnly o = true
+
+/-- P2P3: money to or from a brokerage or exchange is never person-to-person. -/
+@[req "findash_app#P2P3"]
+def P2P3 : Prop := ∀ (d : String) (c : Int), namesBroker (PDD.Str.trim d) = true → isP2PDescription d c = false
+
+/-- SR1: a search with no filters lists every transaction. -/
+@[req "findash_app#SR1"]
+def SR1 : Prop := ∀ t : SearchTxn,
+  matchesQuery { text := none, category := none, tag := none, account := none, «from» := none, «to» := none } t = true
+
+/-- SR2: a tag filter compares by key: it lists exactly the transactions carrying the tag's key. -/
+@[req "findash_app#SR2"]
+def SR2 : Prop := ∀ (q : TxnQuery) (t : SearchTxn) (g : String), q.tag = some g →
+  (matchesTag q t = true ↔ tagKey g ∈ t.tagKeys)
+
+/-- Y1: the years offered are exactly the dates' years, newest first, each once. -/
+@[req "findash_app#Y1"]
+def Y1 : Prop := ∀ dates : List String,
+  (yearsDesc dates).Pairwise (· > ·) ∧ ∀ y, y ∈ yearsDesc dates ↔ ∃ d ∈ dates, PDD.Str.slice d 0 (some 4) = y
+
 end Spec.FindashApp

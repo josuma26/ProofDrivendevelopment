@@ -94,6 +94,10 @@ deriving instance Arbitrary for HistState
 instance : Shrinkable HistState := ⟨fun _ => []⟩
 deriving instance Arbitrary for HistPoint
 instance : Shrinkable HistPoint := ⟨fun _ => []⟩
+deriving instance Arbitrary for P2PTxn
+instance : Shrinkable P2PTxn := ⟨fun _ => []⟩
+deriving instance Arbitrary for P2PPlan
+instance : Shrinkable P2PPlan := ⟨fun _ => []⟩
 deriving instance Arbitrary for PlaidAccountIn
 instance : Shrinkable PlaidAccountIn := ⟨fun _ => []⟩
 deriving instance Arbitrary for SecurityIn
@@ -114,6 +118,10 @@ deriving instance Arbitrary for Override
 instance : Shrinkable Override := ⟨fun _ => []⟩
 deriving instance Arbitrary for RuleResult
 instance : Shrinkable RuleResult := ⟨fun _ => []⟩
+deriving instance Arbitrary for TxnQuery
+instance : Shrinkable TxnQuery := ⟨fun _ => []⟩
+deriving instance Arbitrary for SearchTxn
+instance : Shrinkable SearchTxn := ⟨fun _ => []⟩
 deriving instance Arbitrary for sql.findash_app.knownAccounts_Row
 instance : Shrinkable sql.findash_app.knownAccounts_Row := ⟨fun _ => []⟩
 deriving instance Arbitrary for sql.findash_app.allAccounts_Row

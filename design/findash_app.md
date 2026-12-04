@@ -80,6 +80,20 @@ the app's own code rather than a model of it. Amounts are whole cents.
   tag that already exists is left alone, as the queries do) gives the overrides and tags the
   planner decided.
 
+## Person-to-person payments
+
+- The person-to-person classifier never touches a transaction the user edited by hand: it neither
+  labels it nor clears its label.
+- Clearing an outdated person-to-person label loses no edit: it only clears an override that is
+  exactly that label (set by the classifier, nothing else in it).
+- Money to or from a brokerage or exchange is never a person-to-person payment.
+
+## Search and reports
+
+- A search with no filters lists every transaction; a tag filter compares by the tag's key
+  (ignoring case), listing exactly the transactions that carry it.
+- A report's years are exactly the years of its transactions, newest first, each once.
+
 ## Sign-in
 
 Users sign in with an email and a password; a session token in a cookie keeps them signed in. The
