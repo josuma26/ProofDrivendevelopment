@@ -47,6 +47,46 @@
     "note": "Reviewed against design Q6 (Assets tab drill-downs); falsify PASS; fixes a real Q6 bug (unlisted cash under $0.50)",
     "scheme": 2
   },
+  "B1": {
+    "at": "2026-12-04T20:54:34",
+    "by": "josesulaimanmanzur",
+    "decision": "approved",
+    "hash": "8ddc975e803e8b4a",
+    "note": "",
+    "scheme": 2
+  },
+  "C1": {
+    "at": "2026-12-04T20:54:37",
+    "by": "josesulaimanmanzur",
+    "decision": "approved",
+    "hash": "a01a99491c338dd4",
+    "note": "",
+    "scheme": 2
+  },
+  "C2": {
+    "at": "2026-12-04T20:54:38",
+    "by": "josesulaimanmanzur",
+    "decision": "approved",
+    "hash": "fbaf3b1faad43476",
+    "note": "",
+    "scheme": 2
+  },
+  "C3": {
+    "at": "2026-12-04T20:54:41",
+    "by": "josesulaimanmanzur",
+    "decision": "approved",
+    "hash": "9ed435eac8003386",
+    "note": "",
+    "scheme": 2
+  },
+  "C4": {
+    "at": "2026-12-04T20:54:44",
+    "by": "josesulaimanmanzur",
+    "decision": "approved",
+    "hash": "dc668ce11bb579bf",
+    "note": "",
+    "scheme": 2
+  },
   "FA1": {
     "at": "2026-12-02T21:02:48",
     "by": "claude (delegated by the owner, 2026-12-02)",
@@ -68,6 +108,46 @@
     "by": "josesulaimanmanzur",
     "decision": "approved",
     "hash": "f4d3d30e08421614",
+    "note": "",
+    "scheme": 2
+  },
+  "L1": {
+    "at": "2026-12-04T20:54:46",
+    "by": "josesulaimanmanzur",
+    "decision": "approved",
+    "hash": "b032171ce836d689",
+    "note": "",
+    "scheme": 2
+  },
+  "L2": {
+    "at": "2026-12-04T20:54:48",
+    "by": "josesulaimanmanzur",
+    "decision": "approved",
+    "hash": "9b25297b726f97e7",
+    "note": "",
+    "scheme": 2
+  },
+  "L3": {
+    "at": "2026-12-04T20:54:49",
+    "by": "josesulaimanmanzur",
+    "decision": "approved",
+    "hash": "779c5ffb16b51ba4",
+    "note": "",
+    "scheme": 2
+  },
+  "L4": {
+    "at": "2026-12-04T20:54:53",
+    "by": "josesulaimanmanzur",
+    "decision": "approved",
+    "hash": "6ab17f533650b532",
+    "note": "",
+    "scheme": 2
+  },
+  "L5": {
+    "at": "2026-12-04T20:54:57",
+    "by": "josesulaimanmanzur",
+    "decision": "approved",
+    "hash": "89185d6bf3a077f0",
     "note": "",
     "scheme": 2
   },
@@ -127,12 +207,36 @@
     "note": "Reviewed against docs/system-design.md 'Spending, budgets and the month'; falsify PASS; MS1 states the design's category list independently of the code",
     "scheme": 2
   },
-  "Q4": {
-    "at": "2026-12-02T15:05:51",
-    "by": "claude (delegated by the owner, 2026-12-02)",
+  "P2P1": {
+    "at": "2026-12-04T20:54:58",
+    "by": "josesulaimanmanzur",
     "decision": "approved",
-    "hash": "d9636503a1114a31",
-    "note": "Reviewed statement vs design text; falsify PASS or, where untestable, non-vacuity witnessed in proofs/Proofs/Witnesses.lean; regexdemo#R2 strengthened to the design's wording before approval",
+    "hash": "59c879f34f5fd14c",
+    "note": "",
+    "scheme": 2
+  },
+  "P2P2": {
+    "at": "2026-12-04T20:54:59",
+    "by": "josesulaimanmanzur",
+    "decision": "approved",
+    "hash": "5a08332624cdf533",
+    "note": "",
+    "scheme": 2
+  },
+  "P2P3": {
+    "at": "2026-12-04T20:54:59",
+    "by": "josesulaimanmanzur",
+    "decision": "approved",
+    "hash": "fbf97b001c18196e",
+    "note": "",
+    "scheme": 2
+  },
+  "Q4": {
+    "at": "2026-12-04T20:55:00",
+    "by": "josesulaimanmanzur",
+    "decision": "approved",
+    "hash": "536c50aefca58024",
+    "note": "",
     "scheme": 2
   },
   "Q6": {
@@ -192,11 +296,11 @@
     "scheme": 2
   },
   "S4": {
-    "at": "2026-12-02T15:05:51",
-    "by": "claude (delegated by the owner, 2026-12-02)",
+    "at": "2026-12-04T20:55:01",
+    "by": "josesulaimanmanzur",
     "decision": "approved",
-    "hash": "69f138bf6a7d3912",
-    "note": "Reviewed statement vs design text; falsify PASS or, where untestable, non-vacuity witnessed in proofs/Proofs/Witnesses.lean; regexdemo#R2 strengthened to the design's wording before approval",
+    "hash": "a22bf36802394c6f",
+    "note": "",
     "scheme": 2
   },
   "SP1": {
@@ -229,6 +333,38 @@
     "decision": "approved",
     "hash": "a432cf6c199ec6f4",
     "note": "Reviewed against design (one spending definition; merchants; suggestions; alerts); falsify PASS",
+    "scheme": 2
+  },
+  "SR1": {
+    "at": "2026-12-04T20:55:05",
+    "by": "josesulaimanmanzur",
+    "decision": "approved",
+    "hash": "c3a06a703018ed6c",
+    "note": "",
+    "scheme": 2
+  },
+  "SR2": {
+    "at": "2026-12-04T20:55:06",
+    "by": "josesulaimanmanzur",
+    "decision": "approved",
+    "hash": "b57a39a7f209ff16",
+    "note": "",
+    "scheme": 2
+  },
+  "T1": {
+    "at": "2026-12-04T20:55:06",
+    "by": "josesulaimanmanzur",
+    "decision": "approved",
+    "hash": "667a1cb1a68c4f28",
+    "note": "",
+    "scheme": 2
+  },
+  "Y1": {
+    "at": "2026-12-04T20:55:07",
+    "by": "josesulaimanmanzur",
+    "decision": "approved",
+    "hash": "b3ce212275012f16",
+    "note": "",
     "scheme": 2
   }
 }

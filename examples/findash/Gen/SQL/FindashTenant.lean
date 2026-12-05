@@ -36,7 +36,7 @@ def ruleOverride (db : DB) (user : Value) (txn : Value) (category : Value) (merc
 
 /-- UPDATE txn_overrides SET note = :note WHERE user_id = :user AND txn_id = :txn -/
 def setNote_q : Stmt := Stmt.update "txn_overrides" [("note", (Ex.param "note"))] (some (Ex.bin .and (Ex.bin .eq (Ex.col "txn_overrides" "user_id") (Ex.param "user")) (Ex.bin .eq (Ex.col "txn_overrides" "txn_id") (Ex.param "txn"))))
-def setNote (db : DB) (note : Value) (user : Value) (txn : Value) : Except String DB := exec schema db [("note", note), ("user", user), ("txn", txn)] setNote_q
+def setNote (db : DB) (user : Value) (note : Value) (txn : Value) : Except String DB := exec schema db [("user", user), ("note", note), ("txn", txn)] setNote_q
 
 /-- SELECT t.id, CASE WHEN o.my_share_cents IS NOT NULL AND t.amount_cents < 0 THEN 0 - MIN(o.my_share_cents, 0 - t.amount_cents) ELSE t.amount_cents END AS amount_cents, t.amount_cents AS original_cents FROM transactions t LEFT JOIN txn_overrides o ON o.user_id = :user AND o.txn_id = t.id WHERE t.user_id = :user -/
 def shownAmount_q : Select := { distinct := false, cols := [(Ex.col "t" "id"), (Ex.caseWhen [((Ex.bin .and (Ex.isNull (Ex.col "o" "my_share_cents") true) (Ex.bin .lt (Ex.col "t" "amount_cents") (Ex.lit (.int 0)))), (Ex.bin .sub (Ex.lit (.int 0)) (Ex.caseWhen [((Ex.isNull (Ex.col "o" "my_share_cents") false), (Ex.lit .null)), ((Ex.isNull (Ex.bin .sub (Ex.lit (.int 0)) (Ex.col "t" "amount_cents")) false), (Ex.lit .null)), ((Ex.bin .le (Ex.col "o" "my_share_cents") (Ex.bin .sub (Ex.lit (.int 0)) (Ex.col "t" "amount_cents"))), (Ex.col "o" "my_share_cents"))] (Ex.bin .sub (Ex.lit (.int 0)) (Ex.col "t" "amount_cents")))))] (Ex.col "t" "amount_cents")), (Ex.col "t" "amount_cents")], from_ := [{ table := "transactions", «alias» := "t", on := none, left := false }, { table := "txn_overrides", «alias» := "o", on := some (Ex.bin .and (Ex.bin .eq (Ex.col "o" "user_id") (Ex.param "user")) (Ex.bin .eq (Ex.col "o" "txn_id") (Ex.col "t" "id"))), left := true }], where_ := some (Ex.bin .eq (Ex.col "t" "user_id") (Ex.param "user")), groupBy := [], aggregated := false, orderBy := [], limit := none }
@@ -64,7 +64,7 @@ def deleteTxn_t (db : DB) (user : String) (id : String) : Except String DB := de
 
 def ruleOverride_t (db : DB) (user : String) (txn : String) (category : (Option String)) (merchant : (Option String)) (excluded : Int) : Except String DB := ruleOverride db (Value.text user) (Value.text txn) (Option.elim category Value.null Value.text) (Option.elim merchant Value.null Value.text) (Value.int excluded)
 
-def setNote_t (db : DB) (note : (Option String)) (user : String) (txn : String) : Except String DB := setNote db (Option.elim note Value.null Value.text) (Value.text user) (Value.text txn)
+def setNote_t (db : DB) (user : String) (note : (Option String)) (txn : String) : Except String DB := setNote db (Value.text user) (Option.elim note Value.null Value.text) (Value.text txn)
 
 structure shownAmount_Row where
   id : String
@@ -114,7 +114,7 @@ structure Queries (σ : Type) where
   upsertTxn : String → String → String → String → String → Int → (Option String) → (Option String) → Int → PDD.Eff.M σ Unit
   deleteTxn : String → String → PDD.Eff.M σ Unit
   ruleOverride : String → String → (Option String) → (Option String) → Int → PDD.Eff.M σ Unit
-  setNote : (Option String) → String → String → PDD.Eff.M σ Unit
+  setNote : String → (Option String) → String → PDD.Eff.M σ Unit
   shownAmount : String → PDD.Eff.M σ (List shownAmount_Row)
   periodTxns : String → String → String → PDD.Eff.M σ (List periodTxns_Row)
 
@@ -134,8 +134,8 @@ def Queries.ofDB : Queries DB where
     match ruleOverride_t (← get) user txn category merchant excluded with
     | .ok db => set db
     | .error e => throw e
-  setNote := fun note user txn => do
-    match setNote_t (← get) note user txn with
+  setNote := fun user note txn => do
+    match setNote_t (← get) user note txn with
     | .ok db => set db
     | .error e => throw e
   shownAmount := fun user => do pure (shownAmount_t (← get) user)
@@ -186,9 +186,9 @@ theorem ruleOverride_isolated (db : DB) (user : Value) (txn : Value) (category :
 
 theorem setNote_scoped : PDD.SQL.Tenancy.scopedStmt schema "user_id" setNote_q = true := by decide
 /-- Write isolation: setNote never changes another user's rows. -/
-theorem setNote_others (db db' : DB) (note : Value) (user : Value) (txn : Value) (h : setNote db note user txn = .ok db') (t : String) :
+theorem setNote_others (db db' : DB) (user : Value) (note : Value) (txn : Value) (h : setNote db user note txn = .ok db') (t : String) :
     PDD.SQL.Tenancy.theirs schema "user_id" user db' t = PDD.SQL.Tenancy.theirs schema "user_id" user db t :=
-  PDD.SQL.Tenancy.exec_others schema "user_id" user [("note", note), ("user", user), ("txn", txn)] tenant_schema (by simp [PDD.SQL.Tenancy.paramOf]) setNote_q setNote_scoped db db' h t
+  PDD.SQL.Tenancy.exec_others schema "user_id" user [("user", user), ("note", note), ("txn", txn)] tenant_schema (by simp [PDD.SQL.Tenancy.paramOf]) setNote_q setNote_scoped db db' h t
 
 theorem shownAmount_scoped : PDD.SQL.Tenancy.scopedSelect schema "user_id" shownAmount_q = true := by decide
 /-- Read isolation: shownAmount returns what it returns on the user's own rows. -/

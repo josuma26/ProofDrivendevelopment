@@ -11,7 +11,7 @@ theorem _root_.Spec.FindashTenant.T2_proof : Spec.FindashTenant.T2 := fun db db'
   ⟨fun id a d s m c me p h => upsertTxn_others db db' user id a d s m c me p h t,
    fun id h => deleteTxn_others db db' user id h t,
    fun x c m e h => ruleOverride_others db db' user x c m e h t,
-   fun n x h => setNote_others db db' n user x h t⟩
+   fun n x h => setNote_others db db' user n x h t⟩
 
 theorem _root_.Spec.FindashTenant.T3_proof : Spec.FindashTenant.T3 := fun db user =>
   ⟨fun id a d s m c me p => upsertTxn_isolated db user id a d s m c me p,

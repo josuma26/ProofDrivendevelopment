@@ -26,7 +26,7 @@ def T2 : Prop := ∀ (db db' : DB) (user : Value) (t : String),
   (∀ id, deleteTxn db user id = .ok db' → theirs schema "user_id" user db' t = theirs schema "user_id" user db t) ∧
   (∀ txn cat merch excl, ruleOverride db user txn cat merch excl = .ok db' →
     theirs schema "user_id" user db' t = theirs schema "user_id" user db t) ∧
-  (∀ note txn, setNote db note user txn = .ok db' → theirs schema "user_id" user db' t = theirs schema "user_id" user db t)
+  (∀ note txn, setNote db user note txn = .ok db' → theirs schema "user_id" user db' t = theirs schema "user_id" user db t)
 
 /-- T3: adding or changing a transaction or an edit, or deleting a transaction, has the same outcome
 for the user (the same error, or the same rows of theirs) as if no other user existed. -/
