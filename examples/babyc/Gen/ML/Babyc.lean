@@ -3,6 +3,8 @@
 -- lists, options, tuples as Lean's; variants ↦ inductive, records ↦ structure.
 -- Every definition is total: the subset contains no operation that can raise.
 import PDD.OCaml
+import PDD.Eff
+import PDD.LTS
 
 namespace ml.babyc.Machine
 
@@ -16,7 +18,7 @@ inductive instr where
   | ILess
   | Branch (a0 : List instr) (a1 : List instr)
   | Slide
-  deriving BEq, Repr, Inhabited
+  deriving BEq, Hashable, Repr, Inhabited
 
 /-- examples/babyc/ocaml/babyc/src/machine.ml:12:1 -/
 def nth (s : List ML.int) (k : ML.int) : Option ML.int :=
@@ -103,7 +105,7 @@ inductive expr where
   | Less (a0 : expr) (a1 : expr)
   | If (a0 : expr) (a1 : expr) (a2 : expr)
   | Let (a0 : String) (a1 : expr) (a2 : expr)
-  deriving DecidableEq, Repr, Inhabited
+  deriving DecidableEq, Hashable, Repr, Inhabited
 
 /-- examples/babyc/ocaml/babyc/src/syntax.ml:13:1 -/
 def size (e : expr) : ML.int :=

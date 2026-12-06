@@ -56,6 +56,7 @@ let pkg = ref ""
 let pkg_mods : string list ref = ref []
 let cur_mod = ref ""
 let qualify_all = ref false (* conformance: fully qualified Lean names *)
+let is_actor = ref false
 
 let is_pkg_mod m = List.mem m !pkg_mods
 let lean_ns m = Printf.sprintf "ml.%s.%s" !pkg m
@@ -98,9 +99,25 @@ let type_name loc (p : Path.t) =
     | Pdot (Pident m, x) when is_pkg_mod (Ident.name m) -> in_mod (Ident.name m) x
     | _ -> reject loc ("type `" ^ Path.name p ^ "` is not in the subset (char, float, … are not)")
 
+(* ports: record types of functions marked [@@pdd.port], (module, name) ↦ fields *)
+let ports : ((string * string) * (string * type_expr list * type_expr) list) list ref = ref []
+let port_of_path (p : Path.t) = match p with
+  | Pident id -> List.assoc_opt (!cur_mod, Ident.name id) !ports |> Option.map (fun f -> ((!cur_mod, Ident.name id), f))
+  | Pdot (Pident m, x) -> List.assoc_opt (Ident.name m, x) !ports |> Option.map (fun f -> ((Ident.name m, x), f))
+  | _ -> None
+let is_port_path p = port_of_path p <> None
+let is_port_type t = match get_desc t with Tconstr (p, _, _) -> is_port_path p | _ -> false
+let rec mentions_port t = match get_desc t with
+  | Tconstr (p, args, _) -> is_port_path p || List.exists mentions_port args
+  | Tarrow (_, a, b, _) -> mentions_port a || mentions_port b
+  | Ttuple ts -> List.exists mentions_port ts
+  | Tpoly (t, _) -> mentions_port t
+  | _ -> false
+
 let rec ty ?(atom = false) tv loc t =
   let par s = if atom then "(" ^ s ^ ")" else s in
   match get_desc t with
+  | Tconstr (p, [], _) when is_port_path p -> par (type_name loc p ^ " σ")
   | Tvar _ | Tunivar _ -> tvar tv t
   | Tarrow (Nolabel, a, b, _) -> par (ty ~atom:true tv loc a ^ " → " ^ ty tv loc b)
   | Tarrow _ -> reject loc "labelled or optional arguments are not in the subset"
@@ -168,6 +185,7 @@ let builtins : (string * (int * (string list -> string))) list =
     ("Stdlib.succ", (1, fn "ML.succ")); ("Stdlib.pred", (1, fn "ML.pred"));
     ("Stdlib.max_int", (0, fun _ -> "ML.int.max_int")); ("Stdlib.min_int", (0, fun _ -> "ML.int.min_int"));
     ("Stdlib.string_of_int", (1, fn "ML.string_of_int")); ("Stdlib.string_of_bool", (1, fn "ML.string_of_bool"));
+    ("Stdlib.!", (1, fun a -> List.hd a));
     ("Stdlib.|>", (2, function [ x; f ] -> app f [ x ] | _ -> assert false));
     ("Stdlib.@@", (2, function [ f; x ] -> app f [ x ] | _ -> assert false));
     ("Stdlib.List.map", (2, fn "List.map")); ("Stdlib.List.filter", (2, fn "List.filter"));
@@ -289,9 +307,9 @@ and equality tv loc t =
   if has_arrow t then reject loc "equality on functions (OCaml raises Invalid_argument)";
   List.iter (fun v -> let n = tvar tv v in if not (List.mem n tv.beq) then tv.beq <- tv.beq @ [ n ]) (tvars_of t [])
 
-and ident tv loc (p : Path.t) (fty : type_expr) (args : expression list) =
+and ident ?targs tv loc (p : Path.t) (fty : type_expr) (args : expression list) =
   let name = Path.name p in
-  let targs = List.map (expr tv) args in
+  let targs = match targs with Some t -> t | None -> List.map (expr tv) args in
   let local () =
     match p with
     | Pident id -> esc (Ident.name id)
@@ -430,6 +448,236 @@ and fun_body tv = function
       "fun (" ^ x ^ " : " ^ t ^ ") => (match " ^ x ^ " with"
       ^ arms tv (List.map (fun c -> (c.c_lhs, c.c_guard, c.c_rhs)) cases) ^ ")"
 
+(* ── effects: local state, errors, ports ───────────────────────────────────────────────────────
+
+   A top-level function has an effect level:
+     0  pure: translated by [expr];
+     1  local state only (`ref`, `!`, `:=`, `;`, `for`, `List.iter`, `if` without `else`): pure from
+        the outside, translated as `Id.run do …` with `let mut` variables;
+     2  errors or ports (`failwith`, `raise (Failure _)`, `try`, a call through a [@@pdd.port]
+        record, a call to a level-2 function): `{σ : Type} → … → PDD.Eff.M σ R`, the monad pdd-ts
+        uses (PDD/Eff.lean), so specs and reasoning are shared. *)
+
+let eff_tops : (string * string, int * bool) Hashtbl.t = Hashtbl.create 16 (* level, uses a port *)
+let top_idents : Ident.t list ref = ref []
+let loops : (string * string) list ref = ref [] (* functions with `for` loops: sampled with small ints *)
+let has_for (e : expression) =
+  let found = ref false in
+  let it = { Tast_iterator.default_iterator with
+             expr = (fun self e -> (match e.exp_desc with Texp_for _ -> found := true | _ -> ()); Tast_iterator.default_iterator.expr self e) } in
+  it.expr it e; !found
+
+let lookup_top (p : Path.t) = match p with
+  | Pident id -> if List.exists (Ident.same id) !top_idents then Hashtbl.find_opt eff_tops (!cur_mod, Ident.name id) else None
+  | Pdot (Pident m, x) when is_pkg_mod (Ident.name m) -> Hashtbl.find_opt eff_tops (Ident.name m, x)
+  | _ -> None
+
+let eff_level (e : expression) : int * bool =
+  let lvl = ref 0 and port = ref false in
+  let bump n = if n > !lvl then lvl := n in
+  let it =
+    { Tast_iterator.default_iterator with
+      expr = (fun self e ->
+        (match e.exp_desc with
+         | Texp_ident (p, _, _) -> (
+             match Path.name p with
+             | "Stdlib.ref" | "Stdlib.:=" | "Stdlib.List.iter" -> bump 1
+             | "Stdlib.failwith" | "Stdlib.raise" -> bump 2
+             | _ -> (match lookup_top p with Some (2, up) -> bump 2; if up then port := true | _ -> ()))
+         | Texp_sequence _ | Texp_for _ | Texp_while _ | Texp_ifthenelse (_, _, None) -> bump 1
+         | Texp_try _ -> bump 2
+         | Texp_field (r, _, _) when is_port_type r.exp_type -> bump 2; port := true
+         | _ -> ());
+        Tast_iterator.default_iterator.expr self e) }
+  in
+  it.expr it e;
+  (!lvl, !port)
+
+let pure_e e = fst (eff_level e) = 0
+let seq items = String.concat "\n" items
+
+(* the variables assigned (`x := …`) in [e] that it does not declare itself *)
+let assigned_outside (e : expression) =
+  let decl = ref [] and asg = ref [] in
+  let it =
+    { Tast_iterator.default_iterator with
+      expr = (fun self e ->
+        (match e.exp_desc with
+         | Texp_let (_, vbs, _) ->
+             List.iter (fun vb -> match vb.vb_pat.pat_desc with Tpat_var (id, _, _) -> decl := id :: !decl | _ -> ()) vbs
+         | Texp_apply ({ exp_desc = Texp_ident (p, _, _); _ }, (_, Some { exp_desc = Texp_ident (Pident id, _, _); _ }) :: _)
+           when Path.name p = "Stdlib.:=" -> asg := id :: !asg
+         | _ -> ());
+        Tast_iterator.default_iterator.expr self e) }
+  in
+  it.expr it e;
+  List.filter (fun id -> not (List.exists (Ident.same id) !decl)) !asg
+
+let value_cases cases =
+  List.map
+    (fun c ->
+      match split_pattern c.c_lhs with
+      | Some v, None -> (v, c.c_guard, c.c_rhs)
+      | _ -> reject c.c_lhs.pat_loc "`exception` patterns are not in the subset")
+    cases
+
+(* [block e]: do-elements computing e's value (the last one yields it) *)
+let rec block tv (e : expression) : string list =
+  let loc = e.exp_loc in
+  if pure_e e then [ "pure " ^ expr tv e ]
+  else
+    match e.exp_desc with
+    | Texp_let (Nonrecursive, [ vb ], body) -> let_ tv vb @ block tv body
+    | Texp_let (Nonrecursive, _, _) -> reject loc "`let … and …` in effectful code: use one `let` per name"
+    | Texp_let (Recursive, _, _) -> reject loc "local `let rec`: define the function at the top level"
+    | Texp_sequence (a, b) -> stmt tv a @ block tv b
+    | Texp_ifthenelse (c, t, f) ->
+        let pre, cv = cond_value tv c in
+        pre @ [ "if " ^ cv ^ " then\n  " ^ indent 2 (seq (block tv t)) ^ "\nelse\n  "
+                ^ indent 2 (seq (match f with Some f -> block tv f | None -> [ "pure ()" ])) ]
+    | Texp_match (s, cases, [], Total) ->
+        let pre, sv = value tv s in
+        pre @ [ match_ tv sv (value_cases cases) block ]
+    | Texp_match (_, _, _ :: _, _) -> reject loc "`exception` cases in `match`: use `try … with Failure m -> …`"
+    | Texp_match (_, _, _, Partial) -> reject loc "this match is not exhaustive (OCaml would raise Match_failure)"
+    | Texp_try (body, handlers, []) -> [ try_ tv loc body handlers ]
+    | Texp_try _ -> reject loc "effect handlers are not in the subset"
+    | Texp_for _ -> stmt tv e @ [ "pure ()" ]
+    | Texp_apply ({ exp_desc = Texp_ident (p, _, _); _ }, _)
+      when List.mem (Path.name p) [ "Stdlib.:="; "Stdlib.List.iter" ] -> stmt tv e @ [ "pure ()" ]
+    | Texp_apply _ -> let pre, c = call_ tv e in pre @ [ c ]
+    | Texp_open (_, e) -> block tv e
+    | Texp_while _ -> reject loc "`while` loops: use `for`, `List.iter` or recursion (every function must terminate)"
+    | Texp_function _ -> reject loc "functions with effects as values (only `List.iter (fun x -> …)`)"
+    | _ -> reject loc "this expression is not in the effectful subset"
+
+and let_ tv vb =
+  match vb.vb_expr.exp_desc with
+  | Texp_apply ({ exp_desc = Texp_ident (p, _, _); _ }, [ (Nolabel, Some init) ]) when Path.name p = "Stdlib.ref" ->
+      let x = match vb.vb_pat.pat_desc with
+        | Tpat_var (id, _, _) -> esc (Ident.name id)
+        | _ -> reject vb.vb_loc "a reference is bound to a name: `let r = ref …`" in
+      let pre, v = value tv init in
+      pre @ [ "let mut " ^ x ^ " : " ^ ty tv vb.vb_loc init.exp_type ^ " := " ^ indent 2 v ]
+  | _ ->
+      (match vb.vb_pat.pat_desc with
+       | Tpat_var _ | Tpat_tuple _ | Tpat_any -> ()
+       | _ -> reject vb.vb_loc "local `let` patterns: a variable or a tuple");
+      if pure_e vb.vb_expr then [ "let " ^ pat tv vb.vb_pat ^ " := " ^ indent 2 (expr tv vb.vb_expr) ]
+      else [ "let " ^ pat tv vb.vb_pat ^ " ← " ^ indent 2 (action tv vb.vb_expr) ]
+
+(* [stmt e]: do-elements running e for its effect (its value is unit or ignored) *)
+and stmt tv (e : expression) : string list =
+  let loc = e.exp_loc in
+  if pure_e e then []
+  else
+    match e.exp_desc with
+    | Texp_apply ({ exp_desc = Texp_ident (p, _, _); _ }, [ (_, Some r); (_, Some v) ]) when Path.name p = "Stdlib.:=" ->
+        let x = match r.exp_desc with
+          | Texp_ident (Pident id, _, _) -> esc (Ident.name id)
+          | _ -> reject loc "assign to a reference bound by `let r = ref …` in this function" in
+        let pre, vv = value tv v in
+        pre @ [ x ^ " := " ^ indent 2 vv ]
+    | Texp_apply ({ exp_desc = Texp_ident (p, _, _); _ }, [ (_, Some f); (_, Some l) ]) when Path.name p = "Stdlib.List.iter" ->
+        let x, body = match f.exp_desc with
+          | Texp_function ([ { fp_kind = Tparam_pat q; _ } ], Tfunction_body body) -> (pat tv q, body)
+          | _ -> reject loc "`List.iter` takes a `fun x -> …` here" in
+        let pre, lv = value tv l in
+        pre @ [ "for " ^ x ^ " in " ^ lv ^ " do\n  " ^ indent 2 (seq (nonempty (stmt tv body))) ]
+    | Texp_for (id, _, lo, hi, dir, body) ->
+        let p1, l = value tv lo in
+        let p2, h = value tv hi in
+        let r = match dir with Asttypes.Upto -> "(ML.range " ^ l ^ " " ^ h ^ ")" | Asttypes.Downto -> "(ML.range " ^ h ^ " " ^ l ^ ").reverse" in
+        p1 @ p2 @ [ "for " ^ esc (Ident.name id) ^ " in " ^ r ^ " do\n  " ^ indent 2 (seq (nonempty (stmt tv body))) ]
+    | Texp_sequence (a, b) -> stmt tv a @ stmt tv b
+    | Texp_ifthenelse (c, t, f) ->
+        let pre, cv = cond_value tv c in
+        pre @ [ "if " ^ cv ^ " then\n  " ^ indent 2 (seq (nonempty (stmt tv t)))
+                ^ (match f with Some f -> "\nelse\n  " ^ indent 2 (seq (nonempty (stmt tv f))) | None -> "") ]
+    | Texp_match (s, cases, [], Total) ->
+        let pre, sv = value tv s in
+        pre @ [ match_ tv sv (value_cases cases) (fun tv e -> nonempty (stmt tv e)) ]
+    | Texp_let _ | Texp_try _ -> [ "do\n  " ^ indent 2 (seq (block tv e)) ]
+    | Texp_apply ({ exp_desc = Texp_ident (p, _, _); _ }, [ (_, Some x) ]) when Path.name p = "Stdlib.ignore" ->
+        let pre, c = (if pure_e x then ([], "pure ()") else ([], "discard " ^ action tv x)) in
+        pre @ [ c ]
+    | _ -> block tv e
+
+and nonempty = function [] -> [ "pure ()" ] | l -> l
+
+(* a value for use in a term: pure, or bound first *)
+and value tv e =
+  if pure_e e then ([], expr tv e)
+  else let t = gensym "v" in ([ "let " ^ t ^ " ← " ^ indent 2 (action tv e) ], t)
+
+and cond_value tv c = if pure_e c then ([], cond tv c) else value tv c
+
+(* a term of type `M σ τ` (or `Id τ`) *)
+and action tv e =
+  if pure_e e then "(pure " ^ expr tv e ^ ")"
+  else
+    match block tv e with
+    | [ one ] when not (String.contains one '\n') -> "(" ^ one ^ ")"
+    | items -> "(do\n  " ^ indent 2 (seq items) ^ ")"
+
+and match_ tv sv cases emit =
+  "match " ^ sv ^ " with"
+  ^ String.concat ""
+      (List.map
+         (fun (p, guard, rhs) ->
+           if guard <> None then reject p.pat_loc "`when` guards are not in the subset yet";
+           let lhs = String.concat " | " (List.map (pat tv) (alternatives p)) in
+           "\n  | " ^ lhs ^ " =>\n    " ^ indent 4 (seq (emit tv rhs)))
+         cases)
+
+and try_ tv loc body handlers =
+  if snd (eff_level body) then
+    reject loc "a port call inside `try`: PDD.Eff would undo the port's state on an exception, OCaml does not";
+  if assigned_outside body <> [] then
+    reject loc "`try` assigns a reference declared outside it: Lean's `try` would undo the assignment on an exception, OCaml does not";
+  let m, h = match handlers with
+    | [ { c_lhs; c_guard = None; c_rhs } ] -> (
+        match c_lhs.pat_desc with
+        | Tpat_any -> ("_", c_rhs)
+        | Tpat_construct (_, cd, [ q ], _) when cd.cstr_name = "Failure" -> (
+            match q.pat_desc with
+            | Tpat_var (id, _, _) -> (esc (Ident.name id), c_rhs)
+            | Tpat_any -> ("_", c_rhs)
+            | _ -> reject q.pat_loc "`Failure m` or `Failure _` (to compare messages, use `if m = …`)")
+        | _ -> reject c_lhs.pat_loc "the subset raises only `Failure`: handle `Failure m` or `_`")
+    | _ -> reject loc "one handler: `try … with Failure m -> …`"
+  in
+  "try\n  " ^ indent 2 (seq (block tv body)) ^ "\ncatch " ^ m ^ " =>\n  " ^ indent 2 (seq (block tv h))
+
+(* a call with effects: (do-elements binding effectful arguments, the call as an action) *)
+and call_ tv e =
+  let loc = e.exp_loc in
+  match e.exp_desc with
+  | Texp_apply (f, args) ->
+      let args = List.map (function Asttypes.Nolabel, Some a -> a | _ -> reject loc "labelled or optional arguments are not in the subset") args in
+      if List.length (List.filter (fun a -> not (pure_e a)) args) > 1 then
+        reject loc "two arguments with effects: OCaml's evaluation order is unspecified, name them with `let` first";
+      let pres, vs = List.split (List.map (value tv) args) in
+      let pre = List.concat pres in
+      let c =
+        match f.exp_desc with
+        | Texp_ident (p, _, _) when Path.name p = "Stdlib.failwith" -> "throw " ^ List.hd vs
+        | Texp_ident (p, _, _) when Path.name p = "Stdlib.raise" -> (
+            match args with
+            | [ { exp_desc = Texp_construct (_, cd, [ m ]); _ } ] when cd.cstr_name = "Failure" ->
+                if pure_e m then "throw " ^ expr tv m else reject loc "name the message with `let` first"
+            | _ -> reject loc "only `raise (Failure m)` (or `failwith m`) is in the subset")
+        | Texp_field (r, _, lbl) when is_port_type r.exp_type ->
+            let rv = if pure_e r then expr tv r else reject loc "a port is a variable here" in
+            app (rv ^ "." ^ esc lbl.lbl_name) vs
+        | Texp_ident (p, _, _) when (match lookup_top p with Some (2, _) -> true | _ -> false) ->
+            ident ~targs:vs tv loc p f.exp_type args
+        | Texp_ident (p, _, _) -> "pure " ^ ident ~targs:vs tv loc p f.exp_type args
+        | _ -> reject loc "call a named function here"
+      in
+      (pre, c)
+  | _ -> reject loc "this expression is not in the effectful subset"
+
 (* ── top level ──────────────────────────────────────────────────────────────────────────────── *)
 
 let doc loc = Printf.sprintf "/-- %s -/\n" (where loc)
@@ -449,8 +697,17 @@ let value_def (vb : value_binding) : string * string =
   let tv = new_tvars () in
   List.iter (fun v -> ignore (tvar tv v)) (tvars_of vb.vb_expr.exp_type []);
   let loc = vb.vb_loc in
+  let lvl = match Hashtbl.find_opt eff_tops (!cur_mod, name) with Some (l, _) -> l | None -> 0 in
   let text =
     match vb.vb_expr.exp_desc with
+    | Texp_function (params, Tfunction_body body) when lvl > 0 ->
+        let ps, wrap = params_of tv params in
+        let rt = ty ~atom:(lvl = 2) tv loc (result_after (List.length params) vb.vb_expr.exp_type) in
+        let b = wrap ((if lvl = 2 then "do\n  " else "Id.run do\n  ") ^ indent 2 (seq (block tv body))) in
+        let bs = (if lvl = 2 then " {σ : Type}" else "") ^ binders tv in
+        "def " ^ esc name ^ bs ^ " " ^ String.concat " " ps ^ " : " ^ (if lvl = 2 then "PDD.Eff.M σ " else "") ^ rt
+        ^ " :=\n  " ^ indent 2 b
+    | _ when lvl > 0 -> reject loc "a function with effects is written `let f x … = body` (no `function` cases)"
     | Texp_function (params, Tfunction_body body) ->
         let ps, wrap = params_of tv params in
         let rt = ty tv loc (result_after (List.length params) vb.vb_expr.exp_type) in
@@ -512,6 +769,21 @@ let type_group (decls : Typedtree.type_declaration list) : string * string list 
               ^ String.concat "" (List.mapi (fun i ct -> Printf.sprintf " (a%d : %s)" i (ty tv cd.cd_loc ct.ctyp_type)) cts)
         in
         (`Inductive, doc loc ^ "inductive " ^ head ^ " where" ^ String.concat "" (List.map ctor cds))
+    | Ttype_record lds, _ when List.exists (fun (a : Parsetree.attribute) -> a.attr_name.txt = "pdd.port") d.typ_attributes ->
+        if params <> [] then reject loc "a port has no type parameters";
+        let field ld =
+          let rec arrows t = match get_desc t with Tarrow (Nolabel, a, b, _) -> let xs, r = arrows b in (a :: xs, r) | Tpoly (t, []) -> arrows t | _ -> ([], t) in
+          let args, ret = arrows ld.ld_type.ctyp_type in
+          if args = [] then reject ld.ld_loc "port fields are functions (`unit -> t` for a query without arguments)";
+          if ld.ld_mutable = Mutable then reject ld.ld_loc "mutable fields are not in the subset";
+          (ld.ld_name.txt, args, ret)
+        in
+        let fs = List.map field lds in
+        ports := ((!cur_mod, Ident.name d.typ_id), fs) :: !ports;
+        (`Port, "/-- " ^ where loc ^ ": a port, operations reaching the world (each runs in `PDD.Eff.M σ`). -/\nstructure " ^ head ^ " (σ : Type) where"
+                ^ String.concat "" (List.map (fun (f, args, ret) ->
+                    "\n  " ^ esc f ^ " : " ^ String.concat "" (List.map (fun a -> ty ~atom:true tv loc a ^ " → ") args)
+                    ^ "PDD.Eff.M σ " ^ ty ~atom:true tv loc ret) fs))
     | Ttype_record lds, _ ->
         let field ld =
           if ld.ld_mutable = Mutable then reject ld.ld_loc "mutable fields are not in the subset";
@@ -524,8 +796,8 @@ let type_group (decls : Typedtree.type_declaration list) : string * string list 
   let items = List.map one decls in
   (* `==` comes from DecidableEq where Lean can derive it (lawful: proofs can use it); types nested
      through List/Option/tuples get a derived BEq instead *)
-  let derivs = if !nested then "BEq, Repr, Inhabited" else "DecidableEq, Repr, Inhabited" in
-  let derivable k = k <> `Abbrev in
+  let derivs = if !nested then "BEq, Hashable, Repr, Inhabited" else "DecidableEq, Hashable, Repr, Inhabited" in
+  let derivable k = k <> `Abbrev && k <> `Port in
   match items with
   | [ (k, text) ] -> ((if derivable k then text ^ "\n  deriving " ^ derivs else text), names)
   | _ ->
@@ -533,8 +805,88 @@ let type_group (decls : Typedtree.type_declaration list) : string * string list 
         reject (List.hd decls).typ_loc "mutually recursive types must all be variants";
       let qual = String.concat ", " (List.map esc names) in
       ( "mutual\n" ^ String.concat "\n" (List.map snd items) ^ "\nend\nderiving instance "
-        ^ (if !nested then "BEq, Repr" else "DecidableEq, Repr") ^ " for " ^ qual,
+        ^ (if !nested then "BEq, Hashable, Repr" else "DecidableEq, Hashable, Repr") ^ " for " ^ qual,
         names )
+
+(* ── actors: a module with `state`, `msg`, `init`, `step` is a transition system ─────────────────
+
+   type state = …   type msg = …   let init : state = …
+   let step (s : state) (m : msg) : state option = …     (None: the message is refused in s)
+     or                          : state                 (every message is accepted)
+   let msgs (s : state) : msg list = …                   (optional: the messages the environment
+                                                          may send in s; by default every msg value,
+                                                          when msg has finitely many)
+   generates `exec : PDD.ExecLTS state msg` (explored by `#pdd_explore` / falsify), `system :=
+   exec.toLTS` (stated by specs), and the theorems `system_init`, `system_step` that read the
+   system off the code, so a spec about `system` is a spec about `step`. *)
+
+(* the Lean terms of every value of a type with finitely many (flat): bool, unit, enums *)
+let rec enum_values (decls : (string * Typedtree.type_declaration) list) depth t : string list option =
+  if depth > 3 then None
+  else
+    match get_desc t with
+    | Tconstr (p, [], _) when Path.same p Predef.path_bool -> Some [ "true"; "false" ]
+    | Tconstr (p, [], _) when Path.same p Predef.path_unit -> Some [ "()" ]
+    | Tconstr (p, [], _) -> (
+        let m, n = match p with Pident id -> (!cur_mod, Ident.name id) | Pdot (Pident m, x) -> (Ident.name m, x) | _ -> ("", "") in
+        match List.find_opt (fun (m', d) -> m' = m && Ident.name d.typ_id = n) decls with
+        | Some (_, { typ_kind = Ttype_variant cds; _ }) ->
+            let ctor cd =
+              match cd.cd_args with
+              | Typedtree.Cstr_tuple cts ->
+                  let rec prod = function
+                    | [] -> Some [ [] ]
+                    | ct :: rest -> (
+                        match enum_values decls (depth + 1) ct.ctyp_type, prod rest with
+                        | Some xs, Some ys -> Some (List.concat_map (fun x -> List.map (fun y -> x :: y) ys) xs)
+                        | _ -> None)
+                  in
+                  let c = lean_ns m ^ "." ^ esc n ^ "." ^ esc cd.cd_name.txt in
+                  Option.map (List.map (function [] -> c | args -> "(" ^ c ^ " " ^ String.concat " " args ^ ")")) (prod cts)
+              | _ -> None
+            in
+            List.fold_right (fun cd acc -> match ctor cd, acc with Some a, Some b -> Some (a @ b) | _ -> None) cds (Some [])
+        | _ -> None)
+    | _ -> None
+
+let actor m (decls : (string * Typedtree.type_declaration) list) (funs : (string * string * type_expr) list) : string option =
+  let has_type n = List.exists (fun (m', d) -> m' = m && Ident.name d.typ_id = n) decls in
+  let fn n = List.find_opt (fun (m', x, _) -> m' = m && x = n) funs in
+  match fn "init", fn "step" with
+  | Some _, Some (_, _, st) when has_type "state" && has_type "msg" ->
+      (match Hashtbl.find_opt eff_tops (m, "step") with
+       | Some (2, _) -> reject Location.none (m ^ ".step: an actor's step is pure (errors and ports are not transitions)")
+       | _ -> ());
+      let partial = match get_desc (result_after 2 st) with Tconstr (p, _, _) -> Path.same p Predef.path_option | _ -> false in
+      let msg_ty = match get_desc st with Tarrow (_, _, b, _) -> (match get_desc b with Tarrow (_, a, _, _) -> a | _ -> b) | _ -> st in
+      let msgs, complete =
+        match fn "msgs" with
+        | Some _ -> ("msgs s", "")
+        | None -> (
+            match enum_values decls 0 msg_ty with
+            | Some vs ->
+                let msg_decl = List.find (fun (m', d) -> m' = m && Ident.name d.typ_id = "msg") decls |> snd in
+                let cases = match msg_decl.typ_kind with
+                  | Ttype_variant cds ->
+                      String.concat "" (List.map (fun cd ->
+                          let k = match cd.cd_args with Typedtree.Cstr_tuple cts -> List.length cts | _ -> 0 in
+                          let xs = List.init k (Printf.sprintf "a%d") in
+                          "\n  | ." ^ esc cd.cd_name.txt ^ String.concat "" (List.map (fun x -> " " ^ x) xs) ^ " => by "
+                          ^ String.concat "" (List.map (fun x -> "cases " ^ x ^ " <;> ") xs) ^ "decide") cds)
+                  | _ -> "" in
+                ( "allMsgs",
+                  "/-- Every message (generated: `msg` has finitely many values). -/\ndef allMsgs : List msg := ["
+                  ^ String.concat ", " vs ^ "]\n\ntheorem allMsgs_complete : ∀ m : msg, m ∈ allMsgs" ^ cases ^ "\n\n" )
+            | None -> reject Location.none (m ^ ": `msg` has infinitely many values: define `msgs : state -> msg list`, the messages the environment may send in a state"))
+      in
+      let next = if partial then "(" ^ msgs ^ ").filterMap fun m => (step s m).map fun t => (m, t)" else "(" ^ msgs ^ ").map fun m => (m, step s m)" in
+      let step_rel = if partial then "step s m = some t" else "step s m = t" in
+      let msgs_of = if msgs = "allMsgs" then "allMsgs" else "msgs s" in
+      Some (Printf.sprintf
+        "/-! ## %s as a transition system (generated from init / step%s) -/\n\n%s/-- The code's transition system, executable: explored by `#pdd_explore` (tools/pdd falsify). -/\ndef exec : PDD.ExecLTS state msg where\n  init := [init]\n  next := fun s => %s\n\n/-- The code's transition system: what specs about this module state invariants of. -/\ndef system : PDD.LTS state msg := exec.toLTS\n\ntheorem system_init (s : state) : system.init s ↔ s = init := by\n  simp [system, exec, PDD.ExecLTS.toLTS]\n\ntheorem system_step (s t : state) (m : msg) : system.step s m t ↔ m ∈ %s ∧ %s := by\n  simp [system, exec, PDD.ExecLTS.toLTS]%s\n\n"
+        m (if msgs = "allMsgs" then "" else " / msgs") complete next msgs_of step_rel
+        (if partial then "\n  all_goals\n    constructor\n    · rintro ⟨m', h, t', hs, rfl, rfl⟩; exact ⟨h, hs⟩\n    · rintro ⟨h, hs⟩; exact ⟨m, h, t, hs, rfl, rfl⟩" else "\n  all_goals\n    constructor\n    · rintro ⟨m', h, rfl, rfl⟩; exact ⟨h, rfl⟩\n    · rintro ⟨h, rfl⟩; exact ⟨m, h, rfl, rfl⟩"))
+  | _ -> None
 
 (* ── conformance driver (OCaml source) ──────────────────────────────────────────────────────── *)
 
@@ -683,7 +1035,8 @@ module Conform = struct
 
   let prelude = {|
 let st = Random.State.make [| 20261206 |]
-let gen_int _ = match Random.State.int st 12 with
+let small = ref false
+let gen_int _ = if !small then Random.State.int st 21 - 5 else match Random.State.int st 12 with
   | 0 -> max_int - Random.State.int st 3 | 1 -> min_int + Random.State.int st 3
   | _ -> Random.State.int st 41 - 20
 let gen_bool _ = Random.State.bool st
@@ -707,7 +1060,68 @@ let skipped = ref 0
 
   let rec arrows t = match get_desc t with Tarrow (Nolabel, a, b, _) -> let xs, r = arrows b in (a :: xs, r) | _ -> ([], t)
 
+  (* scripted ports: every operation replays a random list of replies, the same in OCaml and Lean *)
+  let lean_header = Buffer.create 256
+  let scripted : (string * string) list ref = ref []
+  let script_defs = Buffer.create 256
+  let lean_ty t =
+    let saved = !qualify_all in
+    qualify_all := true;
+    Fun.protect ~finally:(fun () -> qualify_all := saved) (fun () -> ty ~atom:true (new_tvars ()) Location.none t)
+  let script ((pm, pn), fields) =
+    let s = Printf.sprintf "Script_%s_%s" pm pn in
+    if not (List.mem (pm, pn) !scripted) then begin
+      scripted := (pm, pn) :: !scripted;
+      Buffer.add_string lean_header
+        (Printf.sprintf "structure %s where\n%s\ndef scriptPort_%s_%s : %s.%s %s where\n%s\n\n" s
+           (String.concat "\n" (List.map (fun (f, _, r) -> "  " ^ esc f ^ " : List " ^ lean_ty r) fields))
+           pm pn (lean_ns pm) (esc pn) s
+           (String.concat "\n" (List.map (fun (f, a, _) ->
+                Printf.sprintf "  %s := fun %s => do\n    let s ← MonadState.get\n    match s.%s with\n    | [] => throw \"script exhausted\"\n    | r :: rs => do\n      MonadState.set { s with %s := rs }\n      pure r"
+                  (esc f) (String.concat " " (List.map (fun _ -> "_") a)) (esc f) (esc f)) fields)));
+      let saved = !cur_mod in
+      cur_mod := pm;
+      Buffer.add_string script_defs
+        (Printf.sprintf "let script_%s_%s () =\n%s\n  let init = \"({ \" ^ %s ^ \" } : %s)\" in\n  ({ %s }, init)\n"
+           pm pn
+           (String.concat "\n" (List.map (fun (f, _, r) -> Printf.sprintf "  let q_%s = ref (List.init (1 + Random.State.int st 6) (fun _ -> %s 3)) in" f (gen [] r)) fields))
+           (String.concat " ^ \", \" ^ " (List.map (fun (f, _, r) -> Printf.sprintf "\"%s := \" ^ pr_list %s %s !q_%s" (esc f) (pr [] r) (lty [] r) f) fields))
+           s
+           (String.concat "; " (List.map (fun (f, a, _) ->
+                Printf.sprintf "%s.%s = (fun %s -> match !q_%s with [] -> failwith \"script exhausted\" | r :: rs -> q_%s := rs; r)"
+                  pm f (String.concat " " (List.map (fun _ -> "_") a)) f f) fields)));
+      cur_mod := saved
+    end;
+    Printf.sprintf "scriptPort_%s_%s" pm pn
+
+  let test_eff n (m, name, t) =
+    let args, res = arrows t in
+    let saved = !cur_mod in
+    cur_mod := m;
+    Fun.protect ~finally:(fun () -> cur_mod := saved) (fun () ->
+    let portargs = List.filter_map (fun a -> match get_desc a with Tconstr (p, [], _) -> port_of_path p | _ -> None) args in
+    if List.length portargs > 1 || tvars_of t [] <> [] || List.exists (fun a -> has_arrow a && not (is_port_type a)) (res :: args) then raise Untestable;
+    let port_lean = match portargs with [ pt ] -> Some (script pt) | _ -> None in
+    let xs = List.mapi (fun i _ -> Printf.sprintf "a%d" i) args in
+    let lets = List.map2 (fun x a -> if is_port_type a then "" else "let " ^ x ^ " = " ^ gen [] a ^ " 3 in ") xs args in
+    let lean_args = List.map2 (fun x a -> if is_port_type a then " ^ \" " ^ Option.get port_lean ^ "\"" else " ^ \" \" ^ " ^ pr [] a ^ " " ^ x) xs args in
+    let port_setup, init = match portargs with
+      | [ ((pm, pn), _) ] -> (Printf.sprintf "let port, init = script_%s_%s () in " pm pn, "init")
+      | _ -> ("", "\"()\"") in
+    let ocaml_args = List.map2 (fun x a -> if is_port_type a then "port" else x) xs args in
+    let lean_f = lean_ns m ^ "." ^ esc name ^ (if portargs = [] then " (σ := Unit)" else "") in
+    let call = Printf.sprintf "\"(%s\"%s ^ \")\"" lean_f (String.concat "" lean_args) in
+    Some (Printf.sprintf
+      "let () = for _ = 1 to %d do\n  %s%s\n  incr cases;\n  match %s.%s %s with\n  | r -> print_string (\"#guard match PDD.Eff.run \" ^ %s ^ \" \" ^ %s ^ \" with | .ok (r, _) => r == \" ^ %s r ^ \" | .error _ => false\\n\")\n  | exception Failure e -> print_string (\"#guard match PDD.Eff.run \" ^ %s ^ \" \" ^ %s ^ \" with | .ok _ => false | .error e => e == \" ^ pr_string e ^ \"\\n\")\ndone"
+      (if args = [] then 1 else n) (String.concat "" lets) port_setup m name (String.concat " " (if ocaml_args = [] then [ "()" ] else ocaml_args))
+      call init (pr [] res) call init))
+
   let test n (m, name, t) =
+    let wrap = Option.map (fun s -> Printf.sprintf "let () = small := %b\n%s" (List.mem (m, name) !loops) s) in
+    wrap @@
+    match Hashtbl.find_opt eff_tops (m, name) with
+    | Some (2, _) -> (try test_eff n (m, name, t) with Untestable | Reject _ -> skipped := (m ^ "." ^ name) :: !skipped; None)
+    | _ ->
     let args, res = arrows t in
     try
       if tvars_of t [] <> [] || List.exists has_arrow (res :: args) then raise Untestable;
@@ -748,7 +1162,7 @@ let () =
             -- Semantics: int ↦ ML.int (63-bit, wrapping; PDD/OCaml.lean), bool ↦ Bool, string ↦ String,\n\
             -- lists, options, tuples as Lean's; variants ↦ inductive, records ↦ structure.\n\
             -- Every definition is total: the subset contains no operation that can raise.\n\
-            import PDD.OCaml\n\n"
+            import PDD.OCaml\nimport PDD.Eff\nimport PDD.LTS\n\n"
            src);
       List.iter2
         (fun m cmt ->
@@ -765,7 +1179,8 @@ let () =
                      match item.str_desc with
                      | Tstr_type (_, decls) ->
                          let text, names = type_group decls in
-                         let dataty = List.filter (fun (d : Typedtree.type_declaration) -> d.typ_kind <> Ttype_abstract) decls in
+                         let is_port (d : Typedtree.type_declaration) = List.exists (fun (a : Parsetree.attribute) -> a.attr_name.txt = "pdd.port") d.typ_attributes in
+                         let dataty = List.filter (fun (d : Typedtree.type_declaration) -> d.typ_kind <> Ttype_abstract && not (is_port d)) decls in
                          if dataty <> [] then begin
                            let ns = String.concat ", " (List.map (fun (d : Typedtree.type_declaration) -> esc (Ident.name d.typ_id)) dataty) in
                            Buffer.add_string tb (Printf.sprintf "namespace %s\nderiving instance Arbitrary for %s\n" (lean_ns m) ns);
@@ -780,8 +1195,20 @@ let () =
                          types := names @ !types;
                          Buffer.add_string b (text ^ "\n\n");
                          List.iter (fun d -> Conform.decls := (m, d) :: !Conform.decls) decls;
-                         (match Conform.group m decls with Some s -> Buffer.add_string cb (s ^ "\n") | None -> ())
+                         (match List.filter (fun d -> not (is_port d)) decls with
+                          | [] -> ()
+                          | ds -> (match Conform.group m ds with Some s -> Buffer.add_string cb (s ^ "\n") | None -> ()))
                      | Tstr_value (rf, vbs) ->
+                         (* effect levels, to a fixpoint over the recursive group *)
+                         let named = List.filter_map (fun vb -> match vb.vb_pat.pat_desc with Tpat_var (id, _, _) -> Some (id, vb) | _ -> None) vbs in
+                         List.iter (fun (id, _) -> top_idents := id :: !top_idents; Hashtbl.replace eff_tops (m, Ident.name id) (0, false)) named;
+                         for _ = 1 to 3 do
+                           List.iter (fun (id, vb) ->
+                               let l, up = eff_level vb.vb_expr in
+                               let l, up = if mentions_port vb.vb_expr.exp_type then (2, true) else (l, up) in
+                               Hashtbl.replace eff_tops (m, Ident.name id) (l, up)) named
+                         done;
+                         List.iter (fun (id, vb) -> if has_for vb.vb_expr then loops := (m, Ident.name id) :: !loops) named;
                          let defs = List.map value_def vbs in
                          List.iter (fun (x, _) -> if List.mem x !types then reject loc ("the value `" ^ x ^ "` has the name of a type (Lean has one namespace for both)")) defs;
                          let texts = List.map snd defs in
@@ -800,6 +1227,9 @@ let () =
                      | Tstr_exception _ | Tstr_typext _ -> reject loc "exceptions are not in the subset"
                      | _ -> reject loc "this structure item is not in the subset")))
             str.str_items;
+          (match attempt (fun () -> actor m !Conform.decls !Conform.funs) with
+           | Some (Some text) -> Buffer.add_string b text; is_actor := true
+           | _ -> ());
           Buffer.add_string b (Printf.sprintf "end %s\n\n" (lean_ns m)))
         mods cmts;
       if !errors <> [] then begin
@@ -814,9 +1244,10 @@ let () =
       Buffer.output_buffer oc tb;
       close_out oc;
       if n > 0 && conform_out <> "-" then begin
-        List.iter
-          (fun f -> match Conform.test n f with Some s -> Buffer.add_string cb (s ^ "\n") | None -> ())
-          (List.rev !Conform.funs);
+        let tests = List.filter_map (Conform.test n) (List.rev !Conform.funs) in
+        Buffer.add_buffer cb Conform.script_defs;
+        Buffer.add_string cb (Printf.sprintf "let () = print_string %S\n" (Buffer.contents Conform.lean_header));
+        List.iter (fun s -> Buffer.add_string cb (s ^ "\n")) tests;
         Buffer.add_string cb "let () = Printf.eprintf \"%d %d\\n\" !cases !skipped\n";
         let oc = open_out conform_out in
         Buffer.output_buffer oc cb;

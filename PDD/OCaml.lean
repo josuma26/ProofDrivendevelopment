@@ -16,6 +16,8 @@ against native OCaml by `tools/pdd extract`'s conformance run, like pdd-ts's Nod
   (`List.length` returns an `int`, `List.exists f l` is `l.any f`, …). Functions that agree with
   Lean's (`List.map`, `List.filter`, `List.fold_left`, `List.rev`, …) are translated straight to
   Lean's own, so Lean's lemmas apply.
+* Stateful code (pdd-ml effect levels): local `ref`s are `let mut` variables in `Id.run do`,
+  `for` loops iterate over `ML.range`; errors and ports use `PDD.Eff.M σ` (PDD/Eff.lean).
 * Strings are Lean `String`s. OCaml strings are bytes; the subset only allows operations on which
   the two agree for valid UTF-8 (equality, ordering, `^`, `String.concat`, `String.length` as a byte
   count), and source literals must be ASCII.
@@ -66,6 +68,27 @@ theorem ext' {a b : int} (h : a.bv = b.bv) : a = b := by cases a; cases b; simp_
 @[simp] theorem mul_one (x : int) : x * 1 = x := ext' (by simp)
 @[simp] theorem one_mul (x : int) : 1 * x = x := ext' (by simp)
 
+/-! Comparison is on `toInt`; `+ 1` and `- 1` are mathematical away from the edges. -/
+theorem toInt_inj {a b : int} : a.toInt = b.toInt ↔ a = b := by
+  constructor
+  · intro h; exact ext' (BitVec.toInt_inj.mp h)
+  · rintro rfl; rfl
+theorem le_def (a b : int) : a ≤ b ↔ a.toInt ≤ b.toInt := Iff.rfl
+theorem lt_def (a b : int) : a < b ↔ a.toInt < b.toInt := Iff.rfl
+@[simp] theorem toInt_ofNat_of_lt (n : Nat) (h : n < 2 ^ 62) : (OfNat.ofNat n : int).toInt = n := by
+  show (BitVec.ofInt 63 n).toInt = n
+  rw [BitVec.toInt_ofInt]; rw [Int.bmod_def]; split <;> omega
+theorem toInt_add_one (a : int) (h : a.toInt < 2 ^ 62 - 1) : (a + 1).toInt = a.toInt + 1 := by
+  show (a.bv + (1 : int).bv).toInt = _
+  have h1 : (1 : int).bv.toInt = 1 := by decide
+  have l := BitVec.le_toInt a.bv; have u := @BitVec.toInt_lt 63 a.bv
+  rw [BitVec.toInt_add, h1, Int.bmod_def]; simp only [toInt] at h ⊢; split <;> omega
+theorem toInt_sub_one (a : int) (h : -(2 ^ 62) < a.toInt) : (a - 1).toInt = a.toInt - 1 := by
+  show (a.bv - (1 : int).bv).toInt = _
+  have h1 : (1 : int).bv.toInt = 1 := by decide
+  have l := BitVec.le_toInt a.bv; have u := @BitVec.toInt_lt 63 a.bv
+  rw [BitVec.toInt_sub, h1, Int.bmod_def]; simp only [toInt] at h ⊢; split <;> omega
+
 end int
 
 def max (a b : int) : int := if a ≥ b then a else b
@@ -77,11 +100,16 @@ def pred (a : int) : int := a - 1
 def string_of_int (a : int) : String := toString a.toInt
 def string_of_bool (b : Bool) : String := if b then "true" else "false"
 
+/-- The values of `i` in `for i = a to b do … done`: a, a+1, …, b (none when a > b). The count is
+computed on mathematical integers, as OCaml's loop never overflows its bound. -/
+def range (a b : int) : _root_.List int :=
+  (_root_.List.range (b.toInt - a.toInt + 1).toNat).map fun (k : Nat) => int.ofInt (a.toInt + (k : _root_.Int))
+
 /-- OCaml `('a, 'e) result`. -/
 inductive result (α ε : Type) where
   | Ok (a : α)
   | Error (e : ε)
-  deriving DecidableEq, BEq, Repr, Inhabited
+  deriving DecidableEq, BEq, Hashable, Repr, Inhabited
 
 namespace List
 def length {α : Type} (l : _root_.List α) : int := int.ofInt l.length

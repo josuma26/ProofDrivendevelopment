@@ -3,6 +3,8 @@
 -- lists, options, tuples as Lean's; variants ↦ inductive, records ↦ structure.
 -- Every definition is total: the subset contains no operation that can raise.
 import PDD.OCaml
+import PDD.Eff
+import PDD.LTS
 
 namespace ml.ml_features.Shapes
 
@@ -11,26 +13,26 @@ inductive color where
   | Red
   | Green
   | Blue
-  deriving DecidableEq, Repr, Inhabited
+  deriving DecidableEq, Hashable, Repr, Inhabited
 
 /-- examples/ml_features/ocaml/ml_features/src/shapes.ml:4:1 -/
 structure point where
   x : ML.int
   y : ML.int
-  deriving DecidableEq, Repr, Inhabited
+  deriving DecidableEq, Hashable, Repr, Inhabited
 
 /-- examples/ml_features/ocaml/ml_features/src/shapes.ml:6:1 -/
 inductive shape where
   | Circle (a0 : point) (a1 : ML.int)
   | Rect (a0 : point) (a1 : point)
   | Group (a0 : List shape)
-  deriving BEq, Repr, Inhabited
+  deriving BEq, Hashable, Repr, Inhabited
 
 /-- examples/ml_features/ocaml/ml_features/src/shapes.ml:11:1 -/
 inductive tree (α : Type) where
   | Leaf
   | Node (a0 : tree α) (a1 : α) (a2 : tree α)
-  deriving DecidableEq, Repr, Inhabited
+  deriving DecidableEq, Hashable, Repr, Inhabited
 
 mutual
 /-- examples/ml_features/ocaml/ml_features/src/shapes.ml:13:1 -/
@@ -44,7 +46,7 @@ inductive stmt where
   | Ret (a0 : expr)
   | Seq (a0 : stmt) (a1 : stmt)
 end
-deriving instance DecidableEq, Repr for expr, stmt
+deriving instance DecidableEq, Hashable, Repr for expr, stmt
 
 /-- examples/ml_features/ocaml/ml_features/src/shapes.ml:22:1 -/
 abbrev env := List (String × ML.int)

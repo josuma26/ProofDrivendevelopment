@@ -51,6 +51,10 @@ lean_lib examples_dijkstra where
   srcDir := "examples/dijkstra"
   roots := #[`Gen.Dijkstra, `Spec.DijkstraMedium, `Spec.DijkstraPrecise, `Spec.DijkstraVague, `Proofs.DijkstraPrecise]
 
+lean_lib examples_elevator where
+  srcDir := "examples/elevator"
+  roots := #[`Gen.ML.Elevator, `Gen.ML.ElevatorTesting, `Spec.Elevator, `Proofs.Elevator]
+
 lean_lib examples_factorial where
   srcDir := "examples/factorial"
   roots := #[`Gen.Factorial, `Spec.Factorial, `Proofs.Factorial]
@@ -69,7 +73,7 @@ lean_lib examples_linear_algebra where
 
 lean_lib examples_ml_features where
   srcDir := "examples/ml_features"
-  roots := #[`Gen.ML.MlFeatures, `Gen.ML.MlFeaturesTesting]
+  roots := #[`Gen.ML.MlEffects, `Gen.ML.MlEffectsTesting, `Gen.ML.MlFeatures, `Gen.ML.MlFeaturesTesting]
 
 lean_lib examples_philosophers where
   srcDir := "examples/philosophers"
