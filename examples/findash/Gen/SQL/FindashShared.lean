@@ -20,7 +20,7 @@ def table_inbox : TableSchema :=
   { name := "inbox", cols := [{ name := "user_id", notNull := true, default := Value.null }, { name := "id", notNull := true, default := Value.null }, { name := "sealed", notNull := true, default := Value.null }, { name := "created_at", notNull := true, default := Value.null }], key := ["user_id", "id"], rowidKey := false, uniques := [], fks := [{ cols := ["user_id"], refTable := "users", refCols := ["id"], cascade := true }], checks := [] }
 
 def table_plaid_links : TableSchema :=
-  { name := "plaid_links", cols := [{ name := "user_id", notNull := true, default := Value.null }, { name := "item_id", notNull := true, default := Value.null }, { name := "access_token", notNull := true, default := Value.null }, { name := "cursor", notNull := false, default := Value.null }, { name := "created_at", notNull := true, default := Value.null }, { name := "fetched_at", notNull := false, default := Value.null }], key := ["user_id", "item_id"], rowidKey := false, uniques := [], fks := [{ cols := ["user_id"], refTable := "users", refCols := ["id"], cascade := true }], checks := [] }
+  { name := "plaid_links", cols := [{ name := "user_id", notNull := true, default := Value.null }, { name := "item_id", notNull := true, default := Value.null }, { name := "access_token", notNull := true, default := Value.null }, { name := "cursor", notNull := false, default := Value.null }, { name := "created_at", notNull := true, default := Value.null }, { name := "fetched_at", notNull := false, default := Value.null }, { name := "refreshed_at", notNull := false, default := Value.null }], key := ["user_id", "item_id"], rowidKey := false, uniques := [], fks := [{ cols := ["user_id"], refTable := "users", refCols := ["id"], cascade := true }], checks := [] }
 
 def table_quotes : TableSchema :=
   { name := "quotes", cols := [{ name := "symbol", notNull := false, default := Value.null }, { name := "price_micros", notNull := true, default := Value.null }, { name := "prev_close_micros", notNull := false, default := Value.null }, { name := "market_time", notNull := true, default := Value.null }, { name := "points", notNull := true, default := (Value.text "[]") }, { name := "fetched_at", notNull := true, default := Value.null }], key := ["symbol"], rowidKey := false, uniques := [], fks := [], checks := [] }
@@ -115,8 +115,8 @@ def addToInbox (db : DB) (user : Value) (id : Value) (sealed : Value) («at» : 
 def deleteFromInbox_q : Stmt := Stmt.delete "inbox" (some (Ex.bin .and (Ex.bin .eq (Ex.col "inbox" "user_id") (Ex.param "user")) (Ex.bin .eq (Ex.col "inbox" "id") (Ex.param "id"))))
 def deleteFromInbox (db : DB) (user : Value) (id : Value) : Except String DB := exec schema db [("user", user), ("id", id)] deleteFromInbox_q
 
-/-- SELECT item_id, access_token, cursor, created_at, fetched_at FROM plaid_links WHERE user_id = :user ORDER BY created_at, item_id -/
-def linksOf_q : Select := { distinct := false, cols := [(Ex.col "plaid_links" "item_id"), (Ex.col "plaid_links" "access_token"), (Ex.col "plaid_links" "cursor"), (Ex.col "plaid_links" "created_at"), (Ex.col "plaid_links" "fetched_at")], from_ := [{ table := "plaid_links", «alias» := "plaid_links", on := none, left := false }], where_ := some (Ex.bin .eq (Ex.col "plaid_links" "user_id") (Ex.param "user")), groupBy := [], aggregated := false, orderBy := [((Ex.col "plaid_links" "created_at"), false), ((Ex.col "plaid_links" "item_id"), false)], limit := none }
+/-- SELECT item_id, access_token, cursor, created_at, fetched_at, refreshed_at FROM plaid_links WHERE user_id = :user ORDER BY created_at, item_id -/
+def linksOf_q : Select := { distinct := false, cols := [(Ex.col "plaid_links" "item_id"), (Ex.col "plaid_links" "access_token"), (Ex.col "plaid_links" "cursor"), (Ex.col "plaid_links" "created_at"), (Ex.col "plaid_links" "fetched_at"), (Ex.col "plaid_links" "refreshed_at")], from_ := [{ table := "plaid_links", «alias» := "plaid_links", on := none, left := false }], where_ := some (Ex.bin .eq (Ex.col "plaid_links" "user_id") (Ex.param "user")), groupBy := [], aggregated := false, orderBy := [((Ex.col "plaid_links" "created_at"), false), ((Ex.col "plaid_links" "item_id"), false)], limit := none }
 def linksOf (db : DB) (user : Value) : List Row := runSelect schema db [("user", user)] linksOf_q
 
 /-- SELECT DISTINCT user_id FROM plaid_links ORDER BY user_id -/
@@ -130,6 +130,10 @@ def addLink (db : DB) (user : Value) (item : Value) (access_token : Value) («at
 /-- UPDATE plaid_links SET cursor = :cursor, fetched_at = :at WHERE user_id = :user AND item_id = :item -/
 def moveCursor_q : Stmt := Stmt.update "plaid_links" [("cursor", (Ex.param "cursor")), ("fetched_at", (Ex.param "at"))] (some (Ex.bin .and (Ex.bin .eq (Ex.col "plaid_links" "user_id") (Ex.param "user")) (Ex.bin .eq (Ex.col "plaid_links" "item_id") (Ex.param "item"))))
 def moveCursor (db : DB) (user : Value) (cursor : Value) («at» : Value) (item : Value) : Except String DB := exec schema db [("user", user), ("cursor", cursor), ("at", «at»), ("item", item)] moveCursor_q
+
+/-- UPDATE plaid_links SET refreshed_at = :at WHERE user_id = :user AND item_id = :item -/
+def markRefreshed_q : Stmt := Stmt.update "plaid_links" [("refreshed_at", (Ex.param "at"))] (some (Ex.bin .and (Ex.bin .eq (Ex.col "plaid_links" "user_id") (Ex.param "user")) (Ex.bin .eq (Ex.col "plaid_links" "item_id") (Ex.param "item"))))
+def markRefreshed (db : DB) (user : Value) («at» : Value) (item : Value) : Except String DB := exec schema db [("user", user), ("at", «at»), ("item", item)] markRefreshed_q
 
 /-- DELETE FROM plaid_links WHERE user_id = :user AND item_id = :item -/
 def deleteLink_q : Stmt := Stmt.delete "plaid_links" (some (Ex.bin .and (Ex.bin .eq (Ex.col "plaid_links" "user_id") (Ex.param "user")) (Ex.bin .eq (Ex.col "plaid_links" "item_id") (Ex.param "item"))))
@@ -301,16 +305,18 @@ structure linksOf_Row where
   cursor : (Option String)
   created_at : String
   fetched_at : (Option String)
+  refreshed_at : (Option String)
   deriving DecidableEq, Repr, Inhabited
 
 def linksOf_Row.decode : Row → Option linksOf_Row
-  | [v0, v1, v2, v3, v4] => do
+  | [v0, v1, v2, v3, v4, v5] => do
     let x0 ← Value.asText v0
     let x1 ← Value.asText v1
     let x2 ← Value.asOptText v2
     let x3 ← Value.asText v3
     let x4 ← Value.asOptText v4
-    pure ⟨x0, x1, x2, x3, x4⟩
+    let x5 ← Value.asOptText v5
+    pure ⟨x0, x1, x2, x3, x4, x5⟩
   | _ => none
 
 def linksOf_t (db : DB) (user : String) : List linksOf_Row := (linksOf db (Value.text user)).filterMap linksOf_Row.decode
@@ -330,6 +336,8 @@ def usersWithLinks_t (db : DB)  : List usersWithLinks_Row := (usersWithLinks db 
 def addLink_t (db : DB) (user : String) (item : String) (access_token : String) («at» : String) : Except String DB := addLink db (Value.text user) (Value.text item) (Value.text access_token) (Value.text «at»)
 
 def moveCursor_t (db : DB) (user : String) (cursor : (Option String)) («at» : String) (item : String) : Except String DB := moveCursor db (Value.text user) (Option.elim cursor Value.null Value.text) (Value.text «at») (Value.text item)
+
+def markRefreshed_t (db : DB) (user : String) («at» : (Option String)) (item : String) : Except String DB := markRefreshed db (Value.text user) (Option.elim «at» Value.null Value.text) (Value.text item)
 
 def deleteLink_t (db : DB) (user : String) (item : String) : Except String DB := deleteLink db (Value.text user) (Value.text item)
 
@@ -421,6 +429,7 @@ structure Queries (σ : Type) where
   usersWithLinks : PDD.Eff.M σ (List usersWithLinks_Row)
   addLink : String → String → String → String → PDD.Eff.M σ Unit
   moveCursor : String → (Option String) → String → String → PDD.Eff.M σ Unit
+  markRefreshed : String → (Option String) → String → PDD.Eff.M σ Unit
   deleteLink : String → String → PDD.Eff.M σ Unit
   allQuotes : PDD.Eff.M σ (List allQuotes_Row)
   upsertQuote : String → Int → (Option Int) → String → String → String → PDD.Eff.M σ Unit
@@ -500,6 +509,10 @@ def Queries.ofDB : Queries DB where
     | .error e => throw e
   moveCursor := fun user cursor «at» item => do
     match moveCursor_t (← get) user cursor «at» item with
+    | .ok db => set db
+    | .error e => throw e
+  markRefreshed := fun user «at» item => do
+    match markRefreshed_t (← get) user «at» item with
     | .ok db => set db
     | .error e => throw e
   deleteLink := fun user item => do
