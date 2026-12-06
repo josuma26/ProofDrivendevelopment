@@ -54,6 +54,18 @@ def rem (a b : int) : int := ⟨a.bv.srem b.bv⟩
 def max_int : int := ofInt (2 ^ 62 - 1)
 def min_int : int := ofInt (-(2 ^ 62))
 
+/-! Reasoning: arithmetic is BitVec arithmetic, so the ring identities hold even with wrapping. -/
+theorem ext' {a b : int} (h : a.bv = b.bv) : a = b := by cases a; cases b; simp_all
+@[simp] theorem bv_add (a b : int) : (a + b).bv = a.bv + b.bv := rfl
+@[simp] theorem bv_mul (a b : int) : (a * b).bv = a.bv * b.bv := rfl
+@[simp] theorem bv_sub (a b : int) : (a - b).bv = a.bv - b.bv := rfl
+@[simp] theorem bv_zero : (0 : int).bv = 0 := by decide
+@[simp] theorem bv_one : (1 : int).bv = 1 := by decide
+@[simp] theorem add_zero (x : int) : x + 0 = x := ext' (by simp)
+@[simp] theorem zero_add (x : int) : 0 + x = x := ext' (by simp)
+@[simp] theorem mul_one (x : int) : x * 1 = x := ext' (by simp)
+@[simp] theorem one_mul (x : int) : 1 * x = x := ext' (by simp)
+
 end int
 
 def max (a b : int) : int := if a ≥ b then a else b

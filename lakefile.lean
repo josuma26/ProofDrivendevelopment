@@ -37,7 +37,7 @@ lean_lib lib_prelude where
 
 lean_lib examples_babyc where
   srcDir := "examples/babyc"
-  roots := #[`Gen.ML.Babyc, `Gen.ML.BabycTesting, `Spec.Babyc]
+  roots := #[`Gen.ML.Babyc, `Gen.ML.BabycTesting, `Spec.Babyc, `Proofs.Babyc]
 
 lean_lib examples_binary_search where
   srcDir := "examples/binary_search"
