@@ -11,12 +11,12 @@ cmd=${1:-check}; shift || true
 
 # Units (lib/<name>, examples/<name>) hold their code, design and Lean modules; see tools/pdd_paths.py.
 paths() { python3 "$ROOT/tools/pdd_paths.py" "$@"; }
-unit_of() { paths find "$1" "$2"; }   # unit_of rust|ts|sql|kotlin <name> → e.g. examples/robot
+unit_of() { paths find "$1" "$2"; }   # unit_of rust|ts|ocaml|sql|kotlin <name> → e.g. examples/robot
 # Regenerate the per-unit Lake libraries and the Spec/Gen/Proofs aggregates (sees every unit).
 paths sync
 crates=("$@"); if [ ${#crates[@]} -eq 0 ] && [[ $cmd == check || $cmd == extract ]]; then
   # crates marked NOEXTRACT (thread runtimes, …) are outside Aeneas' subset; tested by runtime-test
-  crates=($(for c in $(paths list rust); do [ -e "$ROOT/$(unit_of rust "$c")/rust/$c/NOEXTRACT" ] || echo "$c"; done; paths list ts)); fi
+  crates=($(for c in $(paths list rust); do [ -e "$ROOT/$(unit_of rust "$c")/rust/$c/NOEXTRACT" ] || echo "$c"; done; paths list ts; paths list ocaml)); fi
 
 camel() { echo "$1" | awk -F_ '{for(i=1;i<=NF;i++) printf toupper(substr($i,1,1)) substr($i,2)}'; }
 
@@ -42,9 +42,23 @@ extract_ts() {
   echo "  ✔ conformance: Node ≡ Lean on $(grep -c '^#guard' "$ROOT/.lake/ts-conform/$mod.lean") random cases"
 }
 
+# Backend for OCaml packages (<unit>/ocaml/<pkg>): the pdd-ml subset translator (tools/pdd-ml), validated
+# on every extraction by a differential test (the same random inputs run natively and in Lean).
+extract_ml() {
+  local c=$1 mod u; mod=$(camel "$c"); u=$(unit_of ocaml "$c")
+  echo "▶ extract $u/ocaml/$c → $u/Gen/ML/$mod.lean (pdd-ml)"
+  (cd "$ROOT" && tools/pdd-ml/extract.sh "$u" "$c" "$mod" 40 >/dev/null) || { (cd "$ROOT" && tools/pdd-ml/extract.sh "$u" "$c" "$mod" 40 2>&1 | grep -v "^▶" | head -20); return 1; }
+  paths sync
+  (cd "$ROOT" && lake build "Gen.ML.$mod" >/dev/null 2>&1) || { (cd "$ROOT" && lake build "Gen.ML.$mod" 2>&1 | grep -A5 error | head -30); echo "✖ generated Lean for $u/ocaml/$c does not build (translator bug, or recursion Lean can't see terminates)"; return 1; }
+  local out; out=$(cd "$ROOT" && lake env lean ".lake/ml-conform/$mod.lean" 2>&1 | grep -v "module system" || true)
+  if [ -n "$out" ]; then echo "$out" | head -20; echo "✖ $u/ocaml/$c: native OCaml and the extracted Lean disagree (translator bug)"; return 1; fi
+  echo "  ✔ conformance: OCaml ≡ Lean on $(grep -c '^#guard' "$ROOT/.lake/ml-conform/$mod.lean") random cases"
+}
+
 extract() {
   local c=$1 mod deps opaque=() d u
   if unit_of ts "$c" >/dev/null; then extract_ts "$c"; return; fi
+  if unit_of ocaml "$c" >/dev/null; then extract_ml "$c"; return; fi
   u=$(unit_of rust "$c") || { echo "✖ no crate or package named $c"; return 1; }
   local crate="$ROOT/$u/rust/$c" gen="$ROOT/$u/Gen"; mod=$(camel "$c")
   # sibling crates this crate depends on (path = "../x"): kept opaque, and linked to their own
@@ -153,7 +167,7 @@ case $cmd in
   *) cat <<USAGE; exit 64 ;;
 usage: pdd <cmd>
   check   [crate...]   extract Rust→Lean, build, coverage report
-  extract [crate...]   Charon+Aeneas only
+  extract [crate...]   Rust (Charon+Aeneas), TypeScript (pdd-ts) or OCaml (pdd-ml) → Lean, with conformance
   report               coverage report (requirements ↔ approved specs ↔ proofs)
   review  [doc] [--list]  show specs awaiting approval; approve/reject interactively
   approve doc[#Rn] [doc#Rm …] [--by WHO] [--note TEXT]   approve spec(s) non-interactively

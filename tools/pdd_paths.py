@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Where things live. The framework is PDD/ (Lean library) and tools/; everything else is a *unit*:
 lib/<name> (libraries the framework ships, e.g. the TypeScript prelude) or examples/<name>. A unit
-holds its design docs (design/), its code (rust/<crate>, ts/<pkg>, sql/<db>, kotlin/<module>) and
+holds its design docs (design/), its code (rust/<crate>, ts/<pkg>, ocaml/<pkg>, sql/<db>, kotlin/<module>) and
 its Lean modules (Gen/ extracted code, Spec/ specs, Proofs/ proofs), so it can be read, copied or
 referenced on its own. Requirement files name their design doc relative to the unit.
 
   pdd_paths.py sync               regenerate the units block of lakefile.lean and the aggregate
                                   modules Spec, Gen, Proofs (.lake/pdd-agg); writes only on change
-  pdd_paths.py list <kind>        names of every rust|ts|sql|kotlin package, one per line
+  pdd_paths.py list <kind>        names of every rust|ts|ocaml|sql|kotlin package, one per line
   pdd_paths.py find <kind> <name> the unit holding <kind>/<name> (relative to the repo root)
 """
 import pathlib

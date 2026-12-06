@@ -63,6 +63,10 @@ lean_lib examples_linear_algebra where
   srcDir := "examples/linear_algebra"
   roots := #[`Gen.Fixmat, `Spec.Fixmat, `Proofs.Fixmat]
 
+lean_lib examples_ml_features where
+  srcDir := "examples/ml_features"
+  roots := #[`Gen.ML.MlFeatures]
+
 lean_lib examples_philosophers where
   srcDir := "examples/philosophers"
   roots := #[`Spec.Philosophers, `Proofs.Philosophers]
