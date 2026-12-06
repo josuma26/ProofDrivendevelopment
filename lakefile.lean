@@ -35,6 +35,10 @@ lean_lib lib_prelude where
   srcDir := "lib/prelude"
   roots := #[`Gen.TS.Prelude, `Gen.TS.PreludeTesting, `Spec.Prelude, `Proofs.Prelude]
 
+lean_lib examples_babyc where
+  srcDir := "examples/babyc"
+  roots := #[`Gen.ML.Babyc, `Gen.ML.BabycTesting, `Spec.Babyc]
+
 lean_lib examples_binary_search where
   srcDir := "examples/binary_search"
   roots := #[`Gen.BinarySearch, `Spec.BinarySearch, `Proofs.BinarySearch]
@@ -65,7 +69,7 @@ lean_lib examples_linear_algebra where
 
 lean_lib examples_ml_features where
   srcDir := "examples/ml_features"
-  roots := #[`Gen.ML.MlFeatures]
+  roots := #[`Gen.ML.MlFeatures, `Gen.ML.MlFeaturesTesting]
 
 lean_lib examples_philosophers where
   srcDir := "examples/philosophers"

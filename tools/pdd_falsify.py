@@ -192,7 +192,10 @@ FZ = ROOT / ".lake" / "falsify" / "results.json"
 def ts_header(mod):
     """Specs about pdd-ts code: small-biased Int and a small String pool (ids collide)."""
     src = module_file(mod)
-    return "open PDD.Falsify.Data\n" if src is not None and "import Gen.TS." in src.read_text() else ""
+    if src is None:
+        return ""
+    text = src.read_text()
+    return "open PDD.Falsify.Data\n" if ("import Gen.TS." in text or "import Gen.ML." in text) else ""
 
 def main(args):
     n, timeout, allflag = 300, 90, "--all" in args

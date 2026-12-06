@@ -11,13 +11,13 @@ inductive color where
   | Red
   | Green
   | Blue
-  deriving BEq, Repr, Inhabited, DecidableEq
+  deriving DecidableEq, Repr, Inhabited
 
 /-- examples/ml_features/ocaml/ml_features/src/shapes.ml:4:1 -/
 structure point where
   x : ML.int
   y : ML.int
-  deriving BEq, Repr, Inhabited, DecidableEq
+  deriving DecidableEq, Repr, Inhabited
 
 /-- examples/ml_features/ocaml/ml_features/src/shapes.ml:6:1 -/
 inductive shape where
@@ -30,7 +30,7 @@ inductive shape where
 inductive tree (α : Type) where
   | Leaf
   | Node (a0 : tree α) (a1 : α) (a2 : tree α)
-  deriving BEq, Repr, Inhabited, DecidableEq
+  deriving DecidableEq, Repr, Inhabited
 
 mutual
 /-- examples/ml_features/ocaml/ml_features/src/shapes.ml:13:1 -/
@@ -44,7 +44,7 @@ inductive stmt where
   | Ret (a0 : expr)
   | Seq (a0 : stmt) (a1 : stmt)
 end
-deriving instance BEq, Repr, DecidableEq for expr, stmt
+deriving instance DecidableEq, Repr for expr, stmt
 
 /-- examples/ml_features/ocaml/ml_features/src/shapes.ml:22:1 -/
 abbrev env := List (String × ML.int)

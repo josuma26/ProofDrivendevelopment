@@ -49,7 +49,7 @@ extract_ml() {
   echo "▶ extract $u/ocaml/$c → $u/Gen/ML/$mod.lean (pdd-ml)"
   (cd "$ROOT" && tools/pdd-ml/extract.sh "$u" "$c" "$mod" 40 >/dev/null) || { (cd "$ROOT" && tools/pdd-ml/extract.sh "$u" "$c" "$mod" 40 2>&1 | grep -v "^▶" | head -20); return 1; }
   paths sync
-  (cd "$ROOT" && lake build "Gen.ML.$mod" >/dev/null 2>&1) || { (cd "$ROOT" && lake build "Gen.ML.$mod" 2>&1 | grep -A5 error | head -30); echo "✖ generated Lean for $u/ocaml/$c does not build (translator bug, or recursion Lean can't see terminates)"; return 1; }
+  (cd "$ROOT" && lake build "Gen.ML.$mod" "Gen.ML.${mod}Testing" >/dev/null 2>&1) || { (cd "$ROOT" && lake build "Gen.ML.$mod" 2>&1 | grep -A5 error | head -30); echo "✖ generated Lean for $u/ocaml/$c does not build (translator bug, or recursion Lean can't see terminates)"; return 1; }
   local out; out=$(cd "$ROOT" && lake env lean ".lake/ml-conform/$mod.lean" 2>&1 | grep -v "module system" || true)
   if [ -n "$out" ]; then echo "$out" | head -20; echo "✖ $u/ocaml/$c: native OCaml and the extracted Lean disagree (translator bug)"; return 1; fi
   echo "  ✔ conformance: OCaml ≡ Lean on $(grep -c '^#guard' "$ROOT/.lake/ml-conform/$mod.lean") random cases"
