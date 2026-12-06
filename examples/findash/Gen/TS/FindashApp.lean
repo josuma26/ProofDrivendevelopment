@@ -141,10 +141,11 @@ structure LoginPlan where
   verifyAgainst : String
   deriving DecidableEq, Repr, Inhabited, Hashable
 
-/-- examples/findash/ts/findash_app/src/auth.ts:88:1 -/
+/-- examples/findash/ts/findash_app/src/auth.ts:89:1 -/
 structure LoginResult where
   userId : (Option String)
   error : (Option String)
+  countsAsFailure : Bool
   deriving DecidableEq, Repr, Inhabited, Hashable
 
 /-- examples/findash/ts/findash_app/src/balances.ts:6:1 -/
@@ -681,11 +682,11 @@ def signUpPlan (users : (List AuthUser)) (email : String) (ownerId : String) (ne
 def loginPlan (user : (Option AuthUser)) (dummyHash : String) : LoginPlan :=
   (match user with | none => ({ userId := (none : (Option String)), verifyAgainst := dummyHash } : LoginPlan) | some user => (let h := user.passwordHash; (match h with | none => ({ userId := (none : (Option String)), verifyAgainst := dummyHash } : LoginPlan) | some h => ({ userId := (some user.id), verifyAgainst := h } : LoginPlan))))
 
-/-- examples/findash/ts/findash_app/src/auth.ts:93:1 -/
+/-- examples/findash/ts/findash_app/src/auth.ts:99:1 -/
 def loginResult (plan : LoginPlan) (passwordMatched : Bool) (recentFailures : Int) : LoginResult :=
-  (if (decide (recentFailures ≥ (maxFailures ))) then ({ userId := (none : (Option String)), error := (some (tooManyAttempts )) } : LoginResult) else (let id := plan.userId; (match id with | none => ({ userId := (none : (Option String)), error := (some (wrongCredentials )) } : LoginResult) | some id => (if (!passwordMatched) then ({ userId := (none : (Option String)), error := (some (wrongCredentials )) } : LoginResult) else ({ userId := (some id), error := (none : (Option String)) } : LoginResult)))))
+  (if (decide (recentFailures ≥ (maxFailures ))) then ({ userId := (none : (Option String)), error := (some (tooManyAttempts )), countsAsFailure := false } : LoginResult) else (let id := plan.userId; (match id with | none => ({ userId := (none : (Option String)), error := (some (wrongCredentials )), countsAsFailure := true } : LoginResult) | some id => (if (!passwordMatched) then ({ userId := (none : (Option String)), error := (some (wrongCredentials )), countsAsFailure := true } : LoginResult) else ({ userId := (some id), error := (none : (Option String)), countsAsFailure := false } : LoginResult)))))
 
-/-- examples/findash/ts/findash_app/src/auth.ts:103:1 -/
+/-- examples/findash/ts/findash_app/src/auth.ts:109:1 -/
 def sessionUser (sessions : (List StoredSession)) (tokenHash : String) (now : String) : (Option String) :=
   (let s := (List.find? (fun x => ((x.tokenHash == tokenHash) && (decide (now < x.expiresAt)))) sessions); (match s with | none => (none : (Option String)) | some s => (some s.userId)))
 

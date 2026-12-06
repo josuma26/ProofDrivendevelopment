@@ -109,6 +109,9 @@ are about the decisions.
   email), so they cost the same work.
 - A user is signed in only when the password matched their own stored hash and the email has had
   fewer than ten failed attempts in the window.
+- An attempt counts as a failed attempt only when its password was checked and did not sign
+  anyone in: attempts refused because of the limit don't count, so retrying can't keep an email
+  locked beyond the window.
 - Signing up never touches an account someone has claimed: an email already in use is refused,
   the unclaimed owner of a single-user database is claimed by the first sign-up, and otherwise a
   new user is created.

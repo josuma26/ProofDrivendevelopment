@@ -56,6 +56,14 @@ theorem _root_.Spec.FindashApp.L3_proof : Spec.FindashApp.L3 := by
         subst h
         refine ⟨rfl, by simp [maxFailures] at hf; omega, loginPlan_userId user d id hpl⟩
 
+theorem _root_.Spec.FindashApp.L6_proof : Spec.FindashApp.L6 := by
+  intro p m f
+  unfold loginResult
+  by_cases hf : f ≥ maxFailures
+  · simp [hf]
+  · have hlt : f < maxFailures := lt_of_not_ge hf
+    cases hp : p.userId <;> cases m <;> simp [hf, hlt, hp]
+
 theorem hasEmail_iff (u : AuthUser) (e : String) : hasEmail u e = true ↔ u.email = some e := by
   unfold hasEmail; cases u.email <;> simp
 

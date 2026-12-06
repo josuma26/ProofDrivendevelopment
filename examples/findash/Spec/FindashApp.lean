@@ -246,6 +246,12 @@ def L3 : Prop := ∀ (user : Option AuthUser) (d : String) (m : Bool) (f : Int) 
   (loginResult (loginPlan user d) m f).userId = some i →
     m = true ∧ f < 10 ∧ ∃ u h, user = some u ∧ u.passwordHash = some h ∧ u.id = i
 
+/-- L6: an attempt counts against the limit only when its password was checked (the email was
+under the limit) and it signed nobody in; refusals because of the limit never count. -/
+@[req "findash_app#L6"]
+def L6 : Prop := ∀ (p : LoginPlan) (m : Bool) (f : Int),
+  (loginResult p m f).countsAsFailure = true ↔ (f < maxFailures ∧ (loginResult p m f).userId = none)
+
 /-- L4: signing up refuses a used email, claims only the unclaimed owner, and never writes to an account
 someone has claimed. -/
 @[req "findash_app#L4"]
