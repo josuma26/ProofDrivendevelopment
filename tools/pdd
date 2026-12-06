@@ -126,6 +126,9 @@ case $cmd in
       (cd "$ROOT" && node tools/pdd-sql/bind-ts.mjs "$n" "$u/ts/$n" --config "$d/binding.json") && echo "  ✔ TypeScript binding regenerated ($d/binding.json)"
     elif [ -d "$ROOT/$u/ts/$n" ]; then
       (cd "$ROOT" && node tools/pdd-sql/bind-ts.mjs "$n" "$u/ts/$n") && echo "  ✔ TypeScript binding regenerated → $u/ts/$n/src/queries.ts, $u/ts/$n/shell/sqlite.ts"
+    fi
+    if [ -d "$ROOT/$u/ocaml/$n" ]; then
+      (cd "$ROOT" && node tools/pdd-sql/bind-ml.mjs "$n" "$u" "$n") && echo "  ✔ OCaml binding regenerated (run tools/pdd extract $n to re-extract the OCaml code)"
     fi ;;
   provability)
     # how much of a TypeScript project can be proven as is, what blocks the rest, refactor size

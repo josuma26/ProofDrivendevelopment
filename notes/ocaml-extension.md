@@ -99,8 +99,53 @@ About 1h15 of agent time from "start" to a verified compiler, plus about an hour
 Reused unchanged: the requirement/approval pipeline, falsify, reports, the unit layout, PDD's Lean
 libraries, and the conformance idea from pdd-ts.
 
+## Phase 3: stateful code, automatic transition systems, SQL (2026-12-06 12:29 → 13:21, ~50 min)
+
+The question that started it: do the translators know the rest of PDD (PDD.Eff, PDD.SQL,
+PDD.LTS)? pdd-ts and pdd-sql did; pdd-ml only knew its own `int`. Now it knows all three.
+
+| Piece | Lines | What |
+|---|---|---|
+| ml2lean: effects | ~300 | effect levels per function (fixpoint over `let rec` groups): local state (`ref`, `!`, `:=`, `;`, `for`, `List.iter`) ↦ `Id.run do` with `let mut` (pure from outside); `failwith`/`raise (Failure _)`/`try`/ports ↦ `PDD.Eff.M σ`. `[@@pdd.port]` record types ↦ port structures. Conformance replays scripted port replies in native OCaml and Lean |
+| ml2lean: actors | ~110 | a module with `state`, `msg`, `init`, `step` (+ optional `msgs`) gets `exec : ExecLTS`, `system := exec.toLTS`, `system_init`, `system_step` (proven); `allMsgs` (+ completeness theorem) when `msg` is finite |
+| `tools/pdd-sql/bind-ml.mjs` | 141 | OCaml port + row types, the sqlite3-ocaml shell (with `transaction`), and the Lean adapter `ofSQL`/`ofDB` onto pdd-sql's `Queries`; `tools/pdd sql` regenerates it |
+| `PDD/OCaml.lean` | +40 | `ML.range` (for loops), `ofSQL`, `toInt` lemmas (`+1`/`-1` off the edges, bounds, `ofInt` exact in range) |
+| examples | | `ml_features/ml_effects` (tour, 270 conformance cases, mutant caught), `elevator` (actor), `bank` (SQL) |
+
+Results:
+- **elevator** (OCaml actor, transition system generated from the code): S1 door never open while
+  moving, S2 car stays at floors 0..3, S3 never stuck. Exhaustive exploration (50 states) passes;
+  a mutant (door button accepted while moving) is caught with a 3-step trace. All three proven
+  with one inductive invariant (113 lines).
+- **bank** (OCaml on SQLite): B2 same account refused, B3 non-positive amounts refused, B4 no
+  overdraft, B5 integers that do not fit are refused, proven on the binding's PDD.SQL meaning.
+  B1 (transfers keep the total) is stated and checked on real SQLite (500 random sequences), not
+  proven yet.
+- End to end, native OCaml + generated shell + SQLite ≡ extracted Lean + adapter + PDD.SQL on 500
+  random operation sequences (every result and the final balances).
+
+Found by the method, fixed:
+1. **63-bit vs 64-bit integers (a real money bug in the first binding).** SQLite stores 64-bit
+   integers, OCaml's are 63-bit; the generated shell read them with `Int64.to_int`, which wraps. A
+   balance of 2^62+2^61 read as negative, a transfer of 2^61 into it was accepted, and both
+   balances became 0 (shown on real SQLite). The binding now refuses integers an OCaml `int`
+   cannot hold, in the shell and in the Lean adapter (`ML.int.ofSQL`), and B5 states it.
+2. **Constraint error messages.** PDD.SQL names only the table ("UNIQUE constraint failed:
+   accounts"), SQLite names columns or the CHECK expression; the end-to-end check disagreed on 35
+   of 200 sequences. The shell now reports constraint errors in PDD.SQL's words.
+3. **`try` and state.** `PDD.Eff`'s `try` resumes from the state before the `try` (StateT over
+   Except); OCaml keeps writes done before an exception. pdd-ml rejects a `try` around port calls
+   or outer assignments; pdd-ts does not check this yet (verification gap G31).
+Smaller: conformance of functions with `for` loops samples small ints (a loop to `max_int` never
+ends); record generators are type-annotated (rows of different queries share field names);
+port scripts are 1–6 replies (short scripts made most cases end in "script exhausted").
+
 ## Next (not done)
 
-- Owner approval of babyc A1, C1–C3, F1–F3 (`tools/pdd review babyc`).
+- Owner approval of babyc A1, C1–C3, F1–F3, elevator S1–S3, bank A1, B1–B5 (`tools/pdd review <doc>`).
+- bank B1 proof: needs facts about the UPDATE evaluator and a well-formed database (unique ids,
+  integer balances) that an arbitrary `DB` value does not give; today it is tested on SQLite.
+- Liveness for actors (every call is eventually served: `PDD.Live`, needs fairness), actors with
+  effects (a step that calls ports), several actors composed by the translator.
 - Jumps instead of `Branch` (needs `termination_by` hints through the translator, or fuel).
 - A parser (needs `char`/`String.get` in the subset), `when` guards, exceptions (→ `PDD.Eff`).

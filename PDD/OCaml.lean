@@ -56,6 +56,11 @@ def rem (a b : int) : int := ⟨a.bv.srem b.bv⟩
 def max_int : int := ofInt (2 ^ 62 - 1)
 def min_int : int := ofInt (-(2 ^ 62))
 
+/-- An integer from a database (SQLite: 64-bit) as an OCaml `int`: refused when it does not fit,
+as the generated SQLite shell does (wrapping would silently change amounts). -/
+def ofSQL {m : Type → Type} [Monad m] [MonadExcept String m] (i : _root_.Int) : m int :=
+  if -(2 ^ 62) ≤ i ∧ i < 2 ^ 62 then pure (ofInt i) else throw "integer out of range for an OCaml int"
+
 /-! Reasoning: arithmetic is BitVec arithmetic, so the ring identities hold even with wrapping. -/
 theorem ext' {a b : int} (h : a.bv = b.bv) : a = b := by cases a; cases b; simp_all
 @[simp] theorem bv_add (a b : int) : (a + b).bv = a.bv + b.bv := rfl
@@ -74,6 +79,14 @@ theorem toInt_inj {a b : int} : a.toInt = b.toInt ↔ a = b := by
   · intro h; exact ext' (BitVec.toInt_inj.mp h)
   · rintro rfl; rfl
 theorem le_def (a b : int) : a ≤ b ↔ a.toInt ≤ b.toInt := Iff.rfl
+theorem toInt_lt (a : int) : a.toInt < 2 ^ 62 := by
+  have := @BitVec.toInt_lt 63 a.bv; simp only [toInt]; omega
+theorem le_toInt (a : int) : -(2 ^ 62) ≤ a.toInt := by
+  have := @BitVec.le_toInt 63 a.bv; simp only [toInt]; omega
+/-- `ofInt` is exact on the values an OCaml int holds. -/
+theorem toInt_ofInt_of_fits (i : _root_.Int) (h : -(2 ^ 62) ≤ i ∧ i < 2 ^ 62) : (ofInt i).toInt = i := by
+  show (BitVec.ofInt 63 i).toInt = i
+  rw [BitVec.toInt_ofInt, Int.bmod_def]; split <;> omega
 theorem lt_def (a b : int) : a < b ↔ a.toInt < b.toInt := Iff.rfl
 @[simp] theorem toInt_ofNat_of_lt (n : Nat) (h : n < 2 ^ 62) : (OfNat.ofNat n : int).toInt = n := by
   show (BitVec.ofInt 63 n).toInt = n

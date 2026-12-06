@@ -39,6 +39,10 @@ lean_lib examples_babyc where
   srcDir := "examples/babyc"
   roots := #[`Gen.ML.Babyc, `Gen.ML.BabycTesting, `Spec.Babyc, `Proofs.Babyc]
 
+lean_lib examples_bank where
+  srcDir := "examples/bank"
+  roots := #[`Gen.ML.Bank, `Gen.ML.BankSql, `Gen.ML.BankTesting, `Gen.SQL.Bank, `Spec.Bank, `Proofs.Bank]
+
 lean_lib examples_binary_search where
   srcDir := "examples/binary_search"
   roots := #[`Gen.BinarySearch, `Spec.BinarySearch, `Proofs.BinarySearch]

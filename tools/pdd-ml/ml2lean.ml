@@ -1021,9 +1021,11 @@ module Conform = struct
           ( g, Printf.sprintf "pr_%s_%s%s v = match v with %s" m n pargs (String.concat " " (List.map case cds)) )
       | Ttype_record lds, _ ->
           let fs = List.map (fun ld -> (ld.ld_name.txt, ld.ld_type.ctyp_type)) lds in
-          let g = Printf.sprintf "gen_%s_%s%s d = { %s }" m n gargs
-                    (String.concat "; " (List.map (fun (f, t) -> q f ^ " = " ^ gen env t ^ " d") fs)) in
-          let p = Printf.sprintf "pr_%s_%s%s v = \"({ \" ^ %s ^ \" } : \" ^ %s ^ \")\"" m n pargs
+          (* annotated: rows of different types may share field names *)
+          let ann = if ps = [] then " : " ^ m ^ "." ^ n else "" in
+          let g = Printf.sprintf "gen_%s_%s%s d = ({ %s }%s)" m n gargs
+                    (String.concat "; " (List.map (fun (f, t) -> q f ^ " = " ^ gen env t ^ " d") fs)) ann in
+          let p = Printf.sprintf "pr_%s_%s%s (v%s) = \"({ \" ^ %s ^ \" } : \" ^ %s ^ \")\"" m n pargs ann
                     (String.concat " ^ \", \" ^ " (List.map (fun (f, t) -> "\"" ^ esc f ^ " := \" ^ " ^ pr env t ^ " v." ^ q f) fs)) self in
           (g, p)
       | _ -> raise Untestable
@@ -1072,6 +1074,8 @@ let skipped = ref 0
     let s = Printf.sprintf "Script_%s_%s" pm pn in
     if not (List.mem (pm, pn) !scripted) then begin
       scripted := (pm, pn) :: !scripted;
+      let saved = !cur_mod in
+      cur_mod := pm;
       Buffer.add_string lean_header
         (Printf.sprintf "structure %s where\n%s\ndef scriptPort_%s_%s : %s.%s %s where\n%s\n\n" s
            (String.concat "\n" (List.map (fun (f, _, r) -> "  " ^ esc f ^ " : List " ^ lean_ty r) fields))
@@ -1079,8 +1083,6 @@ let skipped = ref 0
            (String.concat "\n" (List.map (fun (f, a, _) ->
                 Printf.sprintf "  %s := fun %s => do\n    let s ← MonadState.get\n    match s.%s with\n    | [] => throw \"script exhausted\"\n    | r :: rs => do\n      MonadState.set { s with %s := rs }\n      pure r"
                   (esc f) (String.concat " " (List.map (fun _ -> "_") a)) (esc f) (esc f)) fields)));
-      let saved = !cur_mod in
-      cur_mod := pm;
       Buffer.add_string script_defs
         (Printf.sprintf "let script_%s_%s () =\n%s\n  let init = \"({ \" ^ %s ^ \" } : %s)\" in\n  ({ %s }, init)\n"
            pm pn
