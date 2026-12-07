@@ -4,7 +4,7 @@
 -- Every definition is total: the subset contains no operation that can raise.
 import PDD.OCaml
 import PDD.Eff
-import PDD.LTS
+import PDD.Actor
 
 namespace ml.elevator.Elevator
 
@@ -79,25 +79,8 @@ def step (s : state) (m : msg) : Option state :=
 def msgs (_ : state) : List msg :=
   (msg.Tick :: (msg.Open_door :: (msg.Close_door :: ((msg.Call (0 : ML.int)) :: ((msg.Call (1 : ML.int)) :: ((msg.Call (2 : ML.int)) :: ((msg.Call (3 : ML.int)) :: [])))))))
 
-/-! ## Elevator as a transition system (generated from init / step / msgs) -/
-
-/-- The code's transition system, executable: explored by `#pdd_explore` (tools/pdd falsify). -/
-def exec : PDD.ExecLTS state msg where
-  init := [init]
-  next := fun s => (msgs s).filterMap fun m => (step s m).map fun t => (m, t)
-
-/-- The code's transition system: what specs about this module state invariants of. -/
-def system : PDD.LTS state msg := exec.toLTS
-
-theorem system_init (s : state) : system.init s ↔ s = init := by
-  simp [system, exec, PDD.ExecLTS.toLTS]
-
-theorem system_step (s t : state) (m : msg) : system.step s m t ↔ m ∈ msgs s ∧ step s m = some t := by
-  simp [system, exec, PDD.ExecLTS.toLTS]
-  all_goals
-    constructor
-    · rintro ⟨m', h, t', hs, rfl, rfl⟩; exact ⟨h, hs⟩
-    · rintro ⟨h, hs⟩; exact ⟨m, h, t, hs, rfl, rfl⟩
-
 end ml.elevator.Elevator
+
+-- Elevator is an actor: its transition system, built from init / step / msgs (PDD.Actor)
+#pdd_actor ml.elevator.Elevator
 

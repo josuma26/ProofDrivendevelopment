@@ -820,73 +820,18 @@ let type_group (decls : Typedtree.type_declaration list) : string * string list 
    exec.toLTS` (stated by specs), and the theorems `system_init`, `system_step` that read the
    system off the code, so a spec about `system` is a spec about `step`. *)
 
-(* the Lean terms of every value of a type with finitely many (flat): bool, unit, enums *)
-let rec enum_values (decls : (string * Typedtree.type_declaration) list) depth t : string list option =
-  if depth > 3 then None
-  else
-    match get_desc t with
-    | Tconstr (p, [], _) when Path.same p Predef.path_bool -> Some [ "true"; "false" ]
-    | Tconstr (p, [], _) when Path.same p Predef.path_unit -> Some [ "()" ]
-    | Tconstr (p, [], _) -> (
-        let m, n = match p with Pident id -> (!cur_mod, Ident.name id) | Pdot (Pident m, x) -> (Ident.name m, x) | _ -> ("", "") in
-        match List.find_opt (fun (m', d) -> m' = m && Ident.name d.typ_id = n) decls with
-        | Some (_, { typ_kind = Ttype_variant cds; _ }) ->
-            let ctor cd =
-              match cd.cd_args with
-              | Typedtree.Cstr_tuple cts ->
-                  let rec prod = function
-                    | [] -> Some [ [] ]
-                    | ct :: rest -> (
-                        match enum_values decls (depth + 1) ct.ctyp_type, prod rest with
-                        | Some xs, Some ys -> Some (List.concat_map (fun x -> List.map (fun y -> x :: y) ys) xs)
-                        | _ -> None)
-                  in
-                  let c = lean_ns m ^ "." ^ esc n ^ "." ^ esc cd.cd_name.txt in
-                  Option.map (List.map (function [] -> c | args -> "(" ^ c ^ " " ^ String.concat " " args ^ ")")) (prod cts)
-              | _ -> None
-            in
-            List.fold_right (fun cd acc -> match ctor cd, acc with Some a, Some b -> Some (a @ b) | _ -> None) cds (Some [])
-        | _ -> None)
-    | _ -> None
-
+(* a module that is an actor (PDD.Actor builds its transition system from the code) *)
 let actor m (decls : (string * Typedtree.type_declaration) list) (funs : (string * string * type_expr) list) : string option =
   let has_type n = List.exists (fun (m', d) -> m' = m && Ident.name d.typ_id = n) decls in
-  let fn n = List.find_opt (fun (m', x, _) -> m' = m && x = n) funs in
-  match fn "init", fn "step" with
-  | Some _, Some (_, _, st) when has_type "state" && has_type "msg" ->
-      (match Hashtbl.find_opt eff_tops (m, "step") with
-       | Some (2, _) -> reject Location.none (m ^ ".step: an actor's step is pure (errors and ports are not transitions)")
-       | _ -> ());
-      let partial = match get_desc (result_after 2 st) with Tconstr (p, _, _) -> Path.same p Predef.path_option | _ -> false in
-      let msg_ty = match get_desc st with Tarrow (_, _, b, _) -> (match get_desc b with Tarrow (_, a, _, _) -> a | _ -> b) | _ -> st in
-      let msgs, complete =
-        match fn "msgs" with
-        | Some _ -> ("msgs s", "")
-        | None -> (
-            match enum_values decls 0 msg_ty with
-            | Some vs ->
-                let msg_decl = List.find (fun (m', d) -> m' = m && Ident.name d.typ_id = "msg") decls |> snd in
-                let cases = match msg_decl.typ_kind with
-                  | Ttype_variant cds ->
-                      String.concat "" (List.map (fun cd ->
-                          let k = match cd.cd_args with Typedtree.Cstr_tuple cts -> List.length cts | _ -> 0 in
-                          let xs = List.init k (Printf.sprintf "a%d") in
-                          "\n  | ." ^ esc cd.cd_name.txt ^ String.concat "" (List.map (fun x -> " " ^ x) xs) ^ " => by "
-                          ^ String.concat "" (List.map (fun x -> "cases " ^ x ^ " <;> ") xs) ^ "decide") cds)
-                  | _ -> "" in
-                ( "allMsgs",
-                  "/-- Every message (generated: `msg` has finitely many values). -/\ndef allMsgs : List msg := ["
-                  ^ String.concat ", " vs ^ "]\n\ntheorem allMsgs_complete : ∀ m : msg, m ∈ allMsgs" ^ cases ^ "\n\n" )
-            | None -> reject Location.none (m ^ ": `msg` has infinitely many values: define `msgs : state -> msg list`, the messages the environment may send in a state"))
-      in
-      let next = if partial then "(" ^ msgs ^ ").filterMap fun m => (step s m).map fun t => (m, t)" else "(" ^ msgs ^ ").map fun m => (m, step s m)" in
-      let step_rel = if partial then "step s m = some t" else "step s m = t" in
-      let msgs_of = if msgs = "allMsgs" then "allMsgs" else "msgs s" in
-      Some (Printf.sprintf
-        "/-! ## %s as a transition system (generated from init / step%s) -/\n\n%s/-- The code's transition system, executable: explored by `#pdd_explore` (tools/pdd falsify). -/\ndef exec : PDD.ExecLTS state msg where\n  init := [init]\n  next := fun s => %s\n\n/-- The code's transition system: what specs about this module state invariants of. -/\ndef system : PDD.LTS state msg := exec.toLTS\n\ntheorem system_init (s : state) : system.init s ↔ s = init := by\n  simp [system, exec, PDD.ExecLTS.toLTS]\n\ntheorem system_step (s t : state) (m : msg) : system.step s m t ↔ m ∈ %s ∧ %s := by\n  simp [system, exec, PDD.ExecLTS.toLTS]%s\n\n"
-        m (if msgs = "allMsgs" then "" else " / msgs") complete next msgs_of step_rel
-        (if partial then "\n  all_goals\n    constructor\n    · rintro ⟨m', h, t', hs, rfl, rfl⟩; exact ⟨h, hs⟩\n    · rintro ⟨h, hs⟩; exact ⟨m, h, t, hs, rfl, rfl⟩" else "\n  all_goals\n    constructor\n    · rintro ⟨m', h, rfl, rfl⟩; exact ⟨h, rfl⟩\n    · rintro ⟨h, rfl⟩; exact ⟨m, h, rfl, rfl⟩"))
-  | _ -> None
+  let has_fn n = List.exists (fun (m', x, _) -> m' = m && x = n) funs in
+  if has_fn "init" && has_fn "step" && has_type "state" && has_type "msg" then begin
+    (match Hashtbl.find_opt eff_tops (m, "step") with
+     | Some (2, _) -> reject Location.none (m ^ ".step: an actor's step is pure (errors and ports are not transitions)")
+     | _ -> ());
+    Some (Printf.sprintf "-- %s is an actor: its transition system, built from init / step%s (PDD.Actor)\n#pdd_actor %s\n\n"
+            m (if has_fn "msgs" then " / msgs" else "") (lean_ns m))
+  end
+  else None
 
 (* ── conformance driver (OCaml source) ──────────────────────────────────────────────────────── *)
 
@@ -1164,7 +1109,7 @@ let () =
             -- Semantics: int ↦ ML.int (63-bit, wrapping; PDD/OCaml.lean), bool ↦ Bool, string ↦ String,\n\
             -- lists, options, tuples as Lean's; variants ↦ inductive, records ↦ structure.\n\
             -- Every definition is total: the subset contains no operation that can raise.\n\
-            import PDD.OCaml\nimport PDD.Eff\nimport PDD.LTS\n\n"
+            import PDD.OCaml\nimport PDD.Eff\nimport PDD.Actor\n\n"
            src);
       List.iter2
         (fun m cmt ->
@@ -1229,10 +1174,10 @@ let () =
                      | Tstr_exception _ | Tstr_typext _ -> reject loc "exceptions are not in the subset"
                      | _ -> reject loc "this structure item is not in the subset")))
             str.str_items;
+          Buffer.add_string b (Printf.sprintf "end %s\n\n" (lean_ns m));
           (match attempt (fun () -> actor m !Conform.decls !Conform.funs) with
            | Some (Some text) -> Buffer.add_string b text; is_actor := true
-           | _ -> ());
-          Buffer.add_string b (Printf.sprintf "end %s\n\n" (lean_ns m)))
+           | _ -> ()))
         mods cmts;
       if !errors <> [] then begin
         List.iter (fun (loc, m) -> prerr_endline (where loc ^ ": " ^ m)) (List.rev !errors);

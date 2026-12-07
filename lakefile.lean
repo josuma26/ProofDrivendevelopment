@@ -98,4 +98,8 @@ lean_lib examples_store where
 lean_lib examples_ts_features where
   srcDir := "examples/ts_features"
   roots := #[`Gen.TS.Effdemo, `Gen.TS.EffdemoTesting, `Gen.TS.Lang2, `Gen.TS.Lang2Testing]
+
+lean_lib examples_turnstile where
+  srcDir := "examples/turnstile"
+  roots := #[`Gen.TS.Turnstile, `Gen.TS.TurnstileTesting, `Gen.TurnstileRs, `Gen.TurnstileRsActor, `Spec.Turnstile, `Proofs.Turnstile]
 -- END units

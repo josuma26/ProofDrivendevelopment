@@ -1,0 +1,1 @@
+{ "name": "turnstile", "private": true, "type": "module", "description": "a coin-operated turnstile, as an actor" }

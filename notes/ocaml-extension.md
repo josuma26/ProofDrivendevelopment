@@ -140,12 +140,44 @@ Smaller: conformance of functions with `for` loops samples small ints (a loop to
 ends); record generators are type-annotated (rows of different queries share field names);
 port scripts are 1–6 replies (short scripts made most cases end in "script exhausted").
 
+## Phase 4: automatic transition systems for every language (2026-12-06, ~1 hour)
+
+The actor support of phase 3 lived inside pdd-ml, so only OCaml had it. It is now one Lean
+command, `#pdd_actor ns` (`PDD/Actor.lean`, ~150 lines): given `step` and `init` in a namespace,
+it builds `exec`/`system` and proves `system_init`/`system_step` from the code, enumerates the
+messages when there are finitely many (`allMsgs` + completeness proof) or uses `msgs`. Each
+translator only detects an actor and emits the line:
+
+| Language | Detection | `step` shape handled |
+|---|---|---|
+| OCaml (pdd-ml) | `state`, `msg`, `init`, `step` in a module | `S`, `Option S` |
+| TypeScript (pdd-ts) | exported `step(s, m)` and `init()` in a package | `S \| undefined` ↦ `Option S` |
+| Rust (Aeneas, `tools/pdd extract`) | `fn step`, `fn init` in the crate | `Result S`, `Result (Option S)`: a panic or `None` refuses |
+
+Rust needed more: Aeneas's `Result` is an interaction tree (irreducible), read through
+`Result.match`; `PDD/ActorAeneas.lean` names the conversions (`rsStepOpt`, `rsStep`, `rsInit`),
+proves them against `Result.ok`, and gives machine integers `Hashable` for exploration. Aeneas
+output is a Lean `module`, so the command goes in a companion file `Gen/<Crate>Actor.lean`
+(which also derives `BEq`/`Hashable`/`Repr` for the crate's types).
+
+Problems hit: a doc comment cannot precede a command; `rw` closing a goal early in generated
+proofs (one `exact` term per shape instead); two `match` expressions on `Result.match` elaborate
+to different matchers (named conversion functions instead); Aeneas enums have no `DecidableEq`
+(completeness by `simp`, not `decide`); `#pdd_explore` takes one invariant, not a conjunction.
+
+Result, **turnstile** (one machine, two languages, TypeScript and Rust): T1/R1 nobody passes
+without paying, T2/R2 never stuck (Rust: while the u64 counts have room). All four explored
+(bounded) and proven (125 lines; the Rust proofs use Aeneas's `UScalar.add_equiv` for `+ 1`).
+A Rust mutant (push accepted while locked) is caught by exploration. The elevator proofs pass
+unchanged on the command-built system.
+
 ## Next (not done)
 
 - Owner approval of babyc A1, C1–C3, F1–F3, elevator S1–S3, bank A1, B1–B5 (`tools/pdd review <doc>`).
 - bank B1 proof: needs facts about the UPDATE evaluator and a well-formed database (unique ids,
   integer balances) that an arbitrary `DB` value does not give; today it is tested on SQLite.
 - Liveness for actors (every call is eventually served: `PDD.Live`, needs fairness), actors with
-  effects (a step that calls ports), several actors composed by the translator.
+  effects (a step that calls ports), several actors composed by the translator, Kotlin actors.
+- robot (Rust) still hand-writes its systems; it could start from `#pdd_actor` + `LTS.Refines`.
 - Jumps instead of `Branch` (needs `termination_by` hints through the translator, or fuel).
 - A parser (needs `char`/`String.get` in the subset), `when` guards, exceptions (→ `PDD.Eff`).
