@@ -171,13 +171,39 @@ without paying, T2/R2 never stuck (Rust: while the u64 counts have room). All fo
 A Rust mutant (push accepted while locked) is caught by exploration. The elevator proofs pass
 unchanged on the command-built system.
 
+## Phase 5: robot on `#pdd_actor`, liveness for actors (2026-12-06, ~1.5 hours)
+
+**Robot.** Its implementation systems were hand-written: the Rust state passed as four `&mut`
+arguments, and the spec said what power-on and each event do. Now `cmdlink` has a Rust actor
+(`mod link`: `Robot`, `Event::{Receive, Estop, Control}`, `init(cap, v_max)`, `step`, 45 lines)
+and `implSystem` runs it; only the environment (operator, attacker, history) is still written in
+the spec. `#pdd_actor` grew two features for it: settings (`init cap v_max`: `system cap v_max`),
+and message types with data (no `exec`; `system` is the code's step relation). `tools/pdd`
+finds actors under a module path (`tools/pdd_actors.py`, 33 lines). Proof churn was small: `RSys`
+`extends` the Rust `Robot`, so field names did not change, and 94 lines of lemmas read
+`link.step` back into push / flag / controller step; the 1,400 lines of robot proofs changed in 15
+places.
+
+Problems hit: inside `def link.step`, Lean resolves the crate's `step` to the actor's own
+(Aeneas prints bare names): a `controller_step` alias in Rust avoids it; `deriving instance` at
+top level names instances globally (`instHashableMsg`), so two Rust actors in one build clashed
+(a bug from phase 4, found by the full build in `tools/pdd report`): now inside the crate's
+namespace; Aeneas binds go through `uncurry` and `Result.cases`, not `simp only [bind_ok]`.
+
+**Liveness.** Nothing new was needed: `PDD.Live` (fairness, `LeadsTo`, WF1/SF1, well-founded
+rule) works on any `LTS`, so on every `#pdd_actor` system, and `#pdd_explore` searches fair
+lassos. Elevator L1 (a call is answered) is explored and proven (~150 lines). Exploration chose
+the fairness: weak fairness of ticks fails (open/close the door forever), strong fairness of
+ticks alone fails (hold the door button forever); weak fairness of closing + strong fairness of
+ticks holds. The search had a bug, found here: a fair loop needing no particular action printed as
+a 0-step loop (fixed: go round the cycle once). Exploration only, no proof depended on it.
+
 ## Next (not done)
 
 - Owner approval of babyc A1, C1–C3, F1–F3, elevator S1–S3, bank A1, B1–B5 (`tools/pdd review <doc>`).
 - bank B1 proof: needs facts about the UPDATE evaluator and a well-formed database (unique ids,
   integer balances) that an arbitrary `DB` value does not give; today it is tested on SQLite.
-- Liveness for actors (every call is eventually served: `PDD.Live`, needs fairness), actors with
-  effects (a step that calls ports), several actors composed by the translator, Kotlin actors.
-- robot (Rust) still hand-writes its systems; it could start from `#pdd_actor` + `LTS.Refines`.
+- Actors with effects (a step that calls ports), several actors composed by the translator, Kotlin
+  actors; rover's control cycle as an actor (G33).
 - Jumps instead of `Branch` (needs `termination_by` hints through the translator, or fuel).
 - A parser (needs `char`/`String.get` in the subset), `when` guards, exceptions (→ `PDD.Eff`).

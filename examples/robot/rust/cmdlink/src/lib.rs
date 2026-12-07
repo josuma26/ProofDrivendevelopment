@@ -119,3 +119,53 @@ pub fn step(q: &mut Queue, g: &mut Gate, stop_pending: &mut bool, vel: &mut i64)
         },
     }
 }
+
+/// `step` under a name the actor can call (in Lean, `step` inside `link` means the actor's own).
+pub fn controller_step(q: &mut Queue, g: &mut Gate, stop_pending: &mut bool, vel: &mut i64) {
+    step(q, g, stop_pending, vel)
+}
+
+/// The command link as an actor (design/cmdlink.md): the controller's state and the events it
+/// reacts to. `#pdd_actor` builds its transition system from `init` and `step`.
+pub mod link {
+    use super::{Gate, Msg, Queue};
+
+    pub struct Robot {
+        pub q: Queue,
+        pub g: Gate,
+        /// an E-stop request is pending
+        pub sp: bool,
+        pub vel: i64,
+    }
+
+    pub enum Event {
+        /// a message arrives from the network (operator or attacker)
+        Receive(Msg),
+        /// the E-stop button is pressed
+        Estop,
+        /// one controller step
+        Control,
+    }
+
+    /// The robot at power-on: an empty queue of capacity `cap`, the gate owned by the operator
+    /// (id 1) with maximum speed `v_max`, nothing accepted, not stopped, motor still.
+    pub fn init(cap: usize, v_max: i64) -> Robot {
+        Robot {
+            q: super::queue_new(cap),
+            g: Gate { operator: 1, max_speed: v_max, last_seq: 0, stopped: false },
+            sp: false,
+            vel: 0,
+        }
+    }
+
+    pub fn step(mut r: Robot, e: Event) -> Robot {
+        match e {
+            Event::Receive(m) => {
+                let _ = super::push(&mut r.q, m);
+            }
+            Event::Estop => r.sp = true,
+            Event::Control => super::controller_step(&mut r.q, &mut r.g, &mut r.sp, &mut r.vel),
+        }
+        r
+    }
+}

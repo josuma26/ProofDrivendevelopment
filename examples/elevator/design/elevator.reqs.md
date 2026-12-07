@@ -2,7 +2,7 @@
      IDs are stable: a requirement keeps its ID while its source quote still matches. -->
 # Requirements: elevator
 source: design/elevator.md
-source-hash: 434822face5e66ac
+source-hash: 14c3fcfacfc1b198
 
 ## S1
 - kind: invariant
@@ -23,4 +23,11 @@ source-hash: 434822face5e66ac
 - source: "**The controller never gets stuck.** In every state the controller can reach, some message is accepted."
 - statement: the transition system has no deadlock (no accepted final states).
 - lean: Spec.Elevator.S3
+- status: formalized
+
+## L1
+- kind: liveness
+- source: "**A call is answered.** Once the car has a target, it eventually arrives at that floor and opens its door."
+- statement: for every floor f, in every execution where an open door is eventually closed (weak fairness of Close_door) and a tick enabled infinitely often is eventually sent (strong fairness of Tick), a state with target f is followed by a state at floor f with the door open and no target.
+- lean: Spec.Elevator.L1
 - status: formalized

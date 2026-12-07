@@ -382,9 +382,10 @@ def fairLasso (M : ExecLTS S A) (F : Fairness A) (P Q : S → Bool) (maxStates :
       let back := (bfs cur (fun j => mem[j]!) (· == entry)).getD []
       loop := loop ++ back
       if loop.isEmpty then
-        -- a single state with a self-loop
-        match (succ[entry]!).find? fun (_, j) => j == entry with
-        | some (a, j) => loop := [(a, j)]
+        -- no class needed a step inside C: go round C once (one internal edge, then back; C is a
+        -- nontrivial strongly connected set, so the edge exists and leads back to `entry`)
+        match (succ[entry]!).find? fun (_, j) => mem[j]! with
+        | some (a, j) => loop := (a, j) :: (bfs j (fun k => mem[k]!) (· == entry)).getD []
         | none => pure ()
       let conv (l : List (A × Nat)) : List (A × S) := l.map fun (a, j) => (a, arr[j]!)
       return .violation arr[root]! (pre0 ++ conv toC) (conv loop)

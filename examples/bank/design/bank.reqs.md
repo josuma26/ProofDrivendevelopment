@@ -20,21 +20,21 @@ source-hash: 2d43a3d75c4a0a84
 
 ## B2
 - kind: behavior
-- source: "**No transfer to the same account.** A transfer from an account to itself is refused with \"same account\"."
+- source: "**No transfer to the same account.** A transfer from an account to itself is refused"
 - statement: run (transfer ofDB a a amount) db = error "same account", for every database.
 - lean: Spec.Bank.B2
 - status: formalized
 
 ## B3
 - kind: behavior
-- source: "**Amounts are positive.** A deposit or withdrawal of an amount that is zero or negative is refused with \"amount must be positive\"."
+- source: "**Amounts are positive.** A deposit or withdrawal of an amount that is zero or negative is refused"
 - statement: amount ≤ 0 ⇒ deposit and withdraw on ofDB fail with "amount must be positive", for every database and account.
 - lean: Spec.Bank.B3
 - status: formalized
 
 ## B4
 - kind: behavior
-- source: "**No overdraft.** A withdrawal from an account whose balance is smaller than the amount is refused with \"insufficient funds\"."
+- source: "**No overdraft.** A withdrawal from an account whose balance is smaller than the amount is refused"
 - statement: amount > 0, the account's balance query gives exactly one row with 0 ≤ balance < amount ⇒ withdraw fails with "insufficient funds".
 - lean: Spec.Bank.B4
 - status: formalized

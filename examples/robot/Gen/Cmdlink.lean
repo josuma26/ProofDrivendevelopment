@@ -216,4 +216,62 @@ def step
       | none => ok (q1, g1, stop_pending, vel)
       | some v => ok (q1, g1, stop_pending, v)
 
+/-- [cmdlink::controller_step]:
+    Source: 'src/lib.rs', lines 124:0-126:1
+    Visibility: public -/
+def controller_step
+  (q : Queue) (g : Gate) (stop_pending : Bool) (vel : Std.I64) :
+  Result (Queue × Gate × Bool × Std.I64)
+  := do
+  step q g stop_pending vel
+
+/-- [cmdlink::link::Robot]
+    Source: 'src/lib.rs', lines 133:4-139:5
+    Visibility: public -/
+structure link.Robot where
+  q : Queue
+  g : Gate
+  sp : Bool
+  vel : Std.I64
+
+/-- [cmdlink::link::Event]
+    Source: 'src/lib.rs', lines 141:4-148:5
+    Visibility: public -/
+@[discriminant isize]
+inductive link.Event where
+| Receive : Msg → link.Event
+| Estop : link.Event
+| Control : link.Event
+
+/-- [cmdlink::link::init]:
+    Source: 'src/lib.rs', lines 152:4-159:5
+    Visibility: public -/
+def link.init (cap : Std.Usize) (v_max : Std.I64) : Result link.Robot := do
+  let q ← queue_new cap
+  ok
+    {
+      q,
+      g :=
+        {
+          operator := 1#u32,
+          max_speed := v_max,
+          last_seq := 0#u64,
+          stopped := false
+        },
+      sp := false,
+      vel := 0#i64
+    }
+
+/-- [cmdlink::link::step]:
+    Source: 'src/lib.rs', lines 161:4-170:5
+    Visibility: public -/
+def link.step (r : link.Robot) (e : link.Event) : Result link.Robot := do
+  match e with
+  | link.Event.Receive m => let (_, q) ← push r.q m
+                            ok { r with q }
+  | link.Event.Estop => ok { r with sp := true }
+  | link.Event.Control =>
+    let (q, g, b, i) ← controller_step r.q r.g r.sp r.vel
+    ok { q, g, sp := b, vel := i }
+
 end cmdlink

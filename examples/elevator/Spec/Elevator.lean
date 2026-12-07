@@ -27,4 +27,17 @@ def S2 : Prop := Elevator.exec.toLTS.Invariant fun s => (0 : ML.int) ≤ s.floor
 @[req "elevator#S3"]
 def S3 : Prop := Elevator.exec.toLTS.DeadlockFree fun _ => False
 
+/-- The building's promises (design: Liveness): an open door is eventually closed (weak fairness of
+the close button: it stays possible while the door is open), and a tick that keeps becoming
+possible is eventually sent (strong fairness: opening the door disables ticks, so weak fairness
+would not do; `#pdd_explore` finds the open/close loop that starves the car under it). -/
+def fairness : Fairness msg :=
+  { weak := [fun m => m == msg.Close_door], strong := [fun m => m == msg.Tick] }
+
+/-- L1 (a call is answered): under `fairness`, a car with target `f` eventually stands at `f` with
+its door open and no target. (Paired with S3: the controller never gets stuck.) -/
+@[req "elevator#L1"]
+def L1 : Prop := ∀ f : ML.int, Elevator.exec.toLTS.LeadsTo fairness (fun s => s.target = some f)
+  (fun s => s.floor = f ∧ s.door = door.Open ∧ s.target = none)
+
 end Spec.Elevator

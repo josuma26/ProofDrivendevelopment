@@ -1,6 +1,7 @@
 import PDD
 import PDD.LTS
 import PDD.LTSExec
+import Gen.CmdlinkActor
 import Gen.Cmdlink
 /-!
 # Spec: cmdlink   (from design/cmdlink.md, requirements in design/cmdlink.reqs.md)
@@ -289,38 +290,37 @@ def R23 : Prop :=
 
 /-! ## The Rust implementation as a system (closes the gap between code and R17–R23) -/
 
-/-- System state with the real Rust queue, gate, E-stop flag and velocity (plus the same history
-as `Sys`). -/
-structure RSys where
-  q : cmdlink.Queue
-  g : cmdlink.Gate
-  sp : Bool
-  vel : I64
+/-- System state: the Rust robot (`cmdlink.link.Robot`: queue, gate, E-stop flag, velocity) plus the
+same history as `Sys`. -/
+structure RSys extends cmdlink.link.Robot where
   sent : List M
   applied : List M
 
 /-- What a Rust system state means in the model. -/
 def absSys (r : RSys) : Sys := ⟨contents r.q, absGate r.g, r.sp, r.vel.val, r.sent, r.applied⟩
 
-/-- The system running the Rust code: the queue is created by `queue_new C`; the gate belongs to
-the operator with maximum speed `V`, nothing accepted, not stopped; senders call `push` (a refused
-push changes nothing in the queue); the E-stop button sets the flag; the controller runs `step`. -/
+/-- The system running the Rust code: the robot's own transition system (`cmdlink.link.system`,
+built by `#pdd_actor` from `link.init` / `link.step`: power-on with capacity `C` and maximum speed
+`V`; a message received is pushed; the E-stop button sets the flag; a controller step) driven by
+its environment, which is all that is written here: the operator sends its next message (at most
+`K`), the attacker injects any message not carrying the operator's id or replays one the operator
+sent; and the history (`sent`, `applied`). -/
 def implSystem (C V K : ℕ) : LTS RSys Act where
-  init r := (∃ cu : Usize, cu.val = C ∧ cmdlink.queue_new cu = .ok r.q) ∧
-    r.g.operator.val = OP ∧ r.g.max_speed.val = V ∧ r.g.last_seq.val = 0 ∧ r.g.stopped = false ∧
-    r.sp = false ∧ r.vel.val = 0 ∧ r.sent = [] ∧ r.applied = []
-  step r a t := match a with
+  init r := (∃ (cu : Usize) (vI : I64), cu.val = C ∧ vI.val = V ∧
+      (cmdlink.link.system cu vI).init r.toRobot) ∧ r.sent = [] ∧ r.applied = []
+  step r a t :=
+    -- the robot reacts to `e` as its code does (`link.step`, the step of `cmdlink.link.system`)
+    let code (e : cmdlink.link.Event) := cmdlink.link.step r.toRobot e = .ok t.toRobot
+    match a with
     | .send m => m.sender = OP ∧ m.seq = r.sent.length + 1 ∧ m.seq ≤ K ∧
-        ∃ rm b q', absMsg rm = m ∧ cmdlink.push r.q rm = .ok (b, q') ∧
-          t = { r with q := q', sent := r.sent ++ [m] }
+        ∃ rm, absMsg rm = m ∧ code (.Receive rm) ∧ t.sent = r.sent ++ [m] ∧ t.applied = r.applied
     | .inject m => m.sender ≠ OP ∧
-        ∃ rm b q', absMsg rm = m ∧ cmdlink.push r.q rm = .ok (b, q') ∧ t = { r with q := q' }
+        ∃ rm, absMsg rm = m ∧ code (.Receive rm) ∧ t.sent = r.sent ∧ t.applied = r.applied
     | .replay m => m ∈ r.sent ∧
-        ∃ rm b q', absMsg rm = m ∧ cmdlink.push r.q rm = .ok (b, q') ∧ t = { r with q := q' }
-    | .estop => t = { r with sp := true }
-    | .control => ∃ res, cmdlink.step r.q r.g r.sp r.vel = .ok res ∧
-        t = { r with q := res.1, g := res.2.1, sp := res.2.2.1, vel := res.2.2.2,
-                     applied := r.applied ++ (acceptedNext (absSys r)).toList }
+        ∃ rm, absMsg rm = m ∧ code (.Receive rm) ∧ t.sent = r.sent ∧ t.applied = r.applied
+    | .estop => code .Estop ∧ t.sent = r.sent ∧ t.applied = r.applied
+    | .control => code .Control ∧ t.sent = r.sent ∧
+        t.applied = r.applied ++ (acceptedNext (absSys r)).toList
 
 /-- R25: for any capacity `1 ≤ C` (fitting in `usize`) and maximum speed `V` (fitting in
 `i64`), the system running the Rust code refines the model: every step of the implementation is

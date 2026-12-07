@@ -89,7 +89,7 @@ lean_lib examples_regexdemo where
 
 lean_lib examples_robot where
   srcDir := "examples/robot"
-  roots := #[`Gen.Cmdlink, `Gen.Rover.Funs, `Gen.Rover.FunsExternal, `Gen.Rover.Types, `Gen.Rover.TypesExternal, `Spec.Cmdlink, `Spec.Rover, `Proofs.Cmdlink, `Proofs.Rover]
+  roots := #[`Gen.Cmdlink, `Gen.CmdlinkActor, `Gen.Rover.Funs, `Gen.Rover.FunsExternal, `Gen.Rover.Types, `Gen.Rover.TypesExternal, `Spec.Cmdlink, `Spec.Rover, `Proofs.Cmdlink, `Proofs.Rover]
 
 lean_lib examples_store where
   srcDir := "examples/store"

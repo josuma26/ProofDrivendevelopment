@@ -520,6 +520,100 @@ theorem ctlStep_gate (c : Ctl) :
     · exact ⟨rfl, rfl⟩
     · exact ⟨gateStep_operator _ _, gateStep_maxSpeed _ _⟩
 
+/-! ### The robot actor's code, read step by step (`link.init`, `link.step`) -/
+
+theorem link_receive {r r' : cmdlink.link.Robot} {rm : cmdlink.Msg}
+    (h : cmdlink.link.step r (.Receive rm) = ok r') :
+    ∃ b q', cmdlink.push r.q rm = ok (b, q') ∧ r' = { r with q := q' } := by
+  simp only [cmdlink.link.step] at h
+  cases hp : cmdlink.push r.q rm using Result.cases with
+  | ret x =>
+      obtain ⟨b, q'⟩ := x; rw [hp] at h
+      simp [Result.ok.injEq] at h
+      exact ⟨b, q', rfl, h.symm⟩
+  | vis i k => rw [hp] at h; simp [vis_not_ok] at h
+  | div => rw [hp] at h; simp at h
+
+theorem link_estop {r r' : cmdlink.link.Robot} (h : cmdlink.link.step r .Estop = ok r') :
+    r' = { r with sp := true } := by
+  simp only [cmdlink.link.step, Result.ok.injEq] at h; exact h.symm
+
+theorem link_control_iff {r r' : cmdlink.link.Robot} :
+    cmdlink.link.step r .Control = ok r' ↔
+      ∃ res, cmdlink.step r.q r.g r.sp r.vel = ok res ∧
+        r' = ⟨res.1, res.2.1, res.2.2.1, res.2.2.2⟩ := by
+  simp only [cmdlink.link.step, cmdlink.controller_step]
+  cases cmdlink.step r.q r.g r.sp r.vel using Result.cases with
+  | ret x =>
+      obtain ⟨q, g, b, i⟩ := x
+      simp [Result.ok.injEq, eq_comm]
+  | vis i k => simp [vis_not_ok]
+  | div => simp
+
+theorem link_init {cu : Usize} {vI : I64} {r : cmdlink.link.Robot}
+    (h : cmdlink.link.init cu vI = ok r) :
+    cmdlink.queue_new cu = ok r.q ∧ r.g = ⟨1#u32, vI, 0#u64, false⟩ ∧ r.sp = false ∧ r.vel = 0#i64 := by
+  unfold cmdlink.link.init at h
+  cases hq : cmdlink.queue_new cu using Result.cases with
+  | ret q => rw [hq] at h; simp [Result.ok.injEq] at h; subst h; exact ⟨rfl, rfl, rfl, rfl⟩
+  | vis i k => rw [hq] at h; simp [vis_not_ok] at h
+  | div => rw [hq] at h; simp at h
+
+theorem rsys_eq {t : RSys} {r' : cmdlink.link.Robot} {s' a' : List M} (h : t.toRobot = r') (hs : t.sent = s') (ha : t.applied = a') :
+    t = { toRobot := r', sent := s', applied := a' } := by
+  obtain ⟨_, _, _⟩ := t; subst h hs ha; rfl
+
+/-- `implSystem`'s steps in the shape the proofs use: a message received is `push`ed, the E-stop
+sets the flag, a controller step is `cmdlink.step`. -/
+theorem impl_send {C V K : ℕ} {r t : RSys} {m : M} (h : (implSystem C V K).step r (.send m) t) :
+    m.sender = OP ∧ m.seq = r.sent.length + 1 ∧ m.seq ≤ K ∧ ∃ rm b q', absMsg rm = m ∧
+      cmdlink.push r.q rm = ok (b, q') ∧ t = { r with q := q', sent := r.sent ++ [m] } := by
+  obtain ⟨h1, h2, h3, rm, hrm, hc, hs, ha⟩ := h
+  obtain ⟨b, q', hp, hr⟩ := link_receive hc
+  exact ⟨h1, h2, h3, rm, b, q', hrm, hp, rsys_eq hr hs ha⟩
+
+theorem impl_inject {C V K : ℕ} {r t : RSys} {m : M} (h : (implSystem C V K).step r (.inject m) t) :
+    m.sender ≠ OP ∧ ∃ rm b q', absMsg rm = m ∧
+      cmdlink.push r.q rm = ok (b, q') ∧ t = { r with q := q' } := by
+  obtain ⟨h1, rm, hrm, hc, hs, ha⟩ := h
+  obtain ⟨b, q', hp, hr⟩ := link_receive hc
+  exact ⟨h1, rm, b, q', hrm, hp, rsys_eq hr hs ha⟩
+
+theorem impl_replay {C V K : ℕ} {r t : RSys} {m : M} (h : (implSystem C V K).step r (.replay m) t) :
+    m ∈ r.sent ∧ ∃ rm b q', absMsg rm = m ∧
+      cmdlink.push r.q rm = ok (b, q') ∧ t = { r with q := q' } := by
+  obtain ⟨h1, rm, hrm, hc, hs, ha⟩ := h
+  obtain ⟨b, q', hp, hr⟩ := link_receive hc
+  exact ⟨h1, rm, b, q', hrm, hp, rsys_eq hr hs ha⟩
+
+theorem impl_estop {C V K : ℕ} {r t : RSys} (h : (implSystem C V K).step r .estop t) :
+    t = { r with sp := true } := by
+  obtain ⟨hc, hs, ha⟩ := h
+  exact rsys_eq (link_estop hc) hs ha
+
+theorem impl_control {C V K : ℕ} {r t : RSys} (h : (implSystem C V K).step r .control t) :
+    ∃ res, cmdlink.step r.q r.g r.sp r.vel = ok res ∧
+      t = { r with q := res.1, g := res.2.1, sp := res.2.2.1, vel := res.2.2.2,
+                   applied := r.applied ++ (acceptedNext (absSys r)).toList } := by
+  obtain ⟨hc, hs, ha⟩ := h
+  obtain ⟨res, hst, hr⟩ := link_control_iff.1 hc
+  exact ⟨res, hst, rsys_eq hr hs ha⟩
+
+theorem control_of_step {C V K : ℕ} (r : RSys) (res : cmdlink.Queue × cmdlink.Gate × Bool × I64)
+    (hstep : cmdlink.step r.q r.g r.sp r.vel = ok res) :
+    (implSystem C V K).step r .control
+      { r with q := res.1, g := res.2.1, sp := res.2.2.1, vel := res.2.2.2,
+               applied := r.applied ++ (acceptedNext (absSys r)).toList } :=
+  ⟨link_control_iff.2 ⟨res, hstep, rfl⟩, rfl, rfl⟩
+
+theorem impl_init {C V K : ℕ} {r : RSys} (h : (implSystem C V K).init r) :
+    (∃ cu : Usize, cu.val = C ∧ cmdlink.queue_new cu = ok r.q) ∧
+    r.g.operator.val = OP ∧ r.g.max_speed.val = V ∧ r.g.last_seq.val = 0 ∧ r.g.stopped = false ∧
+    r.sp = false ∧ r.vel.val = 0 ∧ r.sent = [] ∧ r.applied = [] := by
+  obtain ⟨⟨cu, vI, hcu, hv, hi⟩, hs, ha⟩ := h
+  obtain ⟨hq, hg, hsp, hvel⟩ := link_init ((cmdlink.link.system_init cu vI _).1 hi)
+  refine ⟨⟨cu, hcu, hq⟩, ?_, ?_, ?_, ?_, hsp, ?_, hs, ha⟩ <;> simp [hg, hvel, hv, OP]
+
 /-- Implementation invariant: a well-formed queue of capacity `C`; a well-formed gate that keeps
 the operator's id and the maximum speed `V`. -/
 structure IInv (C V : ℕ) (r : RSys) : Prop where
@@ -536,27 +630,28 @@ theorem push_keeps {q : cmdlink.Queue} {rm : cmdlink.Msg} {b : Bool} {q' : cmdli
 
 theorem iinv_inductive (C V K : ℕ) (hC : 1 ≤ C) : (implSystem C V K).Inductive (IInv C V) := by
   constructor
-  · rintro r ⟨⟨cu, hcu, hnew⟩, hop, hsp, _, _, _, _, _, _⟩
+  · rintro r hi
+    obtain ⟨⟨cu, hcu, hnew⟩, hop, hsp, _, _, _, _, _, _⟩ := impl_init hi
     obtain ⟨hq, hcap, _⟩ := of_spec_eq_ok (queue_new_spec cu (by omega)) hnew
     exact ⟨hq, by rw [hcap, hcu], by unfold GateOk; rw [hsp]; omega, hop, hsp⟩
   · intro r a t h hst
     cases a with
     | send m =>
-      obtain ⟨_, _, _, rm, b, q', _, hpush, rfl⟩ := hst
+      obtain ⟨_, _, _, rm, b, q', _, hpush, rfl⟩ := impl_send hst
       obtain ⟨hq', hc'⟩ := push_keeps h.qok hpush
       exact ⟨hq', hc' ▸ h.cap, h.gok, h.op, h.speed⟩
     | inject m =>
-      obtain ⟨_, rm, b, q', _, hpush, rfl⟩ := hst
+      obtain ⟨_, rm, b, q', _, hpush, rfl⟩ := impl_inject hst
       obtain ⟨hq', hc'⟩ := push_keeps h.qok hpush
       exact ⟨hq', hc' ▸ h.cap, h.gok, h.op, h.speed⟩
     | replay m =>
-      obtain ⟨_, rm, b, q', _, hpush, rfl⟩ := hst
+      obtain ⟨_, rm, b, q', _, hpush, rfl⟩ := impl_replay hst
       obtain ⟨hq', hc'⟩ := push_keeps h.qok hpush
       exact ⟨hq', hc' ▸ h.cap, h.gok, h.op, h.speed⟩
     | estop =>
-      subst hst; exact ⟨h.qok, h.cap, h.gok, h.op, h.speed⟩
+      rw [impl_estop hst]; exact ⟨h.qok, h.cap, h.gok, h.op, h.speed⟩
     | control =>
-      obtain ⟨res, hstep, rfl⟩ := hst
+      obtain ⟨res, hstep, rfl⟩ := impl_control hst
       obtain ⟨hq', hc', hg', habs⟩ := of_spec_eq_ok (step_spec _ _ _ _ h.qok h.gok) hstep
       have hgate := congrArg Ctl.gate habs
       obtain ⟨ho, hs⟩ := ctlStep_gate (absCtl r.q r.g r.sp r.vel)
@@ -571,7 +666,8 @@ theorem impl_inv {C V K : ℕ} (hC : 1 ≤ C) {r : RSys} (hr : (implSystem C V K
 theorem _root_.Spec.Cmdlink.R25_proof : Spec.Cmdlink.R25 := by
   intro C V K hC _ _
   constructor
-  · rintro r ⟨⟨cu, hcu, hnew⟩, hop, hsp, hls, hst, hsp0, hvel, hsent, happ⟩
+  · rintro r hi
+    obtain ⟨⟨cu, hcu, hnew⟩, hop, hsp, hls, hst, hsp0, hvel, hsent, happ⟩ := impl_init hi
     obtain ⟨_, _, hcont⟩ := of_spec_eq_ok (queue_new_spec cu (by omega)) hnew
     show SysInit V (absSys r)
     simp only [SysInit, absSys, absGate, hcont, hop, hsp, hls, hst, hsp0, hvel, hsent, happ]
@@ -579,7 +675,7 @@ theorem _root_.Spec.Cmdlink.R25_proof : Spec.Cmdlink.R25 := by
     have h := impl_inv hC hr
     cases a with
     | send m =>
-      obtain ⟨hsnd, hseq, hK, rm, b, q', hrm, hpush, rfl⟩ := hst
+      obtain ⟨hsnd, hseq, hK, rm, b, q', hrm, hpush, rfl⟩ := impl_send hst
       have hp := of_spec_eq_ok (push_spec r.q rm h.qok) hpush
       right; refine ⟨.send m, hsnd, hseq, hK, ?_⟩
       simp only [absSys]
@@ -592,7 +688,7 @@ theorem _root_.Spec.Cmdlink.R25_proof : Spec.Cmdlink.R25 := by
         have : C ≤ r.q.len.val := by simp at hroom; omega
         simp [this, hp.2.2.2]
     | inject m =>
-      obtain ⟨hns, rm, b, q', hrm, hpush, rfl⟩ := hst
+      obtain ⟨hns, rm, b, q', hrm, hpush, rfl⟩ := impl_inject hst
       have hp := of_spec_eq_ok (push_spec r.q rm h.qok) hpush
       rw [h.cap] at hp
       split at hp
@@ -601,7 +697,7 @@ theorem _root_.Spec.Cmdlink.R25_proof : Spec.Cmdlink.R25 := by
         simp [absSys, hp.2.2.2, hrm]
       · left; simp [absSys, hp.2.2.2]
     | replay m =>
-      obtain ⟨hm, rm, b, q', hrm, hpush, rfl⟩ := hst
+      obtain ⟨hm, rm, b, q', hrm, hpush, rfl⟩ := impl_replay hst
       have hp := of_spec_eq_ok (push_spec r.q rm h.qok) hpush
       rw [h.cap] at hp
       split at hp
@@ -610,9 +706,9 @@ theorem _root_.Spec.Cmdlink.R25_proof : Spec.Cmdlink.R25 := by
         simp [absSys, hp.2.2.2, hrm]
       · left; simp [absSys, hp.2.2.2]
     | estop =>
-      subst hst; right; exact ⟨.estop, rfl⟩
+      rw [impl_estop hst]; right; exact ⟨.estop, rfl⟩
     | control =>
-      obtain ⟨res, hstep, rfl⟩ := hst
+      obtain ⟨res, hstep, rfl⟩ := impl_control hst
       obtain ⟨_, _, _, habs⟩ := of_spec_eq_ok (step_spec _ _ _ _ h.qok h.gok) hstep
       right; refine ⟨.control, ?_⟩
       simp only [system, SysStep]

@@ -14,10 +14,14 @@ code itself:
   `system` is a proof about `step`.
 
 `step` may return `S` (every message accepted), `Option S` (`none`: refused; TypeScript
-`S | undefined`), a `Result S` or `Result (Option S)` (Aeneas: a panic or `None` refuses the message). `init` may be
-an `S` or a `Result S`. The messages: `ns.msgs` when defined (`S → List A` or `List A`: what the
-environment may send), otherwise every value of `A` when it has finitely many (constructors whose
-arguments are `Bool`, `Unit` or such enumerations), with `ns.allMsgs_complete` proven.
+`S | undefined`), a `Result S` or `Result (Option S)` (Aeneas: a panic or `None` refuses the
+message). `init` may be an `S` or a `Result S`, and may take settings (`init (cap : Usize) …`):
+then `exec`, `system` and the two theorems take the same settings. The messages: `ns.msgs` when
+defined (`S → List A` or `List A`: what the environment may send), otherwise every value of `A`
+when it has finitely many (constructors whose arguments are `Bool`, `Unit` or such enumerations),
+with `ns.allMsgs_complete` proven. Otherwise (a message carries data) there is no `exec`: `system`
+is the code's step relation over every message; a spec composes it with its environment (who may
+send what, e.g. an attacker; see examples/robot) and explores a finite sample.
 -/
 open Lean Elab Command Meta
 
@@ -79,6 +83,22 @@ def actorText (ns : Name) : CommandElabM String := do
   let some init ← find? ns ["init", "INIT", "initial"] | throwError "{ns}.init not found (an actor defines step and init)"
   let msgsDef ← find? ns ["msgs"]
   liftTermElabM do
+    -- `init` may take settings (a capacity, a limit): then the system is a family over them
+    let iInfo ← getConstInfo init
+    let (params, args, iTy) ← forallTelescope iInfo.type fun ys body => do
+      let mut ps : List String := []
+      let mut as : List String := []
+      for y in ys do
+        let d ← y.fvarId!.getDecl
+        ps := ps ++ [s!"({d.userName} : {← ppExpr d.type})"]
+        as := as ++ [toString d.userName]
+      if body.hasLooseBVars || ys.any (fun y => body.containsFVar y.fvarId!) then
+        throwError "{init}: the type of the initial state may not depend on its settings"
+      return (" ".intercalate ps, " ".intercalate as, body)
+    let initApp := if args.isEmpty then s!"{init}" else s!"({init} {args})"
+    let sysApp := if args.isEmpty then "system" else s!"(system {args})"
+    let execApp := if args.isEmpty then "exec" else s!"(exec {args})"
+    let pBind := if params.isEmpty then "" else params ++ " "
     let info ← getConstInfo step
     forallTelescope info.type fun xs ret => do
       unless xs.size == 2 do throwError "{step} takes a state and a message (it takes {xs.size} arguments)"
@@ -100,35 +120,46 @@ def actorText (ns : Name) : CommandElabM String := do
           pure (s!"PDD.Actor.rsStep ({step} s m)",
                 s!"{step} s m = Aeneas.Std.Result.ok t", s!"exact PDD.Actor.aeneas_step ({step} s m) t")
         else throwError "{step} returns {← ppExpr ret}: expected the state, an Option of it, or a Result of it"
-      let iTy ← inferType (← mkConstWithLevelParams init)
       let (initList, initProp, initProof) ←
-        if ← isDefEq iTy sTy then pure (s!"[{init}]", s!"s = {init}", "simp [exec]")
+        if ← isDefEq iTy sTy then pure (s!"[{initApp}]", s!"s = {initApp}", "simp [exec]")
         else if isResult iTy then
-          pure (s!"PDD.Actor.rsInit {init}", s!"{init} = Aeneas.Std.Result.ok s",
-                s!"exact PDD.Actor.aeneas_init {init} s")
+          pure (s!"PDD.Actor.rsInit {initApp}", s!"{initApp} = Aeneas.Std.Result.ok s",
+                s!"exact PDD.Actor.aeneas_init {initApp} s")
         else throwError "{init} has type {← ppExpr iTy}: expected the state or a Result of it"
-      -- the messages
-      let (pre, msgsOf) ← match msgsDef with
+      -- the messages: `msgs`, or every value of a finite message type, or (neither) any message
+      let msgs? ← match msgsDef with
         | some md => do
           let mTy ← inferType (← mkConstWithLevelParams md)
-          if mTy.isForall then pure ("", s!"{md} s") else pure ("", s!"{md}")
+          pure (some ("", if mTy.isForall then s!"{md} s" else s!"{md}"))
         | none => do
-          let some vs ← enumValues aTy
-            | throwError "{A} has infinitely many values: define {ns}.msgs : {S} → List {A}, the messages the environment may send"
-          let some arms ← completeness aTy | throwError "cannot enumerate {A}"
-          pure (s!"/-- Every message (generated: `{A}` has finitely many values). -/\n\
+          match ← enumValues aTy with
+          | none => pure none
+          | some vs =>
+            let some arms ← completeness aTy | throwError "cannot enumerate {A}"
+            pure (some (s!"/-- Every message (generated: `{A}` has finitely many values). -/\n\
                    def allMsgs : List {A} := [{", ".intercalate vs}]\n\n\
-                   theorem allMsgs_complete : ∀ m : {A}, m ∈ allMsgs\n{arms}\n\n", "allMsgs")
-      return s!"namespace {ns}\n\n{pre}\
+                   theorem allMsgs_complete : ∀ m : {A}, m ∈ allMsgs\n{arms}\n\n", "allMsgs"))
+      match msgs? with
+      | some (pre, msgsOf) =>
+        return s!"namespace {ns}\n\n{pre}\
 /-- The code's transition system, executable: explored by `#pdd_explore` (generated by `#pdd_actor`). -/\n\
-def exec : PDD.ExecLTS ({S}) ({A}) where\n  init := {initList}\n  \
+def exec {pBind}: PDD.ExecLTS ({S}) ({A}) where\n  init := {initList}\n  \
 next := fun s => ({msgsOf}).filterMap fun m => ({stepOpt}).map fun t => (m, t)\n\n\
 /-- The code's transition system: what specs about this actor state invariants of. -/\n\
-def system : PDD.LTS ({S}) ({A}) := exec.toLTS\n\n\
-theorem system_init (s : {S}) : system.init s ↔ {initProp} := by\n  show s ∈ exec.init ↔ _\n  {initProof}\n\n\
-theorem system_step (s t : {S}) (m : {A}) : system.step s m t ↔ m ∈ {msgsOf} ∧ {stepRel} := by\n  \
-show (m, t) ∈ exec.next s ↔ _\n  \
+def system {pBind}: PDD.LTS ({S}) ({A}) := {execApp}.toLTS\n\n\
+theorem system_init {pBind}(s : {S}) : {sysApp}.init s ↔ {initProp} := by\n  show s ∈ {execApp}.init ↔ _\n  {initProof}\n\n\
+theorem system_step {pBind}(s t : {S}) (m : {A}) : {sysApp}.step s m t ↔ m ∈ {msgsOf} ∧ {stepRel} := by\n  \
+show (m, t) ∈ {execApp}.next s ↔ _\n  \
 exact (PDD.Actor.mem_next _ (fun m => {stepOpt}) m t).trans (and_congr Iff.rfl (by {stepProof}))\n\nend {ns}\n"
+      | none =>
+        -- infinitely many messages and no `msgs`: the system is the code's relation (not executable;
+        -- a spec explores a finite sample of it, or an environment restricts it)
+        return s!"namespace {ns}\n\n\
+/-- The code's transition system: any message, as `{step}` handles it (generated by `#pdd_actor`;\n\
+`{A}` has infinitely many values, so it is not executable: define `msgs` for that). -/\n\
+def system {pBind}: PDD.LTS ({S}) ({A}) where\n  init s := {initProp}\n  step s m t := {stepRel}\n\n\
+theorem system_init {pBind}(s : {S}) : {sysApp}.init s ↔ {initProp} := Iff.rfl\n\n\
+theorem system_step {pBind}(s t : {S}) (m : {A}) : {sysApp}.step s m t ↔ {stepRel} := Iff.rfl\n\nend {ns}\n"
 
 /-- `#pdd_actor ns`: build `ns.exec`, `ns.system`, `ns.system_init`, `ns.system_step` from the
 actor code in `ns` (see the module doc). `#pdd_actor? ns` shows the generated text instead. -/

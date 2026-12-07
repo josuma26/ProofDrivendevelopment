@@ -523,7 +523,7 @@ theorem impl_link_same {C V K : ℕ} {r r' : RSys} {a : Act} (h : Proofs.Cmdlink
     absSys r' = absSys r ∨ SysStep C K (absSys r) a (absSys r') := by
   cases a with
   | send m =>
-    obtain ⟨hsnd, hseq, hK, rm, b, q', hrm, hpush, rfl⟩ := hst
+    obtain ⟨hsnd, hseq, hK, rm, b, q', hrm, hpush, rfl⟩ := Proofs.Cmdlink.impl_send hst
     have hp := Proofs.Cmdlink.of_spec_eq_ok (Proofs.Cmdlink.push_spec r.q rm h.qok) hpush
     right; refine ⟨hsnd, hseq, hK, ?_⟩
     simp only [absSys]
@@ -536,7 +536,7 @@ theorem impl_link_same {C V K : ℕ} {r r' : RSys} {a : Act} (h : Proofs.Cmdlink
       have : C ≤ r.q.len.val := by simp at hroom; omega
       simp [this, hp.2.2.2]
   | inject m =>
-    obtain ⟨hns, rm, b, q', hrm, hpush, rfl⟩ := hst
+    obtain ⟨hns, rm, b, q', hrm, hpush, rfl⟩ := Proofs.Cmdlink.impl_inject hst
     have hp := Proofs.Cmdlink.of_spec_eq_ok (Proofs.Cmdlink.push_spec r.q rm h.qok) hpush
     rw [h.cap] at hp
     split at hp
@@ -545,7 +545,7 @@ theorem impl_link_same {C V K : ℕ} {r r' : RSys} {a : Act} (h : Proofs.Cmdlink
       simp [absSys, hp.2.2.2, hrm]
     · left; simp [absSys, hp.2.2.2]
   | replay m =>
-    obtain ⟨hm, rm, b, q', hrm, hpush, rfl⟩ := hst
+    obtain ⟨hm, rm, b, q', hrm, hpush, rfl⟩ := Proofs.Cmdlink.impl_replay hst
     have hp := Proofs.Cmdlink.of_spec_eq_ok (Proofs.Cmdlink.push_spec r.q rm h.qok) hpush
     rw [h.cap] at hp
     split at hp
@@ -553,9 +553,9 @@ theorem impl_link_same {C V K : ℕ} {r r' : RSys} {a : Act} (h : Proofs.Cmdlink
       right; refine ⟨by simpa [absSys] using hroom, by simpa [absSys] using hm, ?_⟩
       simp [absSys, hp.2.2.2, hrm]
     · left; simp [absSys, hp.2.2.2]
-  | estop => subst hst; right; rfl
+  | estop => rw [Proofs.Cmdlink.impl_estop hst]; right; rfl
   | control =>
-    obtain ⟨res, hstep, rfl⟩ := hst
+    obtain ⟨res, hstep, rfl⟩ := Proofs.Cmdlink.impl_control hst
     obtain ⟨_, _, _, habs⟩ := Proofs.Cmdlink.of_spec_eq_ok (Proofs.Cmdlink.step_spec _ _ _ _ h.qok h.gok) hstep
     right
     simp only [SysStep]
@@ -569,7 +569,7 @@ theorem cycle_link_step {C V K : ℕ} (r : RSys) (res : cmdlink.Queue × cmdlink
     (implSystem C V K).step r .control
       { r with q := res.1, g := res.2.1, sp := res.2.2.1, vel := res.2.2.2,
                applied := r.applied ++ (acceptedNext (absSys r)).toList } :=
-  ⟨res, hstep, rfl⟩
+  Proofs.Cmdlink.control_of_step r res hstep
 
 /-- Implementation invariant. -/
 structure IRInv (C : ℕ) (lim : rover.supervisor.Limits) (s : IRState) : Prop where

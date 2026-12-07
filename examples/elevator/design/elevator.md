@@ -33,3 +33,10 @@ between 0 and 3.
 
 **The controller never gets stuck.** In every state the controller can reach, some message is
 accepted.
+
+## Liveness
+
+**A call is answered.** Once the car has a target, it eventually arrives at that floor and opens
+its door. This needs two promises from the building: an open door is eventually closed (nobody
+holds the door button forever), and time keeps passing (a tick that keeps becoming possible is
+eventually sent).
