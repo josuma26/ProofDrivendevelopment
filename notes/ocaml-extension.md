@@ -167,7 +167,7 @@ to different matchers (named conversion functions instead); Aeneas enums have no
 
 Result, **turnstile** (one machine, two languages, TypeScript and Rust): T1/R1 nobody passes
 without paying, T2/R2 never stuck (Rust: while the u64 counts have room). All four explored
-(bounded) and proven (125 lines; the Rust proofs use Aeneas's `UScalar.add_equiv` for `+ 1`).
+(bounded) and proven (114 lines; the Rust proofs use Aeneas's `UScalar.add_equiv` for `+ 1`).
 A Rust mutant (push accepted while locked) is caught by exploration. The elevator proofs pass
 unchanged on the command-built system.
 
