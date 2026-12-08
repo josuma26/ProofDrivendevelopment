@@ -27,3 +27,13 @@ GC conflict under polymorphism (resolved by tagging).
   while values reach 2^63 − 1; `@[req]` only tags propositions (definitions such as `eval` are
   approved through the statements using them); my random generator ignored shadowing (19 false
   alarms, all generator bugs).
+
+## Phase 1b: stack exhaustion is out of memory (2026-12-07, ~30 min)
+The owner chose "we should check for OOM" over assuming room on the stack. The runtime passes
+the stack limit (`pthread_get_stackaddr_np` − size + a 256 KB margin) as `jos_main`'s argument;
+the code computes its static stack need (`depth`) and checks `rsp − 8·depth ≥ rdi` at entry.
+The model only lets memory between the limit and the starting stack pointer be used; C1 allows
+`failed 4` only when that stack is smaller than 8 bytes per construct. Hardware: a 20 000-deep
+program prints its value with an 8 MB or 600 KB stack and stops with out of memory (exit 4) with
+400 KB. Found: codegen is quadratic in nesting depth (`@` on the inner code): 32 s for that
+program. To fix with an accumulator once the proofs are in place.

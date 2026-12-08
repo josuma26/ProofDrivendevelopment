@@ -191,22 +191,27 @@ inductive Status where
 /-- The 64-bit word of an immediate (sign-extended). -/
 def imm (n : ML.int) : BitVec 64 := BitVec.ofInt 64 n.toInt
 
-/-- Memory may be used between the stack pointer and `base` (the stack pointer when the program
-started): the program's own stack. -/
-def inStack (base : BitVec 64) (m : Machine) (a : BitVec 64) : Bool :=
-  m.regs .RSP ≤ a && a < base
+/-- The program's stack: from the stack limit `lo` (given by the runtime) up to `base` (the stack
+pointer when the program started). -/
+structure Stack where
+  lo : BitVec 64
+  base : BitVec 64
+
+/-- Memory may be used between the stack pointer and the stack's base, never below its limit. -/
+def inStack (st : Stack) (m : Machine) (a : BitVec 64) : Bool :=
+  st.lo ≤ a && m.regs .RSP ≤ a && a < st.base
 
 def setReg (m : Machine) (r : reg) (v : BitVec 64) : Machine :=
   { m with regs := fun r' => if r' = r then v else m.regs r' }
 
-def read (base : BitVec 64) (m : Machine) : operand → Option (BitVec 64)
+def read (base : Stack) (m : Machine) : operand → Option (BitVec 64)
   | .Reg r => some (m.regs r)
   | .Imm n => some (imm n)
   | .Mem r off =>
     let a := m.regs r + imm off
     if inStack base m a then m.mem a else none
 
-def write (base : BitVec 64) (m : Machine) (o : operand) (v : BitVec 64) : Option Machine :=
+def write (base : Stack) (m : Machine) (o : operand) (v : BitVec 64) : Option Machine :=
   match o with
   | .Reg r => some (setReg m r v)
   | .Imm _ => none
@@ -230,7 +235,7 @@ def next (m : Machine) : Machine := { m with pc := m.pc + 1 }
 
 /-- One instruction, as an x86-64 processor executes it (for the flags the conditions read: carry
 and zero; `mul` leaves zero undefined, `div` both). -/
-def step (base : BitVec 64) (code : List instr) (m : Machine) : Machine ⊕ Status :=
+def step (base : Stack) (code : List instr) (m : Machine) : Machine ⊕ Status :=
   match code[m.pc]? with
   | none => .inr .stuck
   | some i =>
@@ -274,7 +279,9 @@ def step (base : BitVec 64) (code : List instr) (m : Machine) : Machine ⊕ Stat
     let sp := m.regs .RSP - 8
     let v := m.regs r
     let m1 := setReg m .RSP sp
-    .inl (next { m1 with mem := fun a => if a = sp then some v else m1.mem a })
+    if base.lo ≤ sp && sp < base.base then   -- below the limit: the stack is exhausted
+      .inl (next { m1 with mem := fun a => if a = sp then some v else m1.mem a })
+    else .inr .stuck
   | .Pop r =>
     let sp := m.regs .RSP
     if inStack base m sp then match m.mem sp with
@@ -290,17 +297,17 @@ def step (base : BitVec 64) (code : List instr) (m : Machine) : Machine ⊕ Stat
     | none => .inr .stuck
   | .Label _ => .inl (next m)
   | .Fail c => .inr (.failed c.toInt)
-  | .Ret => if m.regs .RSP = base then .inr (.halted (m.regs .RAX)) else .inr .stuck
+  | .Ret => if m.regs .RSP = base.base then .inr (.halted (m.regs .RAX)) else .inr .stuck
 
 /-- Run at most `fuel` instructions. -/
-def run (base : BitVec 64) (code : List instr) : Nat → Machine → Status
+def run (base : Stack) (code : List instr) : Nat → Machine → Status
   | 0, _ => .running
   | fuel + 1, m => match step base code m with
     | .inl m' => run base code fuel m'
     | .inr s => s
 
-/-- The machine when the runtime calls the program: any register values, the stack pointer at
-`base`, no stack word written yet, flags unknown, at the first instruction. -/
+/-- The machine when the runtime calls the program: any register values (the stack pointer is the
+stack's base, `rdi` its limit), no stack word written yet, flags unknown, at the first instruction. -/
 def start (regs : reg → BitVec 64) : Machine := ⟨regs, fun _ => none, ⟨none, none⟩, 0⟩
 
 end X86
@@ -314,7 +321,8 @@ def encode : Val → BitVec 64
   | .unit => 1
 
 /-- The end of a run that corresponds to an outcome: halting with the encoded value, or calling
-the runtime's error routine with code 1 (overflow) or 2 (division by zero). -/
+the runtime's error routine with code 1 (overflow) or 2 (division by zero). (Code 4, out of
+memory, is not an outcome of the program: see C1.) -/
 def expected : Outcome → X86.Status
   | .val v => .halted (encode v)
   | .err .overflow => .failed 1
@@ -335,20 +343,21 @@ def constructs : expr → Nat
   | .Let _ _ a b => 1 + constructs a + constructs b
   | .If c a b => 1 + constructs c + constructs a + constructs b
 
-/-- A1 (room on the stack): the stack below the starting stack pointer has room for 8 bytes per
-construct of the program (it never needs more), so it does not wrap around address 0. -/
-@[req "compiler#A1"]
-def Room (base : BitVec 64) (e : expr) : Prop := 8 * constructs e < base.toNat
+/-- The stack the runtime gives the program: from the limit in `rdi` up to the stack pointer. -/
+def stackOf (regs : X86.reg → BitVec 64) : X86.Stack := ⟨regs .RDI, regs .RSP⟩
 
 /-- C1 (the compiled program does what the program means): when `e` compiles, running its code
-from any registers, with the stack pointer at `base` and room on the stack, ends as `e`'s meaning
-says: returning its value encoded in `rax`, or calling the error routine with the runtime error's
-code; never stuck. Milestone 1 code only jumps forward, so it ends within as many steps as it has
-instructions. -/
+from any registers ends as `e`'s meaning says: returning its value encoded in `rax`, or calling
+the error routine with the runtime error's code; or, only when the stack between the limit in
+`rdi` and the stack pointer has less than 8 bytes per construct of the program, calling it with
+code 4 (out of memory). Never stuck. Milestone 1 code only jumps forward, so it ends within as
+many steps as it has instructions. -/
 @[req "compiler#C1"]
 def C1 : Prop := ∀ e code tc, Codegen.compile e = .Ok (code, tc) →
-  ∀ (regs : X86.reg → BitVec 64), Room (regs .RSP) e →
-    X86.run (regs .RSP) code (code.length + 1) (X86.start regs) = expected (eval [] e)
+  ∀ (regs : X86.reg → BitVec 64),
+    let r := X86.run (stackOf regs) code (code.length + 1) (X86.start regs)
+    r = expected (eval [] e) ∨
+      (r = .failed 4 ∧ ((regs .RSP).toNat < (regs .RDI).toNat + 8 * constructs e))
 
 /-- C2 (compilation succeeds for every well-typed program): a program of type `t` compiles, and
 its result type's code is `t`'s. -/

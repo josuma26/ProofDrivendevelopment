@@ -71,8 +71,12 @@ def typeOf? (e : expr) : Option ty := match Typecheck.type_of [] e with | .Ok t 
 /-- Checks one well-typed program; returns a failure message, if any. -/
 def check (e : expr) (t : ty) (seed : Nat) : Option String :=
   let o := eval [] e
+  -- every 7th run gets a stack that is too small for some programs (out of memory allowed then)
+  let room := if seed % 7 == 0 then 8 * (seed % 5) else 2 ^ 20
   let regs : X86.reg → BitVec 64 := fun r => match r with
-    | .RSP => BitVec.ofNat 64 (2 ^ 40 + 8 * (seed % 1000)) | _ => BitVec.ofNat 64 (seed * 7919 + 13)
+    | .RSP => BitVec.ofNat 64 (2 ^ 40 + 8 * (seed % 1000))
+    | .RDI => BitVec.ofNat 64 (2 ^ 40 + 8 * (seed % 1000) - room)
+    | _ => BitVec.ofNat 64 (seed * 7919 + 13)
   if typeOf? e != some t then some s!"T3/C2: type_of disagrees ({src e})"
   else if o == .wrong then some s!"T2: wrong ({src e})"
   else match Codegen.compile e with
@@ -80,8 +84,10 @@ def check (e : expr) (t : ty) (seed : Nat) : Option String :=
     | .Ok (code, tc) =>
       if tc != ML.int.ofInt (typeCode t) then some s!"C2: type code ({src e})"
       else
-        let r := X86.run (regs .RSP) code (code.length + 1) (X86.start regs)
-        if r != expected o then some s!"C1: machine {repr r} ≠ {repr (expected o)} for {src e}" else none
+        let r := X86.run (stackOf regs) code (code.length + 1) (X86.start regs)
+        let small := (regs .RSP).toNat < (regs .RDI).toNat + 8 * constructs e
+        if r == expected o || (r == .failed 4 && small) then none
+        else some s!"C1: machine {repr r} ≠ {repr (expected o)} for {src e}"
 
 def main (args : List String) : IO Unit := do
   let n := (args.headD "300").toNat!

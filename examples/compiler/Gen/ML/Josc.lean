@@ -196,6 +196,7 @@ inductive reg where
   | RCX
   | RDX
   | RSP
+  | RDI
   deriving DecidableEq, Hashable, Repr, Inhabited
 
 /-- examples/compiler/ocaml/josc/src/x86.ml:7:1 -/
@@ -444,14 +445,40 @@ def div_zero_label : ML.int :=
   (1 : ML.int)
 
 /-- examples/compiler/ocaml/josc/src/codegen.ml:10:1 -/
+def oom_label : ML.int :=
+  (2 : ML.int)
+
+/-- examples/compiler/ocaml/josc/src/codegen.ml:11:1 -/
 def overflow_code : ML.int :=
   (1 : ML.int)
 
-/-- examples/compiler/ocaml/josc/src/codegen.ml:11:1 -/
+/-- examples/compiler/ocaml/josc/src/codegen.ml:12:1 -/
 def div_zero_code : ML.int :=
   (2 : ML.int)
 
 /-- examples/compiler/ocaml/josc/src/codegen.ml:13:1 -/
+def oom_code : ML.int :=
+  (4 : ML.int)
+
+/-- examples/compiler/ocaml/josc/src/codegen.ml:14:1 -/
+def first_label : ML.int :=
+  (3 : ML.int)
+
+/-- examples/compiler/ocaml/josc/src/codegen.ml:17:1 -/
+def depth (e : Syntax.expr) : ML.int :=
+  (match e with
+    | (Syntax.expr.Nat _) | (Syntax.expr.Bool _) | Syntax.expr.Unit | (Syntax.expr.Var _) =>
+      (0 : ML.int)
+    | (Syntax.expr.Binop Syntax.binop.And a b) | (Syntax.expr.Binop Syntax.binop.Or a b) =>
+      (ML.max (depth a) (depth b))
+    | (Syntax.expr.Binop _ a b) | (Syntax.expr.Let _ _ a b) =>
+      (ML.max (depth a) ((1 : ML.int) + (depth b)))
+    | (Syntax.expr.Not a) =>
+      (depth a)
+    | (Syntax.expr.If c a b) =>
+      (ML.max (depth c) (ML.max (depth a) (depth b))))
+
+/-- examples/compiler/ocaml/josc/src/codegen.ml:25:1 -/
 def slot (x : String) (names : List (Option String)) : Option ML.int :=
   (match names with
     | [] =>
@@ -466,14 +493,14 @@ def slot (x : String) (names : List (Option String)) : Option ML.int :=
           | none =>
             none)))
 
-/-- examples/compiler/ocaml/josc/src/codegen.ml:19:1 -/
+/-- examples/compiler/ocaml/josc/src/codegen.ml:31:1 -/
 def nat_const (n : ML.int) : List X86.instr :=
   (if (n < ((1073741824 : ML.int) * (1073741824 : ML.int))) then
     ((X86.instr.Mov (X86.operand.Reg X86.reg.RAX) (X86.operand.Imm (((2 : ML.int) * n) + (1 : ML.int)))) :: [])
   else
     ((X86.instr.Mov (X86.operand.Reg X86.reg.RAX) (X86.operand.Imm n)) :: ((X86.instr.Add (X86.operand.Reg X86.reg.RAX) (X86.operand.Reg X86.reg.RAX)) :: ((X86.instr.Add (X86.operand.Reg X86.reg.RAX) (X86.operand.Imm (1 : ML.int))) :: []))))
 
-/-- examples/compiler/ocaml/josc/src/codegen.ml:23:1 -/
+/-- examples/compiler/ocaml/josc/src/codegen.ml:35:1 -/
 def cond_of (op : Syntax.binop) : X86.cond :=
   (match op with
     | Syntax.binop.Lt =>
@@ -489,7 +516,7 @@ def cond_of (op : Syntax.binop) : X86.cond :=
     | _ =>
       X86.cond.NE)
 
-/-- examples/compiler/ocaml/josc/src/codegen.ml:27:1 -/
+/-- examples/compiler/ocaml/josc/src/codegen.ml:39:1 -/
 def operate (op : Syntax.binop) (next : ML.int) : ((List X86.instr) × ML.int) :=
   (match op with
     | Syntax.binop.Add =>
@@ -508,7 +535,7 @@ def operate (op : Syntax.binop) (next : ML.int) : ((List X86.instr) × ML.int) :
     | _ =>
       (((X86.instr.Cmp (X86.operand.Reg X86.reg.RAX) (X86.operand.Reg X86.reg.RCX)) :: ((X86.instr.Jcc (cond_of op) next) :: ((X86.instr.Mov (X86.operand.Reg X86.reg.RAX) (X86.operand.Imm (1 : ML.int))) :: ((X86.instr.Jmp (next + (1 : ML.int))) :: ((X86.instr.Label next) :: ((X86.instr.Mov (X86.operand.Reg X86.reg.RAX) (X86.operand.Imm (3 : ML.int))) :: ((X86.instr.Label (next + (1 : ML.int))) :: []))))))), (next + (2 : ML.int))))
 
-/-- examples/compiler/ocaml/josc/src/codegen.ml:44:1 -/
+/-- examples/compiler/ocaml/josc/src/codegen.ml:56:1 -/
 def gen (names : List (Option String)) (next : ML.int) (e : Syntax.expr) : ML.result ((List X86.instr) × ML.int) String :=
   (match e with
     | (Syntax.expr.Nat n) =>
@@ -585,15 +612,15 @@ def gen (names : List (Option String)) (next : ML.int) (e : Syntax.expr) : ML.re
                  | (ML.result.Ok (cb, n3)) =>
                    (ML.result.Ok ((cc ++ (((X86.instr.Cmp (X86.operand.Reg X86.reg.RAX) (X86.operand.Imm (3 : ML.int))) :: ((X86.instr.Jcc X86.cond.NE l_else) :: [])) ++ (ca ++ (((X86.instr.Jmp l_end) :: ((X86.instr.Label l_else) :: [])) ++ (cb ++ ((X86.instr.Label l_end) :: [])))))), n3)))))))
 
-/-- examples/compiler/ocaml/josc/src/codegen.ml:98:1 -/
+/-- examples/compiler/ocaml/josc/src/codegen.ml:111:1 -/
 def program (e : Syntax.expr) : ML.result (List X86.instr) String :=
-  (match (gen [] (2 : ML.int) e) with
+  (match (gen [] first_label e) with
     | (ML.result.Error m) =>
       (ML.result.Error m)
     | (ML.result.Ok (code, _)) =>
-      (ML.result.Ok (code ++ (X86.instr.Ret :: ((X86.instr.Label overflow_label) :: ((X86.instr.Fail overflow_code) :: ((X86.instr.Label div_zero_label) :: ((X86.instr.Fail div_zero_code) :: []))))))))
+      (ML.result.Ok (((X86.instr.Mov (X86.operand.Reg X86.reg.RCX) (X86.operand.Reg X86.reg.RSP)) :: ((X86.instr.Sub (X86.operand.Reg X86.reg.RCX) (X86.operand.Imm ((8 : ML.int) * (depth e)))) :: ((X86.instr.Jcc X86.cond.B oom_label) :: ((X86.instr.Cmp (X86.operand.Reg X86.reg.RCX) (X86.operand.Reg X86.reg.RDI)) :: ((X86.instr.Jcc X86.cond.B oom_label) :: []))))) ++ (code ++ (X86.instr.Ret :: ((X86.instr.Label overflow_label) :: ((X86.instr.Fail overflow_code) :: ((X86.instr.Label div_zero_label) :: ((X86.instr.Fail div_zero_code) :: ((X86.instr.Label oom_label) :: ((X86.instr.Fail oom_code) :: [])))))))))))
 
-/-- examples/compiler/ocaml/josc/src/codegen.ml:105:1 -/
+/-- examples/compiler/ocaml/josc/src/codegen.ml:123:1 -/
 def type_code (t : Syntax.ty) : ML.int :=
   (match t with
     | Syntax.ty.TNat =>
@@ -603,7 +630,7 @@ def type_code (t : Syntax.ty) : ML.int :=
     | Syntax.ty.TUnit =>
       (2 : ML.int))
 
-/-- examples/compiler/ocaml/josc/src/codegen.ml:108:1 -/
+/-- examples/compiler/ocaml/josc/src/codegen.ml:126:1 -/
 def compile (e : Syntax.expr) : ML.result ((List X86.instr) × ML.int) String :=
   (match (Typecheck.type_of [] e) with
     | (ML.result.Error m) =>
@@ -631,7 +658,9 @@ def reg_name (r : X86.reg) : String :=
     | X86.reg.RDX =>
       "rdx"
     | X86.reg.RSP =>
-      "rsp")
+      "rsp"
+    | X86.reg.RDI =>
+      "rdi")
 
 /-- examples/compiler/ocaml/josc/src/asm.ml:7:1 -/
 def operand (o : X86.operand) : String :=

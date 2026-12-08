@@ -2,7 +2,7 @@
      IDs are stable: a requirement keeps its ID while its source quote still matches. -->
 # Requirements: compiler
 source: design/compiler.md
-source-hash: 71f7fc840c3028f6
+source-hash: cf821e4376edae74
 
 ## L1
 - kind: definition
@@ -126,15 +126,21 @@ source-hash: 71f7fc840c3028f6
 ## A1
 - kind: assumption
 - source: "the compiled code never crashes, reads or writes outside the stack and the heap"
-- statement: Spec.Compiler.Room: the stack below the starting stack pointer has 8 bytes per construct of the program (it never needs more), so addresses do not wrap around 0.
-- lean: Spec.Compiler.Room
-- status: formalized
-- on-violation: unspecified: the real stack is 8 MB, so a program nested more than about a million constructs deep may crash (gap G34)
+- statement: (replaced by the stack check: the owner chose out of memory over an assumption, 2026-12-07)
+- lean: —
+- status: deleted
+
+## S1
+- kind: behavior
+- source: "Before the stack grows past what was checked, the compiled code compares the stack pointer with the limit and stops with `out of memory` when the stack would not have room"
+- statement: Part of C1: running out of stack ends in out of memory (code 4), and only when the stack between the limit and the stack pointer is smaller than 8 bytes per construct.
+- lean: Spec.Compiler.C1
+- status: informative
 
 ## C1
 - kind: behavior
 - source: "**The compiled program does what the program means.**"
-- statement: Milestone 1: when e compiles, running its code on the x86-64 model from any registers, with room on the stack (A1), ends with e's value encoded in rax, or calls the error routine with the runtime error's code (1 overflow, 2 division by zero), within as many steps as it has instructions; never stuck.
+- statement: Milestone 1: when e compiles, running its code on the x86-64 model from any registers ends with e's value encoded in rax, or calls the error routine with the runtime error's code (1 overflow, 2 division by zero), or, only when the stack (from the limit in rdi to the stack pointer) has less than 8 bytes per construct, with code 4 (out of memory); within as many steps as it has instructions; never stuck (memory outside [limit, base) is never used).
 - lean: Spec.Compiler.C1
 - status: formalized
 
@@ -147,8 +153,8 @@ source-hash: 71f7fc840c3028f6
 
 ## C1c
 - kind: behavior
-- source: "except that it may stop early with `out of memory` when the heap is exhausted"
-- statement: Milestone 3 (heap).
+- source: "except that it may stop early with `out of memory` when the heap or the stack is exhausted, and only then."
+- statement: The heap part: milestone 3. The stack part is in C1.
 - lean: —
 - status: deferred
 

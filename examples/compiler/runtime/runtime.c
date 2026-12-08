@@ -4,7 +4,14 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-extern uint64_t jos_main(void) __asm__("_jos_main");
+#include <pthread.h>
+
+/* the compiled program: its argument is the stack limit (it stops with out of memory rather than
+   let its stack grow below it) */
+extern uint64_t jos_main(uint64_t stack_limit) __asm__("_jos_main");
+
+/* room kept below the limit for the runtime's own calls (printing an error) */
+#define MARGIN (256 * 1024)
 extern const int64_t jos_result_type __asm__("_jos_result_type");
 
 /* called by compiled code on a runtime error; never returns */
@@ -17,7 +24,10 @@ void jos_error(int64_t code) {
 }
 
 int main(void) {
-  uint64_t v = jos_main();
+  pthread_t self = pthread_self();
+  uint64_t top = (uint64_t)pthread_get_stackaddr_np(self); /* the stack grows down from here */
+  uint64_t size = (uint64_t)pthread_get_stacksize_np(self);
+  uint64_t v = jos_main(top - size + MARGIN);
   switch (jos_result_type) {
   case 0: printf("%llu\n", (unsigned long long)(v >> 1)); break; /* a natural n is 2n+1 */
   case 1: printf("%s\n", v == 3 ? "true" : "false"); break;

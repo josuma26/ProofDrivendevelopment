@@ -1,14 +1,26 @@
 (* Code generation (design/compiler.md, "The compiled program"), milestone 1.
    Every value is computed into rax. Variables and pending operands live on the stack: [names]
    gives the stack slots from the top (Some x for variable x, None for an operand), slot i is the
-   word at [rsp + 8i]. Labels are numbers: 0 and 1 are the error stubs, the rest are fresh. *)
+   word at [rsp + 8i]. Labels are numbers: 0, 1, 2 are the error stubs, the rest are fresh. *)
 open Syntax
 open X86
 
 let overflow_label = 0
 let div_zero_label = 1
+let oom_label = 2
 let overflow_code = 1
 let div_zero_code = 2
+let oom_code = 4
+let first_label = 3
+
+(* the most stack slots e's code uses at once (each slot is 8 bytes) *)
+let rec depth (e : expr) : int =
+  match e with
+  | Nat _ | Bool _ | Unit | Var _ -> 0
+  | Binop (And, a, b) | Binop (Or, a, b) -> max (depth a) (depth b)
+  | Binop (_, a, b) | Let (_, _, a, b) -> max (depth a) (1 + depth b)
+  | Not a -> depth a
+  | If (c, a, b) -> max (depth c) (max (depth a) (depth b))
 
 let rec slot (x : string) (names : string option list) : int option =
   match names with
@@ -94,12 +106,18 @@ let rec gen (names : string option list) (next : int) (e : expr) : (instr list *
                       @ [ Label l_end ],
                       n3 ))))
 
-(* the whole program: its code, returning its value in rax, then the error stubs *)
+(* the whole program: the stack check (rsp - 8 * depth must not wrap around and must stay at or
+   above the limit in rdi), the code returning its value in rax, then the error stubs *)
 let program (e : expr) : (instr list, string) result =
-  match gen [] 2 e with
+  match gen [] first_label e with
   | Error m -> Error m
   | Ok (code, _) ->
-      Ok (code @ [ Ret; Label overflow_label; Fail overflow_code; Label div_zero_label; Fail div_zero_code ])
+      Ok
+        ([ Mov (Reg RCX, Reg RSP); Sub (Reg RCX, Imm (8 * depth e)); Jcc (B, oom_label); Cmp (Reg RCX, Reg RDI);
+           Jcc (B, oom_label) ]
+        @ code
+        @ [ Ret; Label overflow_label; Fail overflow_code; Label div_zero_label; Fail div_zero_code;
+            Label oom_label; Fail oom_code ])
 
 (* the result type's code for the runtime: 0 Nat, 1 Bool, 2 Unit *)
 let type_code (t : ty) : int = match t with TNat -> 0 | TBool -> 1 | TUnit -> 2

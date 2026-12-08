@@ -2,7 +2,7 @@
    is a model in Lean (Spec/Compiler.lean); Asm prints them as NASM text.
    Values are tagged words: a natural n is 2n+1, false/true are 1/3, () is 1. *)
 
-type reg = RAX | RCX | RDX | RSP
+type reg = RAX | RCX | RDX | RSP | RDI   (* rdi: the stack limit at the program's entry *)
 
 type operand =
   | Reg of reg

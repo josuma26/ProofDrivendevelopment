@@ -194,7 +194,8 @@ compiled code on the machine model:
   one;
 - runs forever when the program runs forever;
 
-except that it may stop early with `out of memory` when the heap is exhausted. Nothing else can
+except that it may stop early with `out of memory` when the heap or the stack is exhausted, and
+only then. Nothing else can
 happen: the compiled code never crashes, reads or writes outside the stack and the heap, or jumps
 outside its own code.
 
@@ -231,6 +232,13 @@ status 0; on a runtime error it prints the error's name and exits with status 1 
 number, function), followed by that many fields; every field is a value, except a function's
 first field, which is the address of its code. A function is a block holding its code and the
 values of the variables it uses (its closure).
+
+**The stack is checked.** The runtime tells the compiled code how far its stack may grow (the
+stack limit, as the argument of the program's entry). Before the stack grows past what was
+checked, the compiled code compares the stack pointer with the limit and stops with `out of
+memory` when the stack would not have room: once at the start of the program, for the deepest
+the program's stack can get (milestone 1, where it is known in advance), and at the entry of
+every function from milestone 2. The runtime keeps a margin below the limit for its own calls.
 
 **Allocation** takes the next free words of the heap (a pointer bumped by the compiled code).
 When the heap is full, the compiled code calls the runtime, which for now stops with `out of

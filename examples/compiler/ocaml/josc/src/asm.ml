@@ -2,7 +2,7 @@
    checked by assembling and running test programs. *)
 open X86
 
-let reg_name (r : reg) : string = match r with RAX -> "rax" | RCX -> "rcx" | RDX -> "rdx" | RSP -> "rsp"
+let reg_name (r : reg) : string = match r with RAX -> "rax" | RCX -> "rcx" | RDX -> "rdx" | RSP -> "rsp" | RDI -> "rdi"
 
 let operand (o : operand) : string =
   match o with
