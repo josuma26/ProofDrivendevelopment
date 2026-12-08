@@ -37,3 +37,11 @@ The model only lets memory between the limit and the starting stack pointer be u
 program prints its value with an 8 MB or 600 KB stack and stops with out of memory (exit 4) with
 400 KB. Found: codegen is quadratic in nesting depth (`@` on the inner code): 32 s for that
 program. To fix with an accumulator once the proofs are in place.
+
+## Phase 2: milestone 1 proofs, part 1 (2026-12-07, ~1 hour)
+`Proofs/Compiler.lean` (~360 lines): T3 (the extracted checker is exactly the typing rules,
+both directions), T2 (type soundness by induction on the typing derivation), C2 and C3 (compiles
+exactly when well typed; code generation only fails on an unscoped variable). Axioms: propext,
+Classical.choice, Quot.sound only. Problems: the checker's tuple matches with or-patterns gave
+`split` unusable cases (fixed by casing on each sub-result); `unfold` rewrites both sides of an
+equation (use the equation lemma `slot.eq_2`). Next: C1 (code generation against the x86 model).
