@@ -467,4 +467,648 @@ theorem op_cmp {m : Machine} {Q : Nat} {va vb : Val} {r : Bool} {nx : ML.int} {o
     · intro a _; simp [m1]
     · simp [Bnd]
 
+/-! ## Stack frames -/
+
+/-- Variable `x`'s slot, as a natural number. -/
+def slotN (x : String) : List (Option String) → Option Nat
+  | [] => none
+  | n :: rest => if n = some x then some 0 else (slotN x rest).map (· + 1)
+
+theorem slotN_lt {x : String} : ∀ {names : List (Option String)} {j : Nat}, slotN x names = some j → j < names.length
+  | [], _, h => by simp [slotN] at h
+  | n :: rest, j, h => by
+    simp only [slotN] at h
+    split_ifs at h with e
+    · cases h; simp
+    · cases hs : slotN x rest with
+      | none => simp [hs] at h
+      | some k => simp [hs] at h; subst h; have := slotN_lt hs; simp; omega
+
+theorem slot_rel {x : String} : ∀ {names : List (Option String)} {i : ML.int}, names.length < 2 ^ 61 →
+    Codegen.slot x names = some i → ∃ j, slotN x names = some j ∧ i.toInt = j
+  | [], _, _, h => by simp [Codegen.slot] at h
+  | n :: rest, i, hl, h => by
+    rw [Codegen.slot.eq_2] at h
+    simp only [slotN]
+    by_cases e : n = some x
+    · subst e; simp at h; subst h; exact ⟨0, by simp, by decide⟩
+    · have e' : (n == some x) = false := by simpa using e
+      simp only [e', Bool.false_eq_true, ↓reduceIte] at h
+      rw [if_neg e]
+      cases hs : Codegen.slot x rest with
+      | none => simp [hs] at h
+      | some k =>
+        simp [hs] at h; subst h
+        obtain ⟨j, hj, hk⟩ := slot_rel (by simp at hl; omega) hs
+        have := slotN_lt hj
+        refine ⟨j + 1, by simp [hj], ?_⟩
+        rw [ML.int.toInt_add_one _ (by rw [hk]; simp at hl; omega), hk]; push_cast; rfl
+
+theorem slotN_none (x : String) (names : List (Option String)) :
+    slotN x (none :: names) = (slotN x names).map (· + 1) := by simp [slotN]
+
+theorem slotN_some (x y : String) (names : List (Option String)) :
+    slotN y (some x :: names) = if x = y then some 0 else (slotN y names).map (· + 1) := by simp [slotN]
+
+/-- The stack holds `names`' slots from `sp` up: each variable's slot holds its value's word. -/
+structure Frame (st : Stack) (env : List (String × Val)) (names : List (Option String)) (sp : Nat) (m : Machine) :
+    Prop where
+  rsp : m.regs .RSP = BitVec.ofNat 64 sp
+  top : sp + 8 * names.length ≤ st.base.toNat
+  lo : st.lo.toNat ≤ sp
+  vars : ∀ x j, slotN x names = some j → ∃ v, env.lookup x = some v ∧
+    m.mem (BitVec.ofNat 64 (sp + 8 * j)) = some (encode v)
+
+theorem base_lt (st : Stack) : st.base.toNat < 2 ^ 64 := BitVec.isLt _
+
+/-- A frame survives code that leaves the stack pointer and the memory from `sp` up as they were. -/
+theorem Frame.keep {env names sp} {m m' : Machine} (hf : Frame st env names sp m)
+    (hrsp : m'.regs .RSP = m.regs .RSP) (hmem : ∀ a : BitVec 64, sp ≤ a.toNat → m'.mem a = m.mem a) :
+    Frame st env names sp m' := by
+  refine ⟨hrsp.trans hf.rsp, hf.top, hf.lo, fun x j hj => ?_⟩
+  obtain ⟨v, hv, hm⟩ := hf.vars x j hj
+  have := slotN_lt hj; have := hf.top; have := base_lt st
+  refine ⟨v, hv, ?_⟩
+  rw [hmem _ (by rw [toNat_ofNat_lt (by omega)]; omega)]; exact hm
+
+/-- `push rax`, on a frame with room below it. -/
+theorem step_push_frame {env names sp} {m : Machine} (hc : code[m.pc]? = some (.Push .RAX))
+    (hf : Frame st env names sp m) (hroom : st.lo.toNat + 8 ≤ sp) :
+    ∃ m', X86.step st code m = .inl m' ∧ m'.pc = m.pc + 1 ∧ m'.regs .RSP = BitVec.ofNat 64 (sp - 8) ∧
+      m'.regs .RAX = m.regs .RAX ∧ m'.mem (BitVec.ofNat 64 (sp - 8)) = some (m.regs .RAX) ∧
+      (∀ a : BitVec 64, a ≠ BitVec.ofNat 64 (sp - 8) → m'.mem a = m.mem a) := by
+  have := hf.top; have := base_lt st
+  have hsp : m.regs .RSP - 8 = BitVec.ofNat 64 (sp - 8) := by
+    rw [hf.rsp, show (8 : BitVec 64) = BitVec.ofNat 64 8 from rfl, ofNat_sub _ _ (by omega) (by omega)]
+  have hcond : st.lo ≤ m.regs .RSP - 8 ∧ m.regs .RSP - 8 < st.base := by
+    rw [hsp, bv_le, bv_lt, toNat_ofNat_lt (by omega)]; omega
+  refine ⟨_, step_push hc hcond, rfl, ?_, ?_, ?_, ?_⟩
+  · show m.regs .RSP - 8 = _; exact hsp
+  · simp
+  · show (if BitVec.ofNat 64 (sp - 8) = m.regs .RSP - 8 then some (m.regs .RAX) else _) = _
+    rw [hsp, if_pos rfl]
+  · intro a ha
+    show (if a = m.regs .RSP - 8 then some (m.regs .RAX) else m.mem a) = _
+    rw [hsp, if_neg ha]
+
+theorem frame_push_none {env names sp} {m m' : Machine} (hf : Frame st env names sp m) (hroom : st.lo.toNat + 8 ≤ sp)
+    (hrsp : m'.regs .RSP = BitVec.ofNat 64 (sp - 8))
+    (hmem : ∀ a : BitVec 64, a ≠ BitVec.ofNat 64 (sp - 8) → m'.mem a = m.mem a) :
+    Frame st env (none :: names) (sp - 8) m' := by
+  have := hf.top; have := base_lt st
+  refine ⟨hrsp, by simp; omega, by omega, fun x j hj => ?_⟩
+  rw [slotN_none] at hj
+  cases hk : slotN x names with
+  | none => simp [hk] at hj
+  | some k =>
+    simp [hk] at hj; subst hj
+    obtain ⟨v, hv, hm⟩ := hf.vars x k hk
+    have := slotN_lt hk
+    refine ⟨v, hv, ?_⟩
+    rw [show sp - 8 + 8 * (k + 1) = sp + 8 * k by omega, hmem _ ?_]; exact hm
+    rw [Ne, ofNat_inj (by omega) (by omega)]; omega
+
+theorem frame_push_some {env names sp} {m m' : Machine} {x : String} {v : Val}
+    (hf : Frame st env names sp m) (hroom : st.lo.toNat + 8 ≤ sp)
+    (hrsp : m'.regs .RSP = BitVec.ofNat 64 (sp - 8)) (htop : m'.mem (BitVec.ofNat 64 (sp - 8)) = some (encode v))
+    (hmem : ∀ a : BitVec 64, a ≠ BitVec.ofNat 64 (sp - 8) → m'.mem a = m.mem a) :
+    Frame st ((x, v) :: env) (some x :: names) (sp - 8) m' := by
+  have := hf.top; have := base_lt st
+  refine ⟨hrsp, by simp; omega, by omega, fun y j hj => ?_⟩
+  rw [slotN_some] at hj
+  by_cases e : x = y
+  · subst e; simp at hj; subst hj; exact ⟨v, by simp [List.lookup], by simpa using htop⟩
+  · rw [if_neg e] at hj
+    cases hk : slotN y names with
+    | none => simp [hk] at hj
+    | some k =>
+      simp [hk] at hj; subst hj
+      obtain ⟨w, hw, hm⟩ := hf.vars y k hk
+      have := slotN_lt hk
+      have e' : (y == x) = false := by simpa using Ne.symm e
+      refine ⟨w, by simp [List.lookup, e', hw], ?_⟩
+      rw [show sp - 8 + 8 * (k + 1) = sp + 8 * k by omega, hmem _ ?_]; exact hm
+      rw [Ne, ofNat_inj (by omega) (by omega)]; omega
+
+/-! ## Composing results -/
+
+/-- The stack slots `e`'s code uses at once (as `Codegen.depth`, on naturals). -/
+def dep : expr → Nat
+  | .Nat _ | .Bool _ | .Unit | .Var _ => 0
+  | .Binop .And a b | .Binop .Or a b => max (dep a) (dep b)
+  | .Binop _ a b => max (dep a) (1 + dep b)
+  | .Let _ _ a b => max (dep a) (1 + dep b)
+  | .Not a => dep a
+  | .If c a b => max (dep c) (max (dep a) (dep b))
+
+theorem dep_strict {op : binop} (a b : expr) (hop : op ≠ .And ∧ op ≠ .Or) :
+    dep (.Binop op a b) = max (dep a) (1 + dep b) := by
+  cases op <;> first | rfl | (exfalso; simp_all)
+
+/-- A result reached after `k` more steps at the start. -/
+theorem Res.prefix {m m5 : Machine} {k P Q sp : Nat} {c co : List instr} {o : Outcome}
+    (hs : Steps st code k m m5) (r : Res st code m5 Q co sp o) (hQ : Q + co.length = P + c.length)
+    (hk : k + co.length ≤ c.length) (hrsp : m5.regs .RSP = m.regs .RSP)
+    (hmem : ∀ a : BitVec 64, sp ≤ a.toNat → m5.mem a = m.mem a) : Res st code m P c sp o := by
+  cases o with
+  | wrong => exact r.elim
+  | err e => exact (Ends.steps hs r).mono (by omega)
+  | val v =>
+    obtain ⟨n, m', hn, hst, hpc, hrax, hr, hm, hb⟩ := r
+    exact ⟨k + n, m', by omega, hs.trans hst, by rw [hpc, hQ], hrax, hr.trans hrsp,
+      fun a ha => (hm a ha).trans (hmem a ha), hb⟩
+
+/-- An error of a first part is an error of the whole. -/
+theorem Res.err_part {m : Machine} {P sp : Nat} {c ca : List instr} {e : RtErr}
+    (r : Res st code m P ca sp (.err e)) (h : ca.length ≤ c.length) : Res st code m P c sp (.err e) :=
+  Ends.mono r (by omega)
+
+/-- What the code of `e` (typed `t` under `Γ`) does, wherever it is placed. -/
+def GenOK (st : Stack) (code : List instr) (Γ : List (String × ty)) (e : expr) : Prop :=
+  ∀ env names next c n' P sp (m : Machine), Codegen.gen names next e = .Ok (c, n') →
+    Proofs.Compiler.EnvOk env Γ → EnvB env → Frame st env names sp m → m.pc = P → Sub code P c →
+    Lbl code P c → Stubs code → st.lo.toNat + 8 * dep e ≤ sp → names.length + constructs e < 2 ^ 28 →
+    Res st code m P c sp (eval env e)
+
+theorem good_val {t : ty} {o : Outcome} {v : Val} (g : Proofs.Compiler.Good t o) (h : o = .val v) : ValType v t := by
+  subst h; exact g
+
+theorem gen_strict_eq {op : binop} (hop : op ≠ .And ∧ op ≠ .Or) (names : List (Option String)) (next : ML.int)
+    (a b : expr) : Codegen.gen names next (.Binop op a b) = (match Codegen.gen names next a with
+      | .Error m => .Error m
+      | .Ok (ca, n1) => match Codegen.gen (none :: names) n1 b with
+        | .Error m => .Error m
+        | .Ok (cb, n2) => .Ok (ca ++ ([.Push .RAX] ++ (cb ++ ([.Mov (.Reg .RCX) (.Reg .RAX), .Pop .RAX] ++
+            (Codegen.operate op n2).1))), (Codegen.operate op n2).2)) := by
+  cases op <;> first | (exfalso; simp_all; done) | (simp only [Codegen.gen]; rfl)
+
+theorem strict {Γ : List (String × ty)} {a b : expr} {op : binop} {ta tb : ty} (hop : op ≠ .And ∧ op ≠ .Or)
+    (hta : HasType Γ a ta) (htb : HasType Γ b tb) (iha : GenOK st code Γ a) (ihb : GenOK st code Γ b)
+    (hopres : ∀ va vb, ValType va ta → ValType vb tb → ∀ (m : Machine) Q nx sp,
+      OpPre st code m Q (Codegen.operate op nx).1 va vb → Res st code m Q (Codegen.operate op nx).1 sp (applyOp op va vb)) :
+    GenOK st code Γ (.Binop op a b) := by
+  intro env names next c n' P sp m hg henv heb hf hpc hsub hlbl hst hroom hsize
+  rw [gen_strict_eq hop] at hg
+  cases ha : Codegen.gen names next a with
+  | Error _ => simp [ha] at hg
+  | Ok r1 =>
+  obtain ⟨ca, n1⟩ := r1
+  cases hb : Codegen.gen (none :: names) n1 b with
+  | Error _ => simp [ha, hb] at hg
+  | Ok r2 =>
+  obtain ⟨cb, n2⟩ := r2
+  simp only [ha, hb, ML.result.Ok.injEq, Prod.mk.injEq] at hg
+  obtain ⟨rfl, -⟩ := hg
+  set co := (Codegen.operate op n2).1
+  simp only [sub_append, sub_cons, sub_nil, List.length_cons, List.length_nil] at hsub
+  obtain ⟨hsa, ⟨cpush, -⟩, hsb, ⟨cmov, cpop, -⟩, hso⟩ := hsub
+  simp only [lbl_append, lbl_cons, lbl_nil, List.length_cons, List.length_nil] at hlbl
+  obtain ⟨hla, -, hlb, -, hlo⟩ := hlbl
+  rw [dep_strict a b hop] at hroom
+  simp only [constructs] at hsize
+  have ga := Proofs.Compiler.eval_good hta env henv
+  have gb := Proofs.Compiler.eval_good htb env henv
+  rw [Proofs.Compiler.eval_strict env op a b hop]
+  have ra := iha env names next ca n1 P sp m ha henv heb hf hpc hsa hla hst (by omega) (by omega)
+  have hlen : ∀ x y : Nat, x ≤ ca.length → y ≤ cb.length →
+      x + y + 3 + co.length ≤ (ca ++ ([instr.Push .RAX] ++ (cb ++ ([instr.Mov (.Reg .RCX) (.Reg .RAX), instr.Pop .RAX] ++
+        co)))).length := by
+    intro x y hx hy; simp only [List.length_append, List.length_cons, List.length_nil]; omega
+  cases hea : eval env a with
+  | wrong => rw [hea] at ra; exact ra.elim
+  | err e => rw [hea] at ra; exact ra.err_part (by simp only [List.length_append, List.length_cons, List.length_nil]; omega)
+  | val va =>
+  rw [hea] at ra
+  obtain ⟨n1s, m1, hn1, st1, pc1, rax1, rsp1, mem1, bnd1⟩ := ra
+  have hf1 := hf.keep rsp1 mem1
+  have hroom1 : st.lo.toNat + 8 ≤ sp := by omega
+  obtain ⟨m2, s2, pc2, rsp2, rax2, top2, mem2⟩ := step_push_frame (st := st) (by rw [pc1]; exact cpush) hf1 hroom1
+  have hf2 := frame_push_none hf1 hroom1 rsp2 mem2
+  have rb := ihb env (none :: names) n1 cb n2 (P + ca.length + 1) (sp - 8) m2 hb henv heb hf2 (by rw [pc2, pc1])
+    hsb hlb hst (by omega) (by simp; omega)
+  have hbase := hf.top; have := base_lt st
+  cases heb' : eval env b with
+  | wrong => rw [heb'] at rb; exact rb.elim
+  | err e =>
+    rw [heb'] at rb
+    exact (Ends.steps (st1.trans (Steps.one s2)) rb).mono (by
+      simp only [List.length_append, List.length_cons, List.length_nil]; omega)
+  | val vb =>
+  rw [heb'] at rb
+  obtain ⟨n2s, m3, hn2, st3, pc3, rax3, rsp3, mem3, bnd3⟩ := rb
+  have s4 := step_mov_reg (st := st) (m := m3) (by rw [pc3]; simpa using cmov) (read_reg .RAX)
+  set m4 := X86.next (setReg m3 .RCX (m3.regs .RAX))
+  have rsp4 : m4.regs .RSP = BitVec.ofNat 64 (sp - 8) := by simp [m4, rsp3, rsp2]
+  have hin : inStack st m4 (m4.regs .RSP) = true := by
+    simp only [inStack, rsp4, Bool.and_eq_true, decide_eq_true_eq, bv_le, bv_lt, toNat_ofNat_lt (show sp - 8 < 2 ^ 64 by omega)]
+    refine ⟨⟨by have := hf.lo; omega, le_refl _⟩, by omega⟩
+  have hv4 : m4.mem (m4.regs .RSP) = some (encode va) := by
+    rw [rsp4]; simp only [m4, next_mem, setReg_mem]
+    rw [mem3 _ (by rw [toNat_ofNat_lt (by omega)]), top2, rax1]
+  have s5 := step_pop (st := st) (m := m4) (by simp [m4, pc3]; simpa using cpop) hin hv4
+  set m5 := X86.next (setReg (setReg m4 .RSP (m4.regs .RSP + 8)) .RAX (encode va))
+  have rsp5 : m5.regs .RSP = m.regs .RSP := by
+    simp only [m5, next_regs, ne_eq, reduceCtorEq, not_false_eq_true, setReg_other, setReg_same, rsp4, hf.rsp]
+    rw [show (8 : BitVec 64) = BitVec.ofNat 64 8 from rfl, ofNat_add]; congr 1; omega
+  have mem5 : ∀ x : BitVec 64, sp ≤ x.toNat → m5.mem x = m.mem x := by
+    intro x hx
+    simp only [m5, m4, next_mem, setReg_mem]
+    rw [mem3 _ (by omega), mem2 _ ?_, mem1 _ hx]
+    intro e; subst e; rw [toNat_ofNat_lt (by omega)] at hx; omega
+  have pre : OpPre st code m5 (P + ca.length + 1 + cb.length + 1 + 1) co va vb := by
+    refine ⟨?_, hso, ?_, hst, by simp [m5], ?_, bnd1, bnd3⟩
+    · simp only [m5, m4, next_pc, setReg_pc, pc3]
+    · simpa [Nat.add_assoc] using hlo
+    · simp [m5, m4, rax3]
+  have ro : Res st code m5 _ co sp _ := hopres va vb (good_val ga hea) (good_val gb heb') m5 _ n2 sp pre
+  exact Res.prefix (st1.trans ((Steps.one s2).trans (st3.trans ((Steps.one s4).trans (Steps.one s5))))) ro
+    (by simp only [List.length_append, List.length_cons, List.length_nil]; omega) (by have := hlen n1s n2s hn1 hn2; omega) rsp5 mem5
+
+/-- A result followed by `k` steps that only move the program counter (to the end of `c`). -/
+theorem Res.suffix {m : Machine} {Q sp k : Nat} {cb c : List instr} {o : Outcome}
+    (r : Res st code m Q cb sp o) (hlen : cb.length + k ≤ c.length)
+    (hnext : ∀ m' : Machine, m'.pc = Q + cb.length → ∃ m'', Steps st code k m' m'' ∧ m''.pc = Q + c.length ∧
+      m''.regs .RAX = m'.regs .RAX ∧ m''.regs .RSP = m'.regs .RSP ∧ m''.mem = m'.mem) :
+    Res st code m Q c sp o := by
+  cases o with
+  | wrong => exact r.elim
+  | err e => exact Ends.mono r (by omega)
+  | val v =>
+    obtain ⟨n, m', hn, hst, hpc, hrax, hr, hm, hb⟩ := r
+    obtain ⟨m'', hs2, hpc2, hrax2, hrsp2, hmem2⟩ := hnext m' hpc
+    exact ⟨n + k, m'', by omega, hst.trans hs2, hpc2, hrax2.trans hrax, hrsp2.trans hr,
+      fun a ha => by rw [hmem2]; exact hm a ha, hb⟩
+
+/-- One instruction that does nothing but move on (a label). -/
+theorem label_next {m : Machine} {l : ML.int} (hc : code[m.pc]? = some (.Label l)) :
+    ∃ m'', Steps st code 1 m m'' ∧ m''.pc = m.pc + 1 ∧ m''.regs .RAX = m.regs .RAX ∧
+      m''.regs .RSP = m.regs .RSP ∧ m''.mem = m.mem :=
+  ⟨_, .one (step_label hc), rfl, rfl, rfl, rfl⟩
+
+theorem read_mem {m : Machine} {r : reg} {off : ML.int} (h : inStack st m (m.regs r + imm off) = true) :
+    read st m (.Mem r off) = m.mem (m.regs r + imm off) := by
+  show (if inStack st m (m.regs r + imm off) then m.mem (m.regs r + imm off) else none) = _
+  rw [if_pos h]
+
+/-- A one-instruction piece of code: `mov rax, …` giving the value `v`. -/
+theorem res_mov {m : Machine} {P sp : Nat} {s : operand} {v : Val} (hpc : m.pc = P)
+    (hsub : Sub code P [.Mov (.Reg .RAX) s]) (hr : read st m s = some (encode v)) (hb : Bnd v) :
+    Res st code m P [.Mov (.Reg .RAX) s] sp (.val v) := by
+  simp only [sub_cons, sub_nil] at hsub
+  have s1 := step_mov_reg (st := st) (m := m) (by rw [hpc]; exact hsub.1) hr
+  exact ⟨1, _, le_refl _, .one s1, by simp [hpc], by simp, by simp, fun a _ => by simp, hb⟩
+
+theorem big_lit : ((1073741824 : ML.int) * 1073741824).toInt = 2 ^ 60 := by decide
+
+theorem gen_nat {Γ : List (String × ty)} {n : ML.int} (hn : 0 ≤ n.toInt) : GenOK st code Γ (.Nat n) := by
+  intro env names next c n' P sp m hg _ _ hf hpc hsub _ _ _ _
+  simp only [Codegen.gen, ML.result.Ok.injEq, Prod.mk.injEq] at hg
+  obtain ⟨rfl, -⟩ := hg
+  have hk := ML.int.toInt_lt n
+  obtain ⟨k, hk'⟩ : ∃ k : Nat, n.toInt = k := ⟨n.toInt.toNat, by omega⟩
+  have heval : eval env (.Nat n) = .val (.nat k) := by simp [eval, hn, hk']
+  rw [heval]
+  have hb : Bnd (.nat k) := by simp only [Bnd, maxNat_eq]; omega
+  unfold Codegen.nat_const at hsub ⊢
+  by_cases hsmall : n < (1073741824 : ML.int) * 1073741824
+  · rw [if_pos hsmall] at hsub ⊢
+    rw [ML.int.lt_def, big_lit, hk'] at hsmall
+    refine res_mov hpc hsub ?_ hb
+    rw [read_imm, encode_nat]; congr 1
+    apply imm_nat
+    have hm : ((2 : ML.int) * n).toInt = 2 * k := by
+      rw [Proofs.Compiler.toInt_mul _ _ (by rw [Proofs.Compiler.toInt_lit 2 (by norm_num), hk']; omega),
+        Proofs.Compiler.toInt_lit 2 (by norm_num), hk']; rfl
+    rw [Proofs.Compiler.toInt_add _ _ (by rw [hm, Proofs.Compiler.one_toInt]; omega), hm,
+      Proofs.Compiler.one_toInt]; push_cast; rfl
+  · rw [if_neg hsmall] at hsub ⊢
+    simp only [sub_cons, sub_nil] at hsub
+    obtain ⟨c0, c1, c2, -⟩ := hsub
+    rw [← hpc] at c0
+    have s1 := step_mov_reg (st := st) c0 (read_imm n)
+    have c1' : code[(X86.next (setReg m .RAX (imm n))).pc]? = some (.Add (.Reg .RAX) (.Reg .RAX)) := by
+      simpa [hpc] using c1
+    have s2 := step_add (st := st) c1' (read_reg .RAX)
+    have c2' : code[(X86.next (setReg { X86.next (setReg m .RAX (imm n)) with
+        flags := addFlags ((X86.next (setReg m .RAX (imm n))).regs .RAX) ((X86.next (setReg m .RAX (imm n))).regs .RAX) }
+        .RAX ((X86.next (setReg m .RAX (imm n))).regs .RAX + (X86.next (setReg m .RAX (imm n))).regs .RAX))).pc]? =
+        some (.Add (.Reg .RAX) (.Imm 1)) := by simpa [hpc] using c2
+    have s3 := step_add (st := st) c2' (read_imm 1)
+    have hi : imm n = BitVec.ofNat 64 k := imm_nat _ _ hk'
+    refine ⟨3, _, le_refl _, .step s1 (.step s2 (.one s3)), by simp [hpc], ?_, by simp, fun a _ => by simp, hb⟩
+    simp only [next_regs, setReg_same, hi, imm_lit 1 (by norm_num), ofNat_add, encode_nat]; congr 1; omega
+
+theorem gen_bool {Γ : List (String × ty)} {b : Bool} : GenOK st code Γ (.Bool b) := by
+  intro env names next c n' P sp m hg _ _ _ hpc hsub _ _ _ _
+  simp only [Codegen.gen, ML.result.Ok.injEq, Prod.mk.injEq] at hg
+  obtain ⟨rfl, -⟩ := hg
+  refine res_mov hpc hsub ?_ (by simp [Bnd])
+  rw [read_imm]; cases b <;> decide
+
+theorem gen_unit {Γ : List (String × ty)} : GenOK st code Γ .Unit := by
+  intro env names next c n' P sp m hg _ _ _ hpc hsub _ _ _ _
+  simp only [Codegen.gen, ML.result.Ok.injEq, Prod.mk.injEq] at hg
+  obtain ⟨rfl, -⟩ := hg
+  exact res_mov hpc hsub (by rw [read_imm]; decide) (by simp [Bnd])
+
+theorem gen_var {Γ : List (String × ty)} {x : String} : GenOK st code Γ (.Var x) := by
+  intro env names next c n' P sp m hg _ heb hf hpc hsub _ _ _ hsize
+  simp only [Codegen.gen] at hg
+  cases hs : Codegen.slot x names with
+  | none => simp [hs] at hg
+  | some i =>
+  simp only [hs, ML.result.Ok.injEq, Prod.mk.injEq] at hg
+  obtain ⟨rfl, -⟩ := hg
+  simp only [constructs] at hsize
+  obtain ⟨j, hj, hij⟩ := slot_rel (by omega) hs
+  have hjl := slotN_lt hj
+  obtain ⟨v, hv, hmv⟩ := hf.vars x j hj
+  have := hf.top; have := base_lt st; have := hf.lo
+  have hoff : imm (8 * i) = BitVec.ofNat 64 (8 * j) := by
+    apply imm_nat
+    rw [Proofs.Compiler.toInt_mul _ _ (by rw [Proofs.Compiler.toInt_lit 8 (by norm_num), hij]; omega),
+      Proofs.Compiler.toInt_lit 8 (by norm_num), hij]; push_cast; rfl
+  have ha : m.regs .RSP + imm (8 * i) = BitVec.ofNat 64 (sp + 8 * j) := by rw [hf.rsp, hoff, ofNat_add]
+  have hin : inStack st m (m.regs .RSP + imm (8 * i)) = true := by
+    unfold inStack; rw [ha, hf.rsp]
+    simp only [Bool.and_eq_true, decide_eq_true_eq, bv_le, bv_lt,
+      toNat_ofNat_lt (show sp + 8 * j < 2 ^ 64 by omega), toNat_ofNat_lt (show sp < 2 ^ 64 by omega)]
+    omega
+  have heval : eval env (.Var x) = .val v := by simp [eval, hv]
+  rw [heval]
+  exact res_mov hpc hsub (by rw [read_mem hin, ha, hmv]) (heb x v hv)
+
+theorem gen_not {Γ : List (String × ty)} {a : expr} (hta : HasType Γ a .TBool) (iha : GenOK st code Γ a) :
+    GenOK st code Γ (.Not a) := by
+  intro env names next c n' P sp m hg henv heb hf hpc hsub hlbl hst hroom hsize
+  simp only [Codegen.gen] at hg
+  cases ha : Codegen.gen names next a with
+  | Error _ => simp [ha] at hg
+  | Ok r1 =>
+  obtain ⟨ca, n1⟩ := r1
+  simp only [ha, ML.result.Ok.injEq, Prod.mk.injEq] at hg
+  obtain ⟨rfl, -⟩ := hg
+  simp only [sub_append, sub_cons, sub_nil] at hsub
+  obtain ⟨hsa, cx, -⟩ := hsub
+  have ra := iha env names next ca n1 P sp m ha henv heb hf hpc hsa ((lbl_append.1 hlbl).1) hst
+    (by simp only [dep] at hroom; omega) (by simp only [constructs] at hsize; omega)
+  have ga := Proofs.Compiler.eval_good hta env henv
+  simp only [eval]
+  cases hea : eval env a with
+  | wrong => rw [hea] at ra; exact ra.elim
+  | err e => rw [hea] at ra; exact ra.err_part (by simp)
+  | val va =>
+  rw [hea] at ra
+  obtain ⟨b, rfl⟩ := Proofs.Compiler.valType_bool (good_val ga hea)
+  obtain ⟨n1s, m1, hn1, st1, pc1, rax1, rsp1, mem1, -⟩ := ra
+  have s2 := step_xor (st := st) (m := m1) (by rw [pc1]; exact cx) (read_imm 2)
+  refine ⟨n1s + 1, _, by simp; omega, st1.trans (.one s2), by simp [pc1]; omega, ?_, by simp [rsp1], fun a h => by
+    simp [mem1 a h], by simp [Bnd]⟩
+  simp only [next_regs, setReg_same, rax1, imm_lit 2 (by norm_num)]
+  cases b <;> decide
+
+/-! ### Short-circuit `and` / `or` -/
+
+/-- An outcome of type `Bool` is itself when matched as one. -/
+theorem bool_outcome {o : Outcome} (g : Proofs.Compiler.Good .TBool o) :
+    (match o with | .val (.bool c) => Outcome.val (.bool c) | .err e => .err e | _ => .wrong) = o := by
+  rcases Proofs.Compiler.good_cases g with ⟨v, rfl, hv⟩ | ⟨e, rfl⟩
+  · obtain ⟨c, rfl⟩ := Proofs.Compiler.valType_bool hv; rfl
+  · rfl
+
+/-- `and` / `or`: `sb` is the value that stops evaluation (false / true), `stop` its word. -/
+theorem logic_core {Γ : List (String × ty)} {a b e : expr} {sb : Bool} {stop : ML.int}
+    (hstop : imm stop = encode (.bool sb))
+    (hgen : ∀ names next, Codegen.gen names next e = (match Codegen.gen names (next + 1) a with
+      | .Error m => .Error m
+      | .Ok (ca, n1) => match Codegen.gen names n1 b with
+        | .Error m => .Error m
+        | .Ok (cb, n2) => .Ok (ca ++ ([.Cmp (.Reg .RAX) (.Imm stop), .Jcc .E next] ++ (cb ++ [.Label next])), n2)))
+    (heval : ∀ env, eval env e = match eval env a with
+      | .val (.bool x) => if x = sb then .val (.bool sb) else
+          (match eval env b with | .val (.bool c) => .val (.bool c) | .err e => .err e | _ => .wrong)
+      | .err e => .err e
+      | _ => .wrong)
+    (hdep : dep e = max (dep a) (dep b)) (hcons : constructs e = 1 + constructs a + constructs b)
+    (hta : HasType Γ a .TBool) (htb : HasType Γ b .TBool) (iha : GenOK st code Γ a) (ihb : GenOK st code Γ b) :
+    GenOK st code Γ e := by
+  intro env names next c n' P sp m hg henv heb hf hpc hsub hlbl hst hroom hsize
+  rw [hgen] at hg
+  cases ha : Codegen.gen names (next + 1) a with
+  | Error _ => simp [ha] at hg
+  | Ok r1 =>
+  obtain ⟨ca, n1⟩ := r1
+  cases hb : Codegen.gen names n1 b with
+  | Error _ => simp [ha, hb] at hg
+  | Ok r2 =>
+  obtain ⟨cb, n2⟩ := r2
+  simp only [ha, hb, ML.result.Ok.injEq, Prod.mk.injEq] at hg
+  obtain ⟨rfl, -⟩ := hg
+  simp only [sub_append, sub_cons, sub_nil, List.length_cons, List.length_nil] at hsub
+  obtain ⟨hsa, ⟨ccmp, cjcc, -⟩, hsb, clab, -⟩ := hsub
+  simp only [lbl_append, lbl_cons, lbl_nil, List.length_cons, List.length_nil, reduceCtorEq, false_implies,
+    implies_true, true_and, instr.Label.injEq, forall_eq', and_true] at hlbl
+  obtain ⟨hla, hlb, llab⟩ := hlbl
+  rw [hdep] at hroom; rw [hcons] at hsize
+  have ga := Proofs.Compiler.eval_good hta env henv
+  have gb := Proofs.Compiler.eval_good htb env henv
+  rw [heval]
+  have ra := iha env names (next + 1) ca n1 P sp m ha henv heb hf hpc hsa hla hst (by omega) (by omega)
+  cases hea : eval env a with
+  | wrong => rw [hea] at ra; exact ra.elim
+  | err e => rw [hea] at ra; exact ra.err_part (by simp only [List.length_append, List.length_cons, List.length_nil]; omega)
+  | val va =>
+  rw [hea] at ra
+  obtain ⟨x, rfl⟩ := Proofs.Compiler.valType_bool (good_val ga hea)
+  obtain ⟨n1s, m1, hn1, st1, pc1, rax1, rsp1, mem1, -⟩ := ra
+  have s2 := step_cmp (st := st) (m := m1) (by rw [pc1]; exact ccmp) (read_imm stop)
+  set m2 := X86.next { m1 with flags := subFlags (m1.regs .RAX) (imm stop) }
+  have f2 : holds m2.flags .E = some (decide (x = sb)) := by
+    simp only [m2, next_flags, holds, subFlags, rax1, hstop, sub_beq_zero]
+    cases x <;> cases sb <;> decide
+  have c2 : code[m2.pc]? = some (.Jcc .E next) := by simpa [m2, pc1] using cjcc
+  by_cases hx : x = sb
+  · -- the stop value: jump to the end
+    subst hx
+    have s3 := step_jcc_taken (st := st) c2 (by simpa using f2) llab
+    have c4 : code[({ m2 with pc := P + ca.length + 1 + 1 + cb.length } : Machine).pc]? = some (.Label next) := by
+      simpa using clab
+    have s4 := step_label (st := st) c4
+    dsimp only; rw [if_pos rfl]
+    refine ⟨n1s + 3, _, by simp only [List.length_append, List.length_cons, List.length_nil]; omega, st1.trans (.step s2 (.step s3 (.one s4))), by simp; omega,
+      by simp [m2, rax1], by simp [m2, rsp1], fun a h => by simp [m2, mem1 a h], by simp [Bnd]⟩
+  · -- evaluate b
+    have s3 := step_jcc_not (st := st) c2 (by simpa [hx] using f2) llab
+    dsimp only; rw [if_neg hx]
+    have hf3 : Frame st env names sp (X86.next m2) := hf.keep (by simp [m2, rsp1]) (fun a h => by simp [m2, mem1 a h])
+    have rb := ihb env names n1 cb n2 (P + ca.length + 1 + 1) sp (X86.next m2) hb henv heb hf3 (by simp [m2, pc1])
+      hsb hlb hst (by omega) (by omega)
+    have rb' : Res st code (X86.next m2) (P + ca.length + 1 + 1) (cb ++ [.Label next]) sp (eval env b) :=
+      rb.suffix (k := 1) (by simp) (fun m' hm' => by
+        obtain ⟨m'', h1, h2, h3, h4, h5⟩ := label_next (st := st) (m := m') (by rw [hm']; exact clab)
+        exact ⟨m'', h1, by rw [h2, hm']; simp only [List.length_append, List.length_cons, List.length_nil]; omega,
+          h3, h4, h5⟩)
+    rcases Proofs.Compiler.good_cases gb with ⟨v, hv, hvt⟩ | ⟨e, he⟩
+    · obtain ⟨c, rfl⟩ := Proofs.Compiler.valType_bool hvt
+      rw [hv] at rb' ⊢
+      exact Res.prefix (st1.trans (.step s2 (.one s3))) rb' (by simp only [List.length_append, List.length_cons, List.length_nil]; omega) (by simp only [List.length_append, List.length_cons, List.length_nil]; omega)
+        (by simp [m2, rsp1]) (fun a h => by simp [m2, mem1 a h])
+    · rw [he] at rb' ⊢
+      exact Res.prefix (st1.trans (.step s2 (.one s3))) rb' (by simp only [List.length_append, List.length_cons, List.length_nil]; omega) (by simp only [List.length_append, List.length_cons, List.length_nil]; omega)
+        (by simp [m2, rsp1]) (fun a h => by simp [m2, mem1 a h])
+
+theorem gen_and {Γ : List (String × ty)} {a b : expr} (hta : HasType Γ a .TBool) (htb : HasType Γ b .TBool)
+    (iha : GenOK st code Γ a) (ihb : GenOK st code Γ b) : GenOK st code Γ (.Binop .And a b) :=
+  logic_core (sb := false) (stop := 1) (by decide) (fun _ _ => rfl)
+    (fun env => by simp only [eval]; rcases eval env a with (_ | ⟨_ | _⟩ | _) | _ | _ <;> rfl)
+    rfl rfl hta htb iha ihb
+
+theorem gen_or {Γ : List (String × ty)} {a b : expr} (hta : HasType Γ a .TBool) (htb : HasType Γ b .TBool)
+    (iha : GenOK st code Γ a) (ihb : GenOK st code Γ b) : GenOK st code Γ (.Binop .Or a b) :=
+  logic_core (sb := true) (stop := 3) (by decide) (fun _ _ => rfl)
+    (fun env => by simp only [eval]; rcases eval env a with (_ | ⟨_ | _⟩ | _) | _ | _ <;> rfl)
+    rfl rfl hta htb iha ihb
+
+/-! ### `let` and `if` -/
+
+theorem gen_let {Γ : List (String × ty)} {x : String} {t t' : ty} {a b : expr} (hta : HasType Γ a t)
+    (htb : HasType ((x, t) :: Γ) b t') (iha : GenOK st code Γ a) (ihb : GenOK st code ((x, t) :: Γ) b) :
+    GenOK st code Γ (.Let x t a b) := by
+  intro env names next c n' P sp m hg henv heb hf hpc hsub hlbl hst hroom hsize
+  simp only [Codegen.gen] at hg
+  cases ha : Codegen.gen names next a with
+  | Error _ => simp [ha] at hg
+  | Ok r1 =>
+  obtain ⟨ca, n1⟩ := r1
+  cases hb : Codegen.gen (some x :: names) n1 b with
+  | Error _ => simp [ha, hb] at hg
+  | Ok r2 =>
+  obtain ⟨cb, n2⟩ := r2
+  simp only [ha, hb, ML.result.Ok.injEq, Prod.mk.injEq] at hg
+  obtain ⟨rfl, -⟩ := hg
+  simp only [sub_append, sub_cons, sub_nil, List.length_cons, List.length_nil] at hsub
+  obtain ⟨hsa, ⟨cpush, -⟩, hsb, cadd, -⟩ := hsub
+  simp only [lbl_append, lbl_cons, lbl_nil, List.length_cons, List.length_nil] at hlbl
+  obtain ⟨hla, -, hlb, -⟩ := hlbl
+  simp only [dep] at hroom; simp only [constructs] at hsize
+  have ga := Proofs.Compiler.eval_good hta env henv
+  simp only [eval]
+  have ra := iha env names next ca n1 P sp m ha henv heb hf hpc hsa hla hst (by omega) (by omega)
+  cases hea : eval env a with
+  | wrong => rw [hea] at ra; exact ra.elim
+  | err e => rw [hea] at ra; exact ra.err_part (by simp only [List.length_append, List.length_cons, List.length_nil]; omega)
+  | val va =>
+  rw [hea] at ra
+  dsimp only
+  obtain ⟨n1s, m1, hn1, st1, pc1, rax1, rsp1, mem1, bnd1⟩ := ra
+  have hf1 := hf.keep rsp1 mem1
+  have hroom1 : st.lo.toNat + 8 ≤ sp := by omega
+  obtain ⟨m2, s2, pc2, rsp2, rax2, top2, mem2⟩ := step_push_frame (st := st) (by rw [pc1]; exact cpush) hf1 hroom1
+  have hf2 := frame_push_some (x := x) (v := va) hf1 hroom1 rsp2 (by rw [top2, rax1]) mem2
+  have henv' := Proofs.Compiler.envOk_cons henv x va t (good_val ga hea)
+  have heb' : EnvB ((x, va) :: env) := by
+    intro y w hy
+    by_cases e : y = x
+    · subst e; simp [List.lookup] at hy; subst hy; exact bnd1
+    · have : (y == x) = false := by simpa using e
+      simp [List.lookup, this] at hy; exact heb y w hy
+  have rb := ihb ((x, va) :: env) (some x :: names) n1 cb n2 (P + ca.length + 1) (sp - 8) m2 hb henv' heb' hf2
+    (by rw [pc2, pc1]) hsb hlb hst (by omega) (by simp; omega)
+  have hbase := hf.top; have := base_lt st
+  cases heb2 : eval ((x, va) :: env) b with
+  | wrong => rw [heb2] at rb; exact rb.elim
+  | err e =>
+    rw [heb2] at rb
+    exact (Ends.steps (st1.trans (Steps.one s2)) rb).mono (by simp only [List.length_append, List.length_cons, List.length_nil]; omega)
+  | val vb =>
+  rw [heb2] at rb
+  obtain ⟨n2s, m3, hn2, st3, pc3, rax3, rsp3, mem3, bnd3⟩ := rb
+  have s4 := step_add (st := st) (m := m3) (by rw [pc3]; simpa using cadd) (read_imm 8)
+  refine ⟨n1s + 1 + n2s + 1, _, by simp only [List.length_append, List.length_cons, List.length_nil]; omega, (st1.trans (Steps.one s2)).trans (st3.trans (Steps.one s4)),
+    by simp [pc3]; omega, by simp [rax3], ?_, ?_, bnd3⟩
+  · simp only [next_regs, setReg_same, rsp3, rsp2, hf.rsp, imm_lit 8 (by norm_num), ofNat_add]
+    congr 1; omega
+  · intro y hy
+    simp only [next_mem, setReg_mem]
+    rw [mem3 _ (by omega), mem2 _ ?_, mem1 _ hy]
+    intro e; subst e; rw [toNat_ofNat_lt (by omega)] at hy; omega
+
+theorem gen_if {Γ : List (String × ty)} {t : ty} {cnd a b : expr} (htc : HasType Γ cnd .TBool)
+    (iha' : GenOK st code Γ cnd) (iha : GenOK st code Γ a) (ihb : GenOK st code Γ b) :
+    GenOK st code Γ (.If cnd a b) := by
+  intro env names next c n' P sp m hg henv heb hf hpc hsub hlbl hst hroom hsize
+  simp only [Codegen.gen] at hg
+  cases hc : Codegen.gen names (next + 2) cnd with
+  | Error _ => simp [hc] at hg
+  | Ok r0 =>
+  obtain ⟨cc, n1⟩ := r0
+  cases ha : Codegen.gen names n1 a with
+  | Error _ => simp [hc, ha] at hg
+  | Ok r1 =>
+  obtain ⟨ca, n2⟩ := r1
+  cases hb : Codegen.gen names n2 b with
+  | Error _ => simp [hc, ha, hb] at hg
+  | Ok r2 =>
+  obtain ⟨cb, n3⟩ := r2
+  simp only [hc, ha, hb, ML.result.Ok.injEq, Prod.mk.injEq] at hg
+  obtain ⟨rfl, -⟩ := hg
+  simp only [sub_append, sub_cons, sub_nil, List.length_cons, List.length_nil] at hsub
+  obtain ⟨hsc, ⟨ccmp, cjcc, -⟩, hsa, ⟨cjmp, celse, -⟩, hsb, cend, -⟩ := hsub
+  simp only [lbl_append, lbl_cons, lbl_nil, List.length_cons, List.length_nil, reduceCtorEq, false_implies,
+    implies_true, true_and, instr.Label.injEq, forall_eq', and_true] at hlbl
+  obtain ⟨hlc, hla, lelse, hlb, lend⟩ := hlbl
+  simp only [dep] at hroom; simp only [constructs] at hsize
+  have gc := Proofs.Compiler.eval_good htc env henv
+  simp only [eval]
+  have rc := iha' env names (next + 2) cc n1 P sp m hc henv heb hf hpc hsc hlc hst (by omega) (by omega)
+  cases hec : eval env cnd with
+  | wrong => rw [hec] at rc; exact rc.elim
+  | err e => rw [hec] at rc; exact rc.err_part (by simp only [List.length_append, List.length_cons, List.length_nil]; omega)
+  | val vc =>
+  rw [hec] at rc
+  obtain ⟨x, rfl⟩ := Proofs.Compiler.valType_bool (good_val gc hec)
+  obtain ⟨n1s, m1, hn1, st1, pc1, rax1, rsp1, mem1, -⟩ := rc
+  have s2 := step_cmp (st := st) (m := m1) (by rw [pc1]; exact ccmp) (read_imm 3)
+  set m2 := X86.next { m1 with flags := subFlags (m1.regs .RAX) (imm 3) }
+  have f2 : holds m2.flags .NE = some (!x) := by
+    simp only [m2, next_flags, holds, subFlags, rax1, imm_lit 3 (by norm_num), sub_beq_zero]
+    cases x <;> decide
+  have c2 : code[m2.pc]? = some (.Jcc .NE next) := by simpa [m2, pc1] using cjcc
+  have hrsp2 : m2.regs .RSP = m.regs .RSP := by simp [m2, rsp1]
+  have hmem2 : ∀ y : BitVec 64, sp ≤ y.toNat → m2.mem y = m.mem y := fun y h => by simp [m2, mem1 y h]
+  cases x
+  · -- false: jump to the else branch
+    dsimp only
+    have s3 := step_jcc_taken (st := st) c2 (by simpa using f2) lelse
+    have c4 : code[({ m2 with pc := P + cc.length + 1 + 1 + ca.length + 1 } : Machine).pc]? =
+        some (.Label next) := by simpa using celse
+    have s4 := step_label (st := st) c4
+    set m4 := X86.next { m2 with pc := P + cc.length + 1 + 1 + ca.length + 1 }
+    have rb := ihb env names n2 cb n3 (P + cc.length + 1 + 1 + ca.length + 1 + 1) sp m4 hb henv heb
+      (hf.keep (by simp [m4, hrsp2]) (fun y h => by simp [m4, hmem2 y h])) (by simp [m4]) hsb hlb hst
+      (by omega) (by omega)
+    have rb' : Res st code m4 (P + cc.length + 1 + 1 + ca.length + 1 + 1) (cb ++ [.Label (next + 1)]) sp
+        (eval env b) :=
+      rb.suffix (k := 1) (by simp) (fun m' hm' => by
+        obtain ⟨m'', h1, h2, h3, h4, h5⟩ := label_next (st := st) (m := m') (by rw [hm']; exact cend)
+        exact ⟨m'', h1, by rw [h2, hm']; simp only [List.length_append, List.length_cons, List.length_nil]; omega, h3, h4, h5⟩)
+    exact Res.prefix (st1.trans (.step s2 (.step s3 (.one s4)))) rb' (by simp only [List.length_append, List.length_cons, List.length_nil]; omega) (by simp only [List.length_append, List.length_cons, List.length_nil]; omega)
+      (by simp [m4, hrsp2]) (fun y h => by simp [m4, hmem2 y h])
+  · -- true: the then branch, then jump over the else branch
+    dsimp only
+    obtain ⟨q, hq, -⟩ := hst .overflow
+    have s3 := step_jcc_not (st := st) c2 (by simpa using f2) lelse
+    have ra := iha env names n1 ca n2 (P + cc.length + 1 + 1) sp (X86.next m2) ha henv heb
+      (hf.keep (by simp [hrsp2]) (fun y h => by simp [hmem2 y h])) (by simp [m2, pc1]) hsa hla hst
+      (by omega) (by omega)
+    have ra' : Res st code (X86.next m2) (P + cc.length + 1 + 1)
+        (ca ++ ([.Jmp (next + 1), .Label next] ++ (cb ++ [.Label (next + 1)]))) sp (eval env a) :=
+      ra.suffix (k := 2) (by simp only [List.length_append, List.length_cons, List.length_nil]; omega) (fun m' hm' => by
+        have j1 := step_jmp (st := st) (m := m') (by rw [hm']; exact cjmp) lend
+        have j2 := step_label (st := st) (m := { m' with pc := P + cc.length + 1 + 1 + ca.length + 1 + 1 +
+          cb.length }) (by simpa using cend)
+        exact ⟨_, .step j1 (.one j2), by simp only [next_pc, List.length_append, List.length_cons, List.length_nil]; omega, rfl, rfl, rfl⟩)
+    exact Res.prefix (st1.trans (.step s2 (.one s3))) ra' (by simp only [List.length_append, List.length_cons, List.length_nil]; omega) (by simp only [List.length_append, List.length_cons, List.length_nil]; omega)
+      (by simp [hrsp2]) (fun y h => by simp [hmem2 y h])
+
 end Proofs.CompilerC1
