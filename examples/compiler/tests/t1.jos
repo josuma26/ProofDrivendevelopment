@@ -1,0 +1,4 @@
+; milestone 1 sample: arithmetic, let, if
+(let x Nat (* 6 7)
+  (let big Bool (> x 40)
+    (if (and big (not (= x 41))) (+ x (/ 100 (- 9 7))) 0)))

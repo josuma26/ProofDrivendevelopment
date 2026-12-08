@@ -1,0 +1,11 @@
+tests/random/
+tests/*.asm
+tests/*.o
+tests/*.out
+tests/*.err
+tests/*
+!tests/*.jos
+!tests/*.sh
+!tests/*.lean
+ocaml/josc/shell/_build/
+ocaml/josc/shell/josc

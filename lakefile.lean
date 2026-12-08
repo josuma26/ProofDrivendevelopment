@@ -51,6 +51,10 @@ lean_lib examples_budget where
   srcDir := "examples/budget"
   roots := #[`Gen.TS.Budget, `Gen.TS.BudgetTesting, `Spec.Budget, `Proofs.Budget]
 
+lean_lib examples_compiler where
+  srcDir := "examples/compiler"
+  roots := #[`Gen.ML.Josc, `Gen.ML.JoscTesting, `Spec.Compiler]
+
 lean_lib examples_dijkstra where
   srcDir := "examples/dijkstra"
   roots := #[`Gen.Dijkstra, `Spec.DijkstraMedium, `Spec.DijkstraPrecise, `Spec.DijkstraVague, `Proofs.DijkstraPrecise]
