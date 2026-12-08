@@ -1111,4 +1111,73 @@ theorem gen_if {Γ : List (String × ty)} {t : ty} {cnd a b : expr} (htc : HasTy
     exact Res.prefix (st1.trans (.step s2 (.one s3))) ra' (by simp only [List.length_append, List.length_cons, List.length_nil]; omega) (by simp only [List.length_append, List.length_cons, List.length_nil]; omega)
       (by simp [hrsp2]) (fun y h => by simp [hmem2 y h])
 
+/-! ### The induction -/
+
+theorem applyOp_cmp_val {op : binop} {va vb : Val} {t : ty} (hop : op ∈ [binop.Lt, .Le, .Gt, .Ge, .Eq, .Ne])
+    (hcase : (op ∈ [binop.Lt, .Le, .Gt, .Ge] ∧ ValType va .TNat ∧ ValType vb .TNat) ∨
+      (op ∈ [binop.Eq, .Ne] ∧ ValType va t ∧ ValType vb t)) :
+    ∃ r, applyOp op va vb = .val (.bool r) := by
+  rcases hcase with ⟨h, ha, hb⟩ | ⟨h, ha, hb⟩
+  · obtain ⟨a, rfl⟩ := Proofs.Compiler.valType_nat ha; obtain ⟨b, rfl⟩ := Proofs.Compiler.valType_nat hb
+    simp only [List.mem_cons, List.mem_nil_iff, or_false] at h
+    rcases h with rfl | rfl | rfl | rfl <;> exact ⟨_, rfl⟩
+  · simp only [List.mem_cons, List.mem_nil_iff, or_false] at h
+    cases t
+    · obtain ⟨a, rfl⟩ := Proofs.Compiler.valType_nat ha; obtain ⟨b, rfl⟩ := Proofs.Compiler.valType_nat hb
+      rcases h with rfl | rfl <;> exact ⟨_, rfl⟩
+    · obtain ⟨a, rfl⟩ := Proofs.Compiler.valType_bool ha; obtain ⟨b, rfl⟩ := Proofs.Compiler.valType_bool hb
+      rcases h with rfl | rfl <;> exact ⟨_, rfl⟩
+    · rw [Proofs.Compiler.valType_unit ha, Proofs.Compiler.valType_unit hb]
+      rcases h with rfl | rfl <;> exact ⟨_, rfl⟩
+
+/-- The code of every well-typed expression does what the expression means. -/
+theorem gen_correct {Γ : List (String × ty)} {e : expr} {t : ty} (h : HasType Γ e t) : GenOK st code Γ e := by
+  induction h with
+  | nat hn => exact gen_nat hn
+  | bool => exact gen_bool
+  | unit => exact gen_unit
+  | var _ => exact gen_var
+  | @arith Γ op a b hop hta htb iha ihb =>
+    have hne : op ≠ .And ∧ op ≠ .Or := by
+      simp only [List.mem_cons, List.mem_nil_iff, or_false] at hop
+      constructor <;> rcases hop with rfl | rfl | rfl | rfl | rfl <;> decide
+    refine strict hne hta htb iha ihb fun va vb ha hb m Q nx sp pre => ?_
+    obtain ⟨x, rfl⟩ := Proofs.Compiler.valType_nat ha; obtain ⟨y, rfl⟩ := Proofs.Compiler.valType_nat hb
+    simp only [List.mem_cons, List.mem_nil_iff, or_false] at hop
+    rcases hop with rfl | rfl | rfl | rfl | rfl
+    · exact op_add pre sp
+    · exact op_sub pre sp
+    · exact op_mul pre sp
+    · exact op_divmod (Or.inl rfl) pre sp
+    · exact op_divmod (Or.inr rfl) pre sp
+  | @cmp Γ op a b hop hta htb iha ihb =>
+    have hop' : op ∈ [binop.Lt, .Le, .Gt, .Ge, .Eq, .Ne] := by
+      simp only [List.mem_cons, List.mem_nil_iff, or_false] at hop ⊢; tauto
+    have hne : op ≠ .And ∧ op ≠ .Or := by
+      simp only [List.mem_cons, List.mem_nil_iff, or_false] at hop
+      constructor <;> rcases hop with rfl | rfl | rfl | rfl <;> decide
+    refine strict hne hta htb iha ihb fun va vb ha hb m Q nx sp pre => ?_
+    obtain ⟨r, hr⟩ := applyOp_cmp_val (t := .TNat) hop' (Or.inl ⟨hop, ha, hb⟩)
+    exact op_cmp hop' hr pre sp
+  | @eq Γ op a b t hop hta htb iha ihb =>
+    have hop' : op ∈ [binop.Lt, .Le, .Gt, .Ge, .Eq, .Ne] := by
+      simp only [List.mem_cons, List.mem_nil_iff, or_false] at hop ⊢; tauto
+    have hne : op ≠ .And ∧ op ≠ .Or := by
+      simp only [List.mem_cons, List.mem_nil_iff, or_false] at hop
+      constructor <;> rcases hop with rfl | rfl <;> decide
+    refine strict hne hta htb iha ihb fun va vb ha hb m Q nx sp pre => ?_
+    obtain ⟨r, hr⟩ := applyOp_cmp_val hop' (Or.inr ⟨hop, ha, hb⟩)
+    exact op_cmp hop' hr pre sp
+  | @logic Γ op a b hop hta htb iha ihb =>
+    simp only [List.mem_cons, List.mem_nil_iff, or_false] at hop
+    rcases hop with rfl | rfl | rfl
+    · exact gen_and hta htb iha ihb
+    · exact gen_or hta htb iha ihb
+    · refine strict (by decide) hta htb iha ihb fun va vb ha hb m Q nx sp pre => ?_
+      obtain ⟨x, rfl⟩ := Proofs.Compiler.valType_bool ha; obtain ⟨y, rfl⟩ := Proofs.Compiler.valType_bool hb
+      exact op_xor pre sp
+  | not hta iha => exact gen_not hta iha
+  | let_ hta htb iha ihb => exact gen_let hta htb iha ihb
+  | @if_ _ _ _ _ t htc _ _ ihc iha ihb => exact gen_if (t := t) htc ihc iha ihb
+
 end Proofs.CompilerC1
