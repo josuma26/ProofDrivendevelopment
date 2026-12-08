@@ -13,6 +13,21 @@ let div_zero_code = 2
 let oom_code = 4
 let first_label = 3
 
+(* the largest program compiled has fewer constructs than this, so that every label, stack
+   offset and immediate stays far from the limits of OCaml's ints and of the instructions *)
+let max_constructs = 268435456
+
+let cap (n : int) : int = if n >= max_constructs then max_constructs else n
+
+(* the number of constructs of e, or max_constructs when it has at least that many (counting
+   stops there, so the count never wraps around) *)
+let rec constructs (e : expr) : int =
+  match e with
+  | Nat _ | Bool _ | Unit | Var _ -> 1
+  | Binop (_, a, b) | Let (_, _, a, b) -> cap (1 + constructs a + constructs b)
+  | Not a -> cap (1 + constructs a)
+  | If (c, a, b) -> cap (1 + constructs c + constructs a + constructs b)
+
 (* the most stack slots e's code uses at once (each slot is 8 bytes) *)
 let rec depth (e : expr) : int =
   match e with
@@ -127,6 +142,8 @@ let compile (e : expr) : (instr list * int, string) result =
   match Typecheck.type_of [] e with
   | Error m -> Error ("type error: " ^ m)
   | Ok t -> (
-      match t with
-      | TNat | TBool | TUnit -> (
-          match program e with Error m -> Error m | Ok code -> Ok (code, type_code t)))
+      if constructs e >= max_constructs then Error "program too large"
+      else
+        match t with
+        | TNat | TBool | TUnit -> (
+            match program e with Error m -> Error m | Ok code -> Ok (code, type_code t)))

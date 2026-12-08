@@ -359,10 +359,12 @@ def C1 : Prop := ∀ e code tc, Codegen.compile e = .Ok (code, tc) →
     r = expected (eval [] e) ∨
       (r = .failed 4 ∧ ((regs .RSP).toNat < (regs .RDI).toNat + 8 * constructs e))
 
-/-- C2 (compilation succeeds for every well-typed program): a program of type `t` compiles, and
-its result type's code is `t`'s. -/
+/-- C2 (compilation succeeds for every well-typed program, unless it is too large): a program of
+type `t` with fewer than 2^28 constructs compiles, and its result type's code is `t`'s. (Larger
+programs are rejected as too large.) -/
 @[req "compiler#C2"]
-def C2 : Prop := ∀ e t, HasType [] e t → ∃ code, Codegen.compile e = .Ok (code, ML.int.ofInt (typeCode t))
+def C2 : Prop := ∀ e t, HasType [] e t → constructs e < 2 ^ 28 →
+  ∃ code, Codegen.compile e = .Ok (code, ML.int.ofInt (typeCode t))
 
 /-- C3 (only well-typed programs compile): a program that compiles is well typed, with the type
 its type code says. -/
@@ -400,10 +402,9 @@ where
     | .Mem _ off => Disp off
     | .Reg _ => True
 
-/-- W1 (the assembler can encode the code): every instruction of a compiled program of fewer than
-2^28 constructs is encodable. -/
+/-- W1 (the assembler can encode the code): every instruction of a compiled program is encodable
+(compiled programs have fewer than 2^28 constructs). -/
 @[req "compiler#W1"]
-def W1 : Prop := ∀ e code tc, Codegen.compile e = .Ok (code, tc) → constructs e < 2 ^ 28 →
-  ∀ i ∈ code, Encodable i
+def W1 : Prop := ∀ e code tc, Codegen.compile e = .Ok (code, tc) → ∀ i ∈ code, Encodable i
 
 end Spec.Compiler

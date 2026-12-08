@@ -347,10 +347,60 @@ theorem gen_ok {Γ e t} (h : HasType Γ e t) :
 theorem type_code_eq (t : ty) : Codegen.type_code t = ML.int.ofInt (typeCode t) := by
   cases t <;> rfl
 
+/-! ### OCaml ints away from the edges -/
+
+theorem toInt_add (a b : ML.int) (h : -(2 ^ 62) ≤ a.toInt + b.toInt ∧ a.toInt + b.toInt < 2 ^ 62) :
+    (a + b).toInt = a.toInt + b.toInt := by
+  show (a.bv + b.bv).toInt = _
+  rw [BitVec.toInt_add, Int.bmod_def]; simp only [ML.int.toInt] at h ⊢; split <;> omega
+
+theorem toInt_mul (a b : ML.int) (h : -(2 ^ 62) ≤ a.toInt * b.toInt ∧ a.toInt * b.toInt < 2 ^ 62) :
+    (a * b).toInt = a.toInt * b.toInt := by
+  show (a.bv * b.bv).toInt = _
+  rw [BitVec.toInt_mul, Int.bmod_def]; simp only [ML.int.toInt] at h ⊢; split <;> omega
+
+theorem toInt_lit (n : Nat) (h : n < 2 ^ 62) : (OfNat.ofNat n : ML.int).toInt = n := ML.int.toInt_ofNat_of_lt n h
+
+theorem one_toInt : ML.int.toInt 1 = 1 := by decide
+
+theorem cap_toInt (n : ML.int) : (Codegen.cap n).toInt = min n.toInt 268435456 := by
+  unfold Codegen.cap Codegen.max_constructs
+  have hM : (268435456 : ML.int).toInt = 268435456 := toInt_lit _ (by norm_num)
+  by_cases h : n ≥ (268435456 : ML.int)
+  · rw [if_pos h]; rw [ge_iff_le, ML.int.le_def, hM] at h; rw [hM]; omega
+  · rw [if_neg h]; rw [ge_iff_le, ML.int.le_def, hM] at h; omega
+
+theorem add_fits (a b : ML.int) (x y : Int) (ha : a.toInt = x) (hb : b.toInt = y)
+    (h : -(2 ^ 62) ≤ x + y ∧ x + y < 2 ^ 62) : (a + b).toInt = x + y := by
+  rw [toInt_add a b (by rw [ha, hb]; exact h), ha, hb]
+
+/-- The compiler's count is the number of constructs, stopping at 2^28. -/
+theorem constructs_eq (e : expr) : (Codegen.constructs e).toInt = min (constructs e : Int) 268435456 := by
+  have pos : ∀ e, 1 ≤ constructs e := by intro e; cases e <;> simp [constructs] <;> omega
+  induction e with
+  | Nat _ | Bool _ | Unit | Var _ => simp [Codegen.constructs, constructs, one_toInt]
+  | Binop _ a b iha ihb | Let _ _ a b iha ihb =>
+    simp only [Codegen.constructs, constructs, cap_toInt]
+    have := pos a; have := pos b
+    rw [add_fits _ _ _ _ (add_fits _ _ _ _ one_toInt iha (by omega)) ihb (by omega)]; push_cast; omega
+  | Not a ih =>
+    simp only [Codegen.constructs, constructs, cap_toInt]
+    have := pos a
+    rw [add_fits _ _ _ _ one_toInt ih (by omega)]; push_cast; omega
+  | If c a b ihc iha ihb =>
+    simp only [Codegen.constructs, constructs, cap_toInt]
+    have := pos a; have := pos b; have := pos c
+    rw [add_fits _ _ _ _ (add_fits _ _ _ _ (add_fits _ _ _ _ one_toInt ihc (by omega)) iha (by omega)) ihb
+      (by omega)]; push_cast; omega
+
+theorem small_iff (e : expr) : ¬ (Codegen.constructs e ≥ Codegen.max_constructs) ↔ constructs e < 2 ^ 28 := by
+  have hM : (Codegen.max_constructs).toInt = 268435456 := toInt_lit _ (by norm_num)
+  rw [ge_iff_le, ML.int.le_def, hM, constructs_eq]; omega
+
 theorem _root_.Spec.Compiler.C2_proof : Spec.Compiler.C2 := by
-  intro e t h
+  intro e t h hsize
   obtain ⟨⟨code, n⟩, hg⟩ := gen_ok h [] Codegen.first_label (fun x t hx => by simp at hx)
-  simp only [Codegen.compile, complete h]
+  simp only [Codegen.compile, complete h, if_neg ((small_iff e).2 hsize)]
   cases t <;> simp [Codegen.program, hg, type_code_eq]
 
 theorem _root_.Spec.Compiler.C3_proof : Spec.Compiler.C3 := by
@@ -361,6 +411,7 @@ theorem _root_.Spec.Compiler.C3_proof : Spec.Compiler.C3 := by
   | Ok t =>
     rw [ht] at h
     refine ⟨t, sound [] e t ht, ?_⟩
+    split_ifs at h
     cases t <;> simp only at h <;> split at h <;> cases h <;> exact type_code_eq _
 
 end Proofs.Compiler

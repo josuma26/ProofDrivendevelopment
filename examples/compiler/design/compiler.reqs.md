@@ -2,7 +2,7 @@
      IDs are stable: a requirement keeps its ID while its source quote still matches. -->
 # Requirements: compiler
 source: design/compiler.md
-source-hash: cf821e4376edae74
+source-hash: 2c8e5ed9839b9f21
 
 ## L1
 - kind: definition
@@ -161,7 +161,7 @@ source-hash: cf821e4376edae74
 ## C2
 - kind: behavior
 - source: "**Compilation succeeds for every well-typed program**"
-- statement: A closed expression of type t compiles, with t's type code (0 Nat, 1 Bool, 2 Unit) for the runtime.
+- statement: A closed expression of type t with fewer than 2^28 constructs compiles, with t's type code (0 Nat, 1 Bool, 2 Unit) for the runtime; larger programs are rejected as too large (the compiler's labels, offsets and immediates stay in range).
 - lean: Spec.Compiler.C2
 - status: formalized
 
@@ -174,14 +174,14 @@ source-hash: cf821e4376edae74
 
 ## W1
 - kind: behavior
-- source: "unless the program is too large for the machine (more than 2^31 instructions, or constants that do not fit)"
-- statement: Every instruction of a compiled program of fewer than 2^28 constructs can be encoded by the assembler (no immediate destination, no memory-to-memory, 32-bit immediates and offsets except a 64-bit move into a register).
+- source: "a program of 2^28 constructs or more is rejected as too large"
+- statement: Every instruction of a compiled program (always fewer than 2^28 constructs) can be encoded by the assembler (no immediate destination, no memory-to-memory, 32-bit immediates and offsets except a 64-bit move into a register).
 - lean: Spec.Compiler.W1
 - status: formalized
 
 ## W1a
 - kind: definition
-- source: "unless the program is too large for the machine (more than 2^31 instructions, or constants that do not fit)"
+- source: "a program of 2^28 constructs or more is rejected as too large"
 - statement: Spec.Compiler.Encodable: what the assembler can encode.
 - lean: Spec.Compiler.Encodable
 - status: formalized

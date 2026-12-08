@@ -45,3 +45,8 @@ exactly when well typed; code generation only fails on an unscoped variable). Ax
 Classical.choice, Quot.sound only. Problems: the checker's tuple matches with or-patterns gave
 `split` unusable cases (fixed by casing on each sub-result); `unfold` rewrites both sides of an
 equation (use the equation lemma `slot.eq_2`). Next: C1 (code generation against the x86 model).
+- Found while planning C1: labels, stack offsets and immediates are OCaml 63-bit ints, so a
+  program of ~2^61 constructs would wrap labels around and C1 would be false. The compiler now
+  rejects programs of 2^28 constructs or more ("program too large", as the design allows), with a
+  saturating count (a plain sum could itself wrap to a small number). C2 gained the design's size
+  condition; W1 lost its hypothesis. Proven: the count equals min(constructs, 2^28).

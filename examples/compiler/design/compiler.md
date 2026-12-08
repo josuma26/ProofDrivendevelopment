@@ -200,7 +200,9 @@ happen: the compiled code never crashes, reads or writes outside the stack and t
 outside its own code.
 
 **Compilation succeeds for every well-typed program**, unless the program is too large for the
-machine (more than 2^31 instructions, or constants that do not fit).
+machine: a program of 2^28 constructs or more is rejected as too large (constructs are counted
+as in the syntax tree; below that limit every label, stack offset and constant of the compiled
+code fits the machine).
 
 **Optimizations preserve meaning.** Each optimization turns a program into one with the same
 meaning: the same value, the same runtime error, or running forever when the original does.
