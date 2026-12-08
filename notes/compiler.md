@@ -50,3 +50,26 @@ equation (use the equation lemma `slot.eq_2`). Next: C1 (code generation against
   rejects programs of 2^28 constructs or more ("program too large", as the design allows), with a
   saturating count (a plain sum could itself wrap to a small number). C2 gained the design's size
   condition; W1 lost its hypothesis. Proven: the count equals min(constructs, 2^28).
+
+## Phase 3: C1 and W1 (2026-12-07 → 2026-12-08, ~6 hours)
+All milestone 1 statements proven: T2, T3, C1, C2, C3, W1. Axioms: propext, Classical.choice,
+Quot.sound only; no sorry.
+- `Proofs/CompilerMachine.lean` (~260 lines): step sequences (`Steps`, `Ends`), code placed inside
+  a program (`Sub`, `Lbl`), one lemma per instruction.
+- `Proofs/CompilerC1.lean` (~1200 lines): bit-vector facts about the tagged encoding; one lemma per
+  operation (add, sub, mul, div/mod, xor, comparisons); stack frames (slots, push, pop); the
+  per-construct cases and the induction `gen_correct` ("the code of a well-typed expression does
+  what it means, wherever it is placed").
+- `Proofs/CompilerTop.lean` (~550 lines): labels are fresh and each defined once (so `labelPos`
+  finds the right one), the compiler's `depth` equals the proof's, the stack-check prelude, and C1.
+- `Proofs/CompilerW1.lean` (~250 lines): every emitted instruction is encodable.
+Design of the proof: a result predicate `Res` per piece of code (value in rax at the end of the
+piece, stack pointer and memory above the frame unchanged; or the run ends with the error), with
+`prefix`/`suffix` composition lemmas; the typing derivation drives the induction (values have the
+types the operations need; T2's `eval_good` is reused).
+Problems: large machine terms after several steps (fixed by stating `mul`/`div`/`push` by what they
+change, not as terms); `set` and `simp` normalising `8` to `8#64` or rewriting goal sides; nested
+`by` errors not caught by `try`; Lean's `List.findIdx?` for "first occurrence" labels needed a
+general distinctness invariant over label sets, not intervals (the `if` code interleaves ranges).
+Found nothing wrong in the compiler during the proof (the size-limit bug was found while
+planning it, phase 2).
