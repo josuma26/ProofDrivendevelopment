@@ -246,8 +246,9 @@ From milestone 2 a value can be a function. How functions run in the compiled co
   checks that it fits, stopping with `out of memory` otherwise. Nothing is ever freed yet.
 
 **Running forever.** What a program means is defined with a budget: evaluation with budget `n`
-gives the outcome, or "not finished" when evaluating needs to go more than `n` levels deep (each
-subexpression evaluated, and each function body a call evaluates, is one level deeper). A
+gives the outcome, or "not finished" when evaluating needs more than `n` calls in a row (each
+function body a call evaluates spends one unit of the budget; everything else is free, since
+without calls every expression finishes). A
 program runs forever when it is not finished for every budget. The correctness statement says,
 for every budget: when the program has an outcome within that budget the compiled code ends with
 that outcome (or out of memory), and when it has none the compiled code has not ended after as

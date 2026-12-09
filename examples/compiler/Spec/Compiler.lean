@@ -102,57 +102,59 @@ def lookupDef (f : String) (defs : List (String × ty × expr)) : Option expr :=
   (defs.find? (·.1 == f)).map (·.2.2)
 
 /-- What an expression means in an environment (the most recent binding of a name first), with a
-budget: with budget 0 evaluation is not finished (`timeout`); otherwise every subexpression, and
-the body a call runs, is evaluated with one less. Evaluation goes left to right and calls by
-value: a constant is its value (a negative constant is `wrong`); a variable its binding; an
-operation evaluates its left operand, then its right one, then applies the operation; `and`
-(`or`) evaluates its right operand only when the left one is true (false); `let` evaluates its
-definition, then its body with the name bound; `if` evaluates its condition, then only the
-branch it selects; `fun` is a closure of the current environment (one allocation); an application
-evaluates the function, then the argument, then the function's body with its argument bound in
-the function's environment (one call deeper); for a `letrec` function, that environment also
-binds all the letrec's names to their functions; `letrec` binds its names (one allocation per
-definition) and evaluates its body. Anything else is `wrong`. -/
-def exec : Nat → List (String × Val) → expr → Res
-  | 0, _, _ => .done .timeout
-  | n + 1, env, e => match e with
-    | .Nat k => .done (if 0 ≤ k.toInt then .val (.nat k.toInt.toNat) else .wrong)
-    | .Bool b => .done (.val (.bool b))
-    | .Unit => .done (.val .unit)
-    | .Var x => .done (match env.lookup x with
-      | some v => .val v
-      | none => .wrong)
-    | .Binop .And a b => (exec n env a).bind fun
-      | .bool false => .done (.val (.bool false))
-      | .bool true => (exec n env b).bind fun
-        | .bool c => .done (.val (.bool c))
-        | _ => .done .wrong
+budget of calls: each call spends one unit of the budget, and a call with budget 0 is not finished
+(`timeout`); everything else is free. Evaluation goes left to right and calls by value: a constant
+is its value (a negative constant is `wrong`); a variable its binding; an operation evaluates its
+left operand, then its right one, then applies the operation; `and` (`or`) evaluates its right
+operand only when the left one is true (false); `let` evaluates its definition, then its body with
+the name bound; `if` evaluates its condition, then only the branch it selects; `fun` is a closure
+of the current environment (one allocation); an application evaluates the function, then the
+argument, then (with one less budget) the function's body with its argument bound in the
+function's environment (one call deeper); for a `letrec` function, that environment also binds all
+the letrec's names to their functions; `letrec` binds its names (one allocation per definition)
+and evaluates its body. Anything else is `wrong`. -/
+def exec (n : Nat) (env : List (String × Val)) (e : expr) : Res :=
+  match e with
+  | .Nat k => .done (if 0 ≤ k.toInt then .val (.nat k.toInt.toNat) else .wrong)
+  | .Bool b => .done (.val (.bool b))
+  | .Unit => .done (.val .unit)
+  | .Var x => .done (match env.lookup x with
+    | some v => .val v
+    | none => .wrong)
+  | .Binop .And a b => (exec n env a).bind fun
+    | .bool false => .done (.val (.bool false))
+    | .bool true => (exec n env b).bind fun
+      | .bool c => .done (.val (.bool c))
       | _ => .done .wrong
-    | .Binop .Or a b => (exec n env a).bind fun
-      | .bool true => .done (.val (.bool true))
-      | .bool false => (exec n env b).bind fun
-        | .bool c => .done (.val (.bool c))
-        | _ => .done .wrong
+    | _ => .done .wrong
+  | .Binop .Or a b => (exec n env a).bind fun
+    | .bool true => .done (.val (.bool true))
+    | .bool false => (exec n env b).bind fun
+      | .bool c => .done (.val (.bool c))
       | _ => .done .wrong
-    | .Binop op a b => (exec n env a).bind fun va => (exec n env b).bind fun vb => .done (applyOp op va vb)
-    | .Not a => (exec n env a).bind fun
-      | .bool b => .done (.val (.bool (!b)))
-      | _ => .done .wrong
-    | .Let x _ a b => (exec n env a).bind fun v => exec n ((x, v) :: env) b
-    | .If c a b => (exec n env c).bind fun
-      | .bool true => exec n env a
-      | .bool false => exec n env b
-      | _ => .done .wrong
-    | .Fun x _ b => ⟨.val (.clo env x b), 1, 0⟩
-    | .App f a => (exec n env f).bind fun vf => (exec n env a).bind fun va =>
-      match vf with
-      | .clo env' x b => let r := exec n ((x, va) :: env') b; { r with depth := r.depth + 1 }
+    | _ => .done .wrong
+  | .Binop op a b => (exec n env a).bind fun va => (exec n env b).bind fun vb => .done (applyOp op va vb)
+  | .Not a => (exec n env a).bind fun
+    | .bool b => .done (.val (.bool (!b)))
+    | _ => .done .wrong
+  | .Let x _ a b => (exec n env a).bind fun v => exec n ((x, v) :: env) b
+  | .If c a b => (exec n env c).bind fun
+    | .bool true => exec n env a
+    | .bool false => exec n env b
+    | _ => .done .wrong
+  | .Fun x _ b => ⟨.val (.clo env x b), 1, 0⟩
+  | .App f a => (exec n env f).bind fun vf => (exec n env a).bind fun va =>
+    match n with
+    | 0 => .done .timeout
+    | m + 1 => match vf with
+      | .clo env' x b => let r := exec m ((x, va) :: env') b; { r with depth := r.depth + 1 }
       | .recClo env' defs g => match lookupDef g defs with
         | some (.Fun x _ b) =>
-          let r := exec n ((x, va) :: recEnv env' defs) b; { r with depth := r.depth + 1 }
+          let r := exec m ((x, va) :: recEnv env' defs) b; { r with depth := r.depth + 1 }
         | _ => .done .wrong
       | _ => .done .wrong
-    | .Letrec defs b => let r := exec n (recEnv env defs) b; { r with allocs := r.allocs + defs.length }
+  | .Letrec defs b => let r := exec n (recEnv env defs) b; { r with allocs := r.allocs + defs.length }
+termination_by (n, sizeOf e)
 
 /-! ## Types -/
 

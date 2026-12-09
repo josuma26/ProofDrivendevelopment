@@ -130,8 +130,14 @@ def checkAt (e : expr) (t : ty) (seed n : Nat) : Option String :=
           if m == expected r.out || (m == .failed 4 && oomOk) then none
           else some s!"C1 (budget {n}): machine {repr m} ≠ {repr (expected r.out)} for {src e}"
 
+/-- 50 nested lets around `1/0`: under a budget of levels (not calls) this timed out at budget 30
+while the code had already failed (the counterexample that changed `exec`'s budget to calls). -/
+def nestLet : Nat → expr
+  | 0 => .Binop .Div (lit 1) (lit 0)
+  | k + 1 => .Let s!"n{k}" .TNat (nestLet k) (lit 0)
+
 def check (e : expr) (t : ty) (seed : Nat) : Option String :=
-  [3, 12, 40, 400].findSome? (checkAt e t seed)
+  [0, 1, 2, 5, 30, 400].findSome? (checkAt e t seed)
 
 def main (args : List String) : IO Unit := do
   let n := (args.headD "300").toNat!
@@ -139,6 +145,7 @@ def main (args : List String) : IO Unit := do
     let t ← pick [ty.TNat, .TNat, .TBool, .TUnit]
     let e ← gen [] t (1 + i % 5)
     pure ((e, t) :: acc)) [] |>.run 42
+  let cases := (nestLet 50, ty.TNat) :: cases
   let mut fails := 0
   let mut errs := 0
   let mut timeouts := 0

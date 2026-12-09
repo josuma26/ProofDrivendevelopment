@@ -290,9 +290,9 @@ theorem applyOp_good (op : binop) (va vb : Val) (t : ty)
 /-- The strict operations (everything but `and`/`or`): both operands, then the operation. -/
 theorem exec_strict (n : Nat) (env : List (String × Val)) (op : binop) (a b : expr)
     (hop : op ≠ .And ∧ op ≠ .Or) :
-    exec (n + 1) env (.Binop op a b) =
+    exec n env (.Binop op a b) =
       (exec n env a).bind fun va => (exec n env b).bind fun vb => .done (applyOp op va vb) := by
-  cases op <;> first | rfl | (exfalso; simp_all)
+  cases op <;> first | (simp only [exec]; done) | (exfalso; simp_all)
 
 /-- The definition `lookupDef` finds is the one whose type `bindDefs` gives the name. -/
 theorem lookupDef_mem {f : String} {defs : List (String × ty × expr)} {d : expr}
@@ -356,46 +356,41 @@ theorem recEnv_type {env : List (String × Val)} {Γ : List (String × ty)} {def
         (ih fun d' h => hsub d' (List.mem_cons_of_mem _ h))
   exact key defs (fun _ h => h)
 
-theorem exec_good : ∀ n env Γ e t, EnvType env Γ → HasType Γ e t → Good t (exec n env e).out := by
-  intro n
-  induction n with
-  | zero => intro env Γ e t _ _; simp [exec, Res.done, Good]
-  | succ n ih =>
+/-- One budget: the calls (with one less budget) are good by `hcall`. -/
+theorem exec_good_at (n : Nat)
+    (hcall : ∀ m, n = m + 1 → ∀ env Γ e t, EnvType env Γ → HasType Γ e t → Good t (exec m env e).out) :
+    ∀ env Γ e t, EnvType env Γ → HasType Γ e t → Good t (exec n env e).out := by
   intro env Γ e t henv h
-  have strict : ∀ op a b ta tb t, op ≠ .And ∧ op ≠ .Or → HasType Γ a ta → HasType Γ b tb →
-      (∀ va vb, ValType va ta → ValType vb tb → Good t (applyOp op va vb)) →
-      Good t (exec (n + 1) env (.Binop op a b)).out := by
-    intro op a b ta tb t hop ha hb happ
-    rw [exec_strict n env op a b hop]
-    exact bind_good (ih env Γ a ta henv ha) fun va hva =>
-      bind_good (ih env Γ b tb henv hb) fun vb hvb => happ va vb hva hvb
-  cases h with
+  induction h generalizing env with
   | nat hn => simp [exec, hn, Res.done, Good]; exact .nat
   | bool => simp [exec, Res.done, Good]; exact .bool
   | unit => simp [exec, Res.done, Good]; exact .unit
   | var hx =>
     obtain ⟨v, hv, ht⟩ := envType_lookup henv _ _ hx
     simp [exec, hv, Res.done, Good, ht]
-  | @arith _ op a b hop ha hb =>
+  | @arith Γ op a b hop ha hb iha ihb =>
     have hne : op ≠ .And ∧ op ≠ .Or := by
       simp only [List.mem_cons, List.mem_nil_iff, or_false] at hop
       constructor <;> rcases hop with rfl | rfl | rfl | rfl | rfl <;> decide
-    exact strict op a b _ _ _ hne ha hb fun va vb ha hb =>
-      applyOp_good _ va vb _ (Or.inl ⟨hop, ha, hb, rfl⟩)
-  | @cmp _ op a b hop ha hb =>
+    rw [exec_strict n env op a b hne]
+    exact bind_good (iha env henv) fun va hva => bind_good (ihb env henv) fun vb hvb =>
+      applyOp_good _ va vb _ (Or.inl ⟨hop, hva, hvb, rfl⟩)
+  | @cmp Γ op a b hop ha hb iha ihb =>
     have hne : op ≠ .And ∧ op ≠ .Or := by
       simp only [List.mem_cons, List.mem_nil_iff, or_false] at hop
       constructor <;> rcases hop with rfl | rfl | rfl | rfl <;> decide
-    exact strict op a b _ _ _ hne ha hb fun va vb ha hb =>
-      applyOp_good _ va vb _ (Or.inr (Or.inl ⟨hop, ha, hb, rfl⟩))
-  | @eq _ op a b u hop hu ha hb =>
+    rw [exec_strict n env op a b hne]
+    exact bind_good (iha env henv) fun va hva => bind_good (ihb env henv) fun vb hvb =>
+      applyOp_good _ va vb _ (Or.inr (Or.inl ⟨hop, hva, hvb, rfl⟩))
+  | @eq Γ op a b u hop hu ha hb iha ihb =>
     have hne : op ≠ .And ∧ op ≠ .Or := by
       simp only [List.mem_cons, List.mem_nil_iff, or_false] at hop
       constructor <;> rcases hop with rfl | rfl <;> decide
-    exact strict op a b _ _ _ hne ha hb fun va vb ha hb =>
-      applyOp_good _ va vb _ (Or.inr (Or.inr (Or.inl ⟨hop, ⟨u, hu, ha, hb⟩, rfl⟩)))
-  | @logic _ op a b hop ha hb =>
-    have ga := ih env Γ a _ henv ha; have gb := ih env Γ b _ henv hb
+    rw [exec_strict n env op a b hne]
+    exact bind_good (iha env henv) fun va hva => bind_good (ihb env henv) fun vb hvb =>
+      applyOp_good _ va vb _ (Or.inr (Or.inr (Or.inl ⟨hop, ⟨u, hu, hva, hvb⟩, rfl⟩)))
+  | @logic Γ op a b hop ha hb iha ihb =>
+    have ga := iha env henv; have gb := ihb env henv
     simp only [List.mem_cons, List.mem_nil_iff, or_false] at hop
     rcases hop with rfl | rfl | rfl
     · simp only [exec]
@@ -412,26 +407,32 @@ theorem exec_good : ∀ n env Γ e t, EnvType env Γ → HasType Γ e t → Good
       · exact bind_good gb fun w hw => by
           obtain ⟨y, rfl⟩ := valType_bool hw; simp [Res.done, Good]; exact .bool
       · simp [Res.done, Good]; exact .bool
-    · exact strict _ _ _ _ _ _ (by decide) ha hb fun va vb ha hb =>
-        applyOp_good _ va vb _ (Or.inr (Or.inr (Or.inr ⟨rfl, ha, hb, rfl⟩)))
-  | not ha =>
+    · rw [exec_strict n env _ a b (by decide)]
+      exact bind_good ga fun va hva => bind_good gb fun vb hvb =>
+        applyOp_good _ va vb _ (Or.inr (Or.inr (Or.inr ⟨rfl, hva, hvb, rfl⟩)))
+  | not ha iha =>
     simp only [exec]
-    refine bind_good (ih env Γ _ _ henv ha) fun v hv => ?_
+    refine bind_good (iha env henv) fun v hv => ?_
     obtain ⟨x, rfl⟩ := valType_bool hv; simp [Res.done, Good]; exact .bool
-  | let_ ha hb =>
+  | let_ ha hb iha ihb =>
     simp only [exec]
-    exact bind_good (ih env Γ _ _ henv ha) fun v hv => ih _ _ _ _ (.cons hv henv) hb
-  | if_ hc ha hb =>
+    exact bind_good (iha env henv) fun v hv => ihb _ (.cons hv henv)
+  | if_ hc ha hb ihc iha ihb =>
     simp only [exec]
-    refine bind_good (ih env Γ _ _ henv hc) fun v hv => ?_
+    refine bind_good (ihc env henv) fun v hv => ?_
     obtain ⟨x, rfl⟩ := valType_bool hv
     cases x
-    · exact ih env Γ _ _ henv hb
-    · exact ih env Γ _ _ henv ha
+    · exact ihb env henv
+    · exact iha env henv
   | fun_ hb => simp only [exec, Good]; exact .clo henv hb
-  | app hf ha =>
+  | app hf ha ihf iha =>
     simp only [exec]
-    refine bind_good (ih env Γ _ _ henv hf) fun vf hvf => bind_good (ih env Γ _ _ henv ha) fun va hva => ?_
+    refine bind_good (ihf env henv) fun vf hvf => bind_good (iha env henv) fun va hva => ?_
+    cases n with
+    | zero => simp [Res.done, Good]
+    | succ m =>
+    have ih := hcall m rfl
+    simp only
     cases hvf with
     | clo henv' hb => exact ih _ _ _ _ (.cons hva henv') hb
     | @recClo env' Γ' defs g _ henv' hnd hfun hty hl =>
@@ -450,9 +451,15 @@ theorem exec_good : ∀ n env Γ e t, EnvType env Γ → HasType Γ e t → Good
         simp only at hty'
         cases hty' with
         | fun_ hbody => exact ih _ _ _ _ (.cons hva (recEnv_type henv' hnd hfun hty)) hbody
-  | letrec hnd hfun hty hb =>
+  | letrec hnd hfun hty hb _ ihb =>
     simp only [exec]
-    exact ih _ _ _ _ (recEnv_type henv hnd hfun hty) hb
+    exact ihb _ (recEnv_type henv hnd hfun hty)
+
+theorem exec_good : ∀ n env Γ e t, EnvType env Γ → HasType Γ e t → Good t (exec n env e).out := by
+  intro n
+  induction n with
+  | zero => exact exec_good_at 0 (fun m h => by omega)
+  | succ n ih => exact exec_good_at (n + 1) (fun m h => by cases h; exact ih)
 
 theorem _root_.Spec.Compiler.T2_proof : Spec.Compiler.T2 := by
   intro e t h n

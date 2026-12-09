@@ -2,12 +2,12 @@
      IDs are stable: a requirement keeps its ID while its source quote still matches. -->
 # Requirements: compiler
 source: design/compiler.md
-source-hash: 3f39f7b6b01199e1
+source-hash: 2b46c193b39d8b0b
 
 ## L1
 - kind: definition
 - source: "A program's meaning is the result of evaluating its main expression, from left to right, calling by value"
-- statement: Spec.Compiler.exec (milestone 2, with a budget): operands left to right, a let's definition before its body, a function and then its argument before the call, a runtime error stops evaluation; approved as part of the statements that use it (T2, C1): their approval hash covers the spec definitions they depend on.
+- statement: Spec.Compiler.exec (milestone 2, with a budget of calls: each call spends one unit, a call with budget 0 is not finished, everything else is free): operands left to right, a let's definition before its body, a function and then its argument before the call, a runtime error stops evaluation; approved as part of the statements that use it (T2, C1): their approval hash covers the spec definitions they depend on.
 - lean: —
 - status: informative
 
@@ -63,7 +63,7 @@ source-hash: 3f39f7b6b01199e1
 ## T2
 - kind: behavior
 - source: "**Well-typed programs do not go wrong.** Evaluating a well-typed program never meets a situation the language gives no meaning to"
-- statement: For every budget, a closed expression of type t evaluates to a value of type t, a runtime error, or timeout (not finished); never wrong.
+- statement: For every budget of calls, a closed expression of type t evaluates to a value of type t, a runtime error, or timeout (not finished); never wrong.
 - lean: Spec.Compiler.T2
 - status: formalized
 
@@ -168,7 +168,7 @@ source-hash: 3f39f7b6b01199e1
 ## C1
 - kind: behavior
 - source: "**The compiled program does what the program means.**"
-- statement: When e compiles, for any registers satisfying Room, any distinct code addresses and any budget n: if exec n ends, the code ends the same way after some steps (value encoded in rax, or the error routine with code 1 overflow / 2 division by zero); if exec n is not finished, the code is still running after n steps; either may instead be code 4 (out of memory) but only when OomOk holds; never stuck.
+- statement: When e compiles, for any registers satisfying Room, any distinct code addresses and any budget n (of calls): if exec n ends, the code ends the same way after some steps (value encoded in rax, or the error routine with code 1 overflow / 2 division by zero); if exec n is not finished, the code is still running after n steps; either may instead be code 4 (out of memory) but only when OomOk holds; never stuck.
 - lean: Spec.Compiler.C1
 - status: formalized
 
