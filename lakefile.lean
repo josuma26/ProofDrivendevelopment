@@ -53,7 +53,7 @@ lean_lib examples_budget where
 
 lean_lib examples_compiler where
   srcDir := "examples/compiler"
-  roots := #[`Gen.ML.Josc, `Gen.ML.JoscTesting, `Spec.Compiler, `Proofs.Compiler, `Proofs.CompilerBound, `Proofs.CompilerCount, `Proofs.CompilerLabels, `Proofs.CompilerMachine, `Proofs.CompilerOps, `Proofs.CompilerScope, `Proofs.CompilerSim, `Proofs.CompilerSimA, `Proofs.CompilerSimB, `Proofs.CompilerSimC, `Proofs.CompilerSimD, `Proofs.CompilerSimE, `Proofs.CompilerW1]
+  roots := #[`Gen.ML.Josc, `Gen.ML.JoscTesting, `Spec.Compiler, `Proofs.Compiler, `Proofs.CompilerBound, `Proofs.CompilerCount, `Proofs.CompilerLabels, `Proofs.CompilerMachine, `Proofs.CompilerOps, `Proofs.CompilerScope, `Proofs.CompilerSim, `Proofs.CompilerSimA, `Proofs.CompilerSimB, `Proofs.CompilerSimC, `Proofs.CompilerSimD, `Proofs.CompilerSimE, `Proofs.CompilerSimF, `Proofs.CompilerW1]
 
 lean_lib examples_dijkstra where
   srcDir := "examples/dijkstra"
