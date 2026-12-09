@@ -96,3 +96,13 @@ planning it, phase 2).
   capture indices, capture counts and letrec sizes are bounded by the construct count; the stack
   depth is the Nat `dep`. With fewer than 2^27 constructs, every displacement/immediate fits 32 bits.
   Lesson: check with `lake build` (no auto-bound implicits), not only `lake env lean`.
+- M2 proofs, C1 layer 3 (2026-12-09): the simulation is proven for every construct and every
+  budget (Proofs/CompilerSim*.lean, A–L; `sim_all`). Closures are related to words through a ghost
+  heap (value per block address), so the relation is not recursive and cyclic letrec closures need
+  nothing special: a letrec registers all its blocks before filling them (`place`), and the fill
+  runs under a frame invariant without the heap's (`Frame`). Calls use an outer induction on the
+  budget. Problems: 15-minute checks on a loaded machine (one file at a time, background); omega
+  failing on tuple projections (`(f, k, ys).2.2` vs `ys`) and on `{m with ...}` terms; type
+  ascriptions needed on `∀ j d, Y[j]? = ...` binders; a stack word, not the frame, has to identify a
+  block's address (two blocks can hold the same closure value). Found nothing wrong in the compiler.
+  Left: layer 4 (the top-level C1 from `compile`: layout, `Glob`, initial stack check, `Ret`).
