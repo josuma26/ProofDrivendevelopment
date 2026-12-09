@@ -2,12 +2,12 @@
      IDs are stable: a requirement keeps its ID while its source quote still matches. -->
 # Requirements: compiler
 source: design/compiler.md
-source-hash: 2c8e5ed9839b9f21
+source-hash: 3f39f7b6b01199e1
 
 ## L1
 - kind: definition
 - source: "A program's meaning is the result of evaluating its main expression, from left to right, calling by value"
-- statement: Spec.Compiler.eval (milestone 1): operands left to right, a let's definition before its body, a runtime error stops evaluation; approved as part of the statements that use it (T2, C1): their approval hash covers the spec definitions they depend on.
+- statement: Spec.Compiler.exec (milestone 2, with a budget): operands left to right, a let's definition before its body, a function and then its argument before the call, a runtime error stops evaluation; approved as part of the statements that use it (T2, C1): their approval hash covers the spec definitions they depend on.
 - lean: —
 - status: informative
 
@@ -42,35 +42,35 @@ source-hash: 2c8e5ed9839b9f21
 ## O1
 - kind: definition
 - source: "both short-circuit: the right operand is evaluated only when needed"
-- statement: eval evaluates the right operand of and (or) only when the left one is true (false); approved as part of the statements that use it (T2, C1): their approval hash covers the spec definitions they depend on.
+- statement: exec evaluates the right operand of and (or) only when the left one is true (false); approved as part of the statements that use it (T2, C1): their approval hash covers the spec definitions they depend on.
 - lean: —
 - status: informative
 
 ## R1
 - kind: definition
 - source: "The main expression has type `Nat`, `Bool` or `Unit`, so the value can be printed."
-- statement: Milestone 1 has only these types; from milestone 2 the compiler must reject other result types.
-- lean: —
-- status: deferred
+- statement: Part of C2/C3: a program compiles only when its type is Nat, Bool or Unit (isBase); a program whose result is a function is rejected.
+- lean: Spec.Compiler.C3
+- status: informative
 
 ## T1
 - kind: definition
 - source: "each expression has the type the usual rules give it"
-- statement: Spec.Compiler.HasType: the typing rules of milestone 1 (constants, variables, operations, not, let, if).
+- statement: Spec.Compiler.HasType: the typing rules of milestone 2 (constants, variables, operations with = and <> on Nat/Bool/Unit only, not, let, if, fun, application, letrec with distinct names whose definitions are funs).
 - lean: Spec.Compiler.HasType
 - status: formalized
 
 ## T2
 - kind: behavior
 - source: "**Well-typed programs do not go wrong.** Evaluating a well-typed program never meets a situation the language gives no meaning to"
-- statement: Milestone 1 (evaluation always ends): a closed expression of type t evaluates to a value of type t or a runtime error, never wrong.
+- statement: For every budget, a closed expression of type t evaluates to a value of type t, a runtime error, or timeout (not finished); never wrong.
 - lean: Spec.Compiler.T2
 - status: formalized
 
 ## T2a
 - kind: definition
 - source: "it gives a value of its type"
-- statement: Spec.Compiler.ValType: naturals have type Nat, booleans Bool, unit Unit.
+- statement: Spec.Compiler.ValType (with EnvType): naturals Nat, booleans Bool, unit Unit; a closure a → t when its environment is well typed and its body has type t; a letrec function its declared type when the letrec is well typed.
 - lean: Spec.Compiler.ValType
 - status: formalized
 
@@ -112,7 +112,7 @@ source-hash: 2c8e5ed9839b9f21
 ## M1
 - kind: definition
 - source: "The meaning of these instructions is a model, in Lean, of what the processor does"
-- statement: Spec.Compiler.X86 (step, run, start): registers and stack words of 64 bits; strict: unwritten or out-of-stack memory, undefined flags, missing labels and an unbalanced return are stuck. Checked against the CPU by tests/hw.sh (120 random programs agree); approved as part of the statements that use it (C1): their approval hash covers the spec definitions they depend on.
+- statement: Spec.Compiler.X86 (step, run, start, Config): registers and memory words of 64 bits, the stack and the heap; calls and returns through code addresses left open (C1 holds for any distinct addresses); strict: unwritten memory or memory outside the stack and heap, undefined flags, missing labels, unknown code addresses are stuck. Checked against the CPU by tests/hw.sh (150 random programs with closures and recursion agree); approved as part of the statements that use it (C1): their approval hash covers the spec definitions they depend on.
 - lean: —
 - status: informative
 
@@ -122,6 +122,34 @@ source-hash: 2c8e5ed9839b9f21
 - statement: Spec.Compiler.encode; approved as part of the statements that use it (C1): their approval hash covers the spec definitions they depend on.
 - lean: —
 - status: informative
+
+## F1
+- kind: definition
+- source: "**Closure conversion** first turns the program into a *core* program in which no function refers to a variable of an enclosing function"
+- statement: The compiler's internal stage (Closure.convert); its correctness is a step of C1's proof, not a separate statement.
+- lean: —
+- status: informative
+
+## F2
+- kind: behavior
+- source: "Calls are not tail calls yet: every call takes stack"
+- statement: Part of C1 (out of memory is allowed when the stack is too small for the calls' nesting); tail calls are open question A2.
+- lean: Spec.Compiler.C1
+- status: informative
+
+## F3
+- kind: definition
+- source: "**Code addresses are opaque.**"
+- statement: C1 quantifies over every injective choice of code addresses (Config.addr).
+- lean: Spec.Compiler.C1
+- status: informative
+
+## H1
+- kind: assumption
+- source: "The runtime gives the program a stack and a heap that do not overlap."
+- statement: Spec.Compiler.Room: the stack limit is at most the stack pointer, the heap's start at most its end, and the two regions do not overlap; a hypothesis of C1, guaranteed by the (trusted) runtime.
+- lean: Spec.Compiler.Room
+- status: formalized
 
 ## A1
 - kind: assumption
@@ -133,55 +161,55 @@ source-hash: 2c8e5ed9839b9f21
 ## S1
 - kind: behavior
 - source: "Before the stack grows past what was checked, the compiled code compares the stack pointer with the limit and stops with `out of memory` when the stack would not have room"
-- statement: Part of C1: running out of stack ends in out of memory (code 4), and only when the stack between the limit and the stack pointer is smaller than 8 bytes per construct.
+- statement: Part of C1: running out of stack or heap ends in out of memory (code 4), and only as OomOk says.
 - lean: Spec.Compiler.C1
 - status: informative
 
 ## C1
 - kind: behavior
 - source: "**The compiled program does what the program means.**"
-- statement: Milestone 1: when e compiles, running its code on the x86-64 model from any registers ends with e's value encoded in rax, or calls the error routine with the runtime error's code (1 overflow, 2 division by zero), or, only when the stack (from the limit in rdi to the stack pointer) has less than 8 bytes per construct, with code 4 (out of memory); within as many steps as it has instructions; never stuck (memory outside [limit, base) is never used).
+- statement: When e compiles, for any registers satisfying Room, any distinct code addresses and any budget n: if exec n ends, the code ends the same way after some steps (value encoded in rax, or the error routine with code 1 overflow / 2 division by zero); if exec n is not finished, the code is still running after n steps; either may instead be code 4 (out of memory) but only when OomOk holds; never stuck.
 - lean: Spec.Compiler.C1
 - status: formalized
 
 ## C1b
 - kind: behavior
 - source: "runs forever when the program runs forever"
-- statement: Milestone 2 (recursion).
-- lean: —
-- status: deferred
+- statement: Part of C1: the timeout case (when exec is unfinished for every budget, the code never ends, except out of memory).
+- lean: Spec.Compiler.C1
+- status: informative
 
 ## C1c
-- kind: behavior
-- source: "except that it may stop early with `out of memory` when the heap or the stack is exhausted, and only then."
-- statement: The heap part: milestone 3. The stack part is in C1.
-- lean: —
-- status: deferred
+- kind: definition
+- source: "The compiled code stops with `out of memory` only when the room it was given is too small for what evaluation needs"
+- statement: Spec.Compiler.OomOk: the stack has less than (8 per construct + 24 bytes) times (deepest call nesting + 1), or the heap less than (8 per construct + 16 bytes) times the closures allocated.
+- lean: Spec.Compiler.OomOk
+- status: formalized
 
 ## C2
 - kind: behavior
 - source: "**Compilation succeeds for every well-typed program**"
-- statement: A closed expression of type t with fewer than 2^28 constructs compiles, with t's type code (0 Nat, 1 Bool, 2 Unit) for the runtime; larger programs are rejected as too large (the compiler's labels, offsets and immediates stay in range).
+- statement: A closed expression of type t (Nat, Bool or Unit) with fewer than 2^27 constructs compiles, with t's type code (0 Nat, 1 Bool, 2 Unit) for the runtime; larger programs are rejected as too large (the compiler's labels, offsets and immediates stay in range).
 - lean: Spec.Compiler.C2
 - status: formalized
 
 ## C3
 - kind: behavior
 - source: "The type checker decides whether a program is well typed"
-- statement: Only well-typed programs compile: compile e = Ok (code, tc) gives a type t of e with tc its code.
+- statement: Only well-typed programs compile: compile e = Ok (code, tc) gives a type t (Nat, Bool or Unit) of e with tc its code.
 - lean: Spec.Compiler.C3
 - status: formalized
 
 ## W1
 - kind: behavior
-- source: "a program of 2^28 constructs or more is rejected as too large"
-- statement: Every instruction of a compiled program (always fewer than 2^28 constructs) can be encoded by the assembler (no immediate destination, no memory-to-memory, 32-bit immediates and offsets except a 64-bit move into a register).
+- source: "a program of 2^27 constructs or more is rejected as too large"
+- statement: Every instruction of a compiled program (always fewer than 2^27 constructs; including calls' offsets) can be encoded by the assembler (no immediate destination, no memory-to-memory, 32-bit immediates and offsets except a 64-bit move into a register).
 - lean: Spec.Compiler.W1
 - status: formalized
 
 ## W1a
 - kind: definition
-- source: "a program of 2^28 constructs or more is rejected as too large"
+- source: "a program of 2^27 constructs or more is rejected as too large"
 - statement: Spec.Compiler.Encodable: what the assembler can encode.
 - lean: Spec.Compiler.Encodable
 - status: formalized
@@ -210,7 +238,7 @@ source-hash: 2c8e5ed9839b9f21
 ## GC1
 - kind: behavior
 - source: "every value the program can still use is either in a heap block reachable from the stack, or on the stack itself, whenever the runtime is called"
-- statement: Milestone 3 (first heap allocation); milestone 1 calls the runtime only to stop.
+- statement: Milestone 7 (the collector): the runtime is called only to stop so far, and a letrec's blocks are briefly incomplete between allocations (to fix before a collector exists).
 - lean: —
 - status: deferred
 

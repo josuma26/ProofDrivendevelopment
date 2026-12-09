@@ -1,0 +1,2 @@
+; runs forever without tail calls: stops with out of memory (stack)
+(letrec ((loop (-> Nat Nat) (fun (n Nat) (loop (+ n 1))))) (loop 0))

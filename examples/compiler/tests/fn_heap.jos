@@ -1,0 +1,3 @@
+; allocates a closure per iteration: 2 million closures = 32 MB of heap
+(letrec ((go (-> Nat Nat) (fun (n Nat) (if (= n 0) 0 (let f (-> Nat Nat) (fun (x Nat) (+ x n)) (- (f (go (- n 1))) n))))))
+  (go 100000))

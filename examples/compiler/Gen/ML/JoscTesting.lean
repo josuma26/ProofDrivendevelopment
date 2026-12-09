@@ -39,3 +39,7 @@ namespace ml.josc.Parse
 deriving instance Arbitrary for sexp
 instance : Shrinkable (sexp) := ⟨fun _ => []⟩
 end ml.josc.Parse
+namespace ml.josc.Closure
+deriving instance Arbitrary for cexpr
+instance : Shrinkable (cexpr) := ⟨fun _ => []⟩
+end ml.josc.Closure

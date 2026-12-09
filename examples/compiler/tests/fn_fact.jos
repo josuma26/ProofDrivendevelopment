@@ -1,0 +1,3 @@
+; factorial of 20, recursively
+(letrec ((fact (-> Nat Nat) (fun (n Nat) (if (= n 0) 1 (* n (fact (- n 1)))))))
+  (fact 20))

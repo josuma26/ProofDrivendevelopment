@@ -200,7 +200,7 @@ happen: the compiled code never crashes, reads or writes outside the stack and t
 outside its own code.
 
 **Compilation succeeds for every well-typed program**, unless the program is too large for the
-machine: a program of 2^28 constructs or more is rejected as too large (constructs are counted
+machine: a program of 2^27 constructs or more is rejected as too large (constructs are counted
 as in the syntax tree; below that limit every label, stack offset and constant of the compiled
 code fits the machine).
 
@@ -217,6 +217,49 @@ Each optimization is on its own and can be switched off:
 - **known calls**: applying a `fun` directly to an argument becomes a `let`;
 - later: inlining small functions, matching on a known constructor, unboxed tuples, register
   allocation.
+
+### Functions and closures
+
+From milestone 2 a value can be a function. How functions run in the compiled code:
+
+- **Closure conversion** first turns the program into a *core* program in which no function
+  refers to a variable of an enclosing function. Every `fun` becomes a numbered *code* (its
+  argument, the variables it captures, its body) and, where the `fun` was, an expression that
+  builds a closure from that code and the current values of the captured variables. A variable
+  of an enclosing function is read from the closure. The core program means the same as the
+  original one (proven as a step of the proof that the compiled program does what the program
+  means).
+- **A closure** is a heap block: a header word, the address of its code, then one field per
+  captured variable, in the order the code lists them. `letrec` builds the blocks of all its
+  functions first, then fills in their fields, so that each can capture itself and the others.
+- **A call** evaluates the function, then the argument, then jumps to the closure's code with the
+  argument in `rax` and the closure in `rbx`, pushing the address to return to. The callee checks
+  the stack (its frame must fit above the stack limit, or it stops with `out of memory`), keeps
+  the closure and the argument on the stack, computes the body into `rax` and returns. Calls are
+  not tail calls yet: every call takes stack, so a program that recurses without end eventually
+  stops with `out of memory` (proper tail calls are a later optimization).
+- **Code addresses are opaque.** The compiled code only stores code addresses in closures and on
+  the stack, compares nothing with them and computes nothing from them; the machine model leaves
+  their values unspecified (any distinct words), and the proof holds whatever they are.
+- **The heap** is a region the runtime reserves and passes to the program, with its end. The
+  compiled code keeps the next free word in `r15` and the end in `r14`, and before writing a block
+  checks that it fits, stopping with `out of memory` otherwise. Nothing is ever freed yet.
+
+**Running forever.** What a program means is defined with a budget: evaluation with budget `n`
+gives the outcome, or "not finished" when evaluating needs to go more than `n` levels deep (each
+subexpression evaluated, and each function body a call evaluates, is one level deeper). A
+program runs forever when it is not finished for every budget. The correctness statement says,
+for every budget: when the program has an outcome within that budget the compiled code ends with
+that outcome (or out of memory), and when it has none the compiled code has not ended after as
+many steps as the budget (or stopped with out of memory). So a program that runs forever gives
+compiled code that never returns a value or an error.
+
+**Out of memory, precisely.** The compiled code stops with `out of memory` only when the room it
+was given is too small for what evaluation needs: the stack has room for fewer frames than the
+deepest nesting of calls evaluation reaches, plus one (a frame takes at most 8 bytes per construct
+of the program, plus 24), or the heap has room for fewer words than evaluation allocates (a
+closure takes at most 2 words plus one per construct of the program). The runtime gives the
+program a stack and a heap that do not overlap.
 
 ## The runtime
 
@@ -266,11 +309,10 @@ explored and proven before the next starts.
 1. **Straight line, end to end**: naturals, booleans, unit, operations, `let`, `if`; the x86-64
    model, code generation, the runtime, a real executable. Proven: the compiled code computes the
    value or the same runtime error.
-2. **Functions**: `fun`, application, `letrec`; closures and closure conversion; calls and the
-   stack discipline. Proven: closure conversion and code generation preserve meaning, including
-   running forever.
-3. **Data**: tuples, data types, constructors, `match` with nested patterns; heap allocation and
-   `out of memory`.
+2. **Functions**: `fun`, application, `letrec`, function types; closures and closure conversion;
+   the heap and its `out of memory`; calls and the stack discipline. Proven: closure conversion
+   and code generation preserve meaning, including running forever.
+3. **Data**: tuples, data types, constructors, `match` with nested patterns.
 4. **Types**: the type checker for the whole language with System F; exhaustiveness and redundancy
    of matches (proven: an accepted match covers every value of its type); type soundness; erasure.
 5. **Parsing**: the S-expression reader and the declaration/expression parser. Proven: printing a

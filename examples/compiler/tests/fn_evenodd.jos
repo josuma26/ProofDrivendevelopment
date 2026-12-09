@@ -1,0 +1,4 @@
+; mutual recursion
+(letrec ((even (-> Nat Bool) (fun (n Nat) (if (= n 0) true (odd (- n 1)))))
+         (odd (-> Nat Bool) (fun (n Nat) (if (= n 0) false (even (- n 1))))))
+  (and (even 1000) (odd 777)))

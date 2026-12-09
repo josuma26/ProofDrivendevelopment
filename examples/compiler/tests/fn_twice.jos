@@ -1,0 +1,5 @@
+; higher order: twice (twice inc) 0 = 4, plus a captured variable from two levels out
+(let k Nat 100
+  (let twice (-> (-> Nat Nat) (-> Nat Nat)) (fun (f (-> Nat Nat)) (fun (x Nat) (f (f x))))
+    (let inc (-> Nat Nat) (fun (x Nat) (+ x 1))
+      (+ ((twice (twice inc)) 0) ((fun (y Nat) ((fun (z Nat) (+ k (+ y z))) 1)) 2)))))

@@ -73,3 +73,21 @@ change, not as terms); `set` and `simp` normalising `8` to `8#64` or rewriting g
 general distinctness invariant over label sets, not intervals (the `if` code interleaves ranges).
 Found nothing wrong in the compiler during the proof (the size-limit bug was found while
 planning it, phase 2).
+
+## Phase 4: milestone 2 design, code and spec (2026-12-08, ~3 hours)
+- Design (new section "Functions and closures"): closure conversion to a core language; flat
+  closures on a bump-allocated heap (rsi next, r8 end, checked before each block); calls with the
+  argument in rax and the closure in r9, a stack check at every function's entry; code addresses
+  opaque; meaning with a budget so "runs forever" is stated (every budget unfinished ⇒ code never
+  ends); out of memory justified by call depth and allocations. Size limit lowered to 2^27 so that
+  closure offsets fit 32-bit displacements. Open question A2: tail calls (default: later).
+- OCaml: closure.ml (new, 110 lines), codegen 150 → 250, typecheck 57 → 95, parse +40; runtime
+  passes a heap (JOS_HEAP_MB, default 256). Extraction: one translator limitation (a record holding
+  a nested inductive got `deriving DecidableEq`; used a pair instead).
+- Spec: `exec` (budget, counts allocations and call depth), closures and letrec closures as values,
+  `ValType`/`EnvType` mutual, the machine with a heap, `CallMem`/`Lea`/`Ret` through code
+  addresses, `Room`, `OomOk`, C1 for every budget.
+- Testing: 3000 random programs (1793 make closures, 25 run past budget 400), every one at four
+  budgets, small stacks and heaps: 0 failures. Hardware: 150 random programs, all samples correct
+  first try (factorial 20, closures, mutual recursion, higher order, heap and stack exhaustion).
+- Not yet: the proofs (the milestone 1 ones are out of the build until reworked).

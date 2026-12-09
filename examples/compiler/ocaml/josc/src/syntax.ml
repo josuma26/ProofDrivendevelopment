@@ -1,7 +1,8 @@
-(* Joscript syntax (design/compiler.md, "Syntax"), milestone 1: naturals, booleans, unit,
-   operations, let, if. Later milestones add functions, data and polymorphism. *)
+(* Joscript syntax (design/compiler.md, "Syntax"), milestone 2: naturals, booleans, unit,
+   operations, let, if, functions, application, letrec. Later milestones add data and
+   polymorphism. *)
 
-type ty = TNat | TBool | TUnit
+type ty = TNat | TBool | TUnit | TFun of ty * ty
 
 type binop =
   | Add | Sub | Mul | Div | Mod          (* on naturals *)
@@ -18,3 +19,6 @@ type expr =
   | Not of expr
   | Let of string * ty * expr * expr     (* (let x t e1 e2) *)
   | If of expr * expr * expr
+  | Fun of string * ty * expr            (* (fun (x t) e) *)
+  | App of expr * expr                   (* (f e) *)
+  | Letrec of (string * ty * expr) list * expr   (* (letrec ((f t e) ...) body), each e a fun *)

@@ -2,7 +2,9 @@
    checked by assembling and running test programs. *)
 open X86
 
-let reg_name (r : reg) : string = match r with RAX -> "rax" | RCX -> "rcx" | RDX -> "rdx" | RSP -> "rsp" | RDI -> "rdi"
+let reg_name (r : reg) : string =
+  match r with
+  | RAX -> "rax" | RCX -> "rcx" | RDX -> "rdx" | RSP -> "rsp" | RDI -> "rdi" | RSI -> "rsi" | R8 -> "r8" | R9 -> "r9"
 
 let operand (o : operand) : string =
   match o with
@@ -31,6 +33,8 @@ let instr (i : instr) : string =
   | Label l -> label l ^ ":"
   | Fail c -> "  mov rdi, " ^ string_of_int c ^ "\n  and rsp, -16\n  call _jos_error"
   | Ret -> "  ret"
+  | Lea (r, l) -> "  lea " ^ reg_name r ^ ", [rel " ^ label l ^ "]"
+  | CallMem (r, off) -> "  call " ^ operand (Mem (r, off))
 
 (* the assembly file: the code as _jos_main, and the result type's code as _jos_result_type *)
 let file (code : instr list) (type_code : int) : string =

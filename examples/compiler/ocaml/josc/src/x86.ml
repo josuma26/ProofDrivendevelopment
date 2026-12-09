@@ -1,8 +1,11 @@
 (* The x86-64 instructions the compiler emits (design/compiler.md, "The machine"). Their meaning
    is a model in Lean (Spec/Compiler.lean); Asm prints them as NASM text.
-   Values are tagged words: a natural n is 2n+1, false/true are 1/3, () is 1. *)
+   Values are tagged words: a natural n is 2n+1, false/true are 1/3, () is 1, a closure is the
+   address of its heap block. *)
 
-type reg = RAX | RCX | RDX | RSP | RDI   (* rdi: the stack limit at the program's entry *)
+(* rdi: the stack limit; rsi: the next free heap word; r8: the heap's end; r9: the closure a
+   call is made with *)
+type reg = RAX | RCX | RDX | RSP | RDI | RSI | R8 | R9
 
 type operand =
   | Reg of reg
@@ -27,4 +30,6 @@ type instr =
   | Jmp of int
   | Label of int
   | Fail of int                  (* call the runtime's error routine with this code; never returns *)
-  | Ret
+  | Ret                          (* return to the address on the stack, or to the runtime *)
+  | Lea of reg * int             (* the register := the address of the label *)
+  | CallMem of reg * int         (* push the return address, jump to the address at [reg + offset] *)

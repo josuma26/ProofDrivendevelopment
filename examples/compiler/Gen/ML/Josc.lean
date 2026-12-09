@@ -8,14 +8,15 @@ import PDD.Actor
 
 namespace ml.josc.Syntax
 
-/-- examples/compiler/ocaml/josc/src/syntax.ml:4:1 -/
+/-- examples/compiler/ocaml/josc/src/syntax.ml:5:1 -/
 inductive ty where
   | TNat
   | TBool
   | TUnit
+  | TFun (a0 : ty) (a1 : ty)
   deriving DecidableEq, Hashable, Repr, Inhabited
 
-/-- examples/compiler/ocaml/josc/src/syntax.ml:6:1 -/
+/-- examples/compiler/ocaml/josc/src/syntax.ml:7:1 -/
 inductive binop where
   | Add
   | Sub
@@ -33,7 +34,7 @@ inductive binop where
   | Xor
   deriving DecidableEq, Hashable, Repr, Inhabited
 
-/-- examples/compiler/ocaml/josc/src/syntax.ml:12:1 -/
+/-- examples/compiler/ocaml/josc/src/syntax.ml:13:1 -/
 inductive expr where
   | Nat (a0 : ML.int)
   | Bool (a0 : Bool)
@@ -43,7 +44,10 @@ inductive expr where
   | Not (a0 : expr)
   | Let (a0 : String) (a1 : ty) (a2 : expr) (a3 : expr)
   | If (a0 : expr) (a1 : expr) (a2 : expr)
-  deriving DecidableEq, Hashable, Repr, Inhabited
+  | Fun (a0 : String) (a1 : ty) (a2 : expr)
+  | App (a0 : expr) (a1 : expr)
+  | Letrec (a0 : List (String × ty × expr)) (a1 : expr)
+  deriving BEq, Hashable, Repr, Inhabited
 
 end ml.josc.Syntax
 
@@ -57,9 +61,11 @@ def ty_name (t : Syntax.ty) : String :=
     | Syntax.ty.TBool =>
       "Bool"
     | Syntax.ty.TUnit =>
-      "Unit")
+      "Unit"
+    | (Syntax.ty.TFun a b) =>
+      ("(-> " ++ ((ty_name a) ++ (" " ++ ((ty_name b) ++ ")")))))
 
-/-- examples/compiler/ocaml/josc/src/typecheck.ml:6:1 -/
+/-- examples/compiler/ocaml/josc/src/typecheck.ml:9:1 -/
 def lookup (x : String) (env : List (String × Syntax.ty)) : Option Syntax.ty :=
   (match env with
     | [] =>
@@ -70,7 +76,7 @@ def lookup (x : String) (env : List (String × Syntax.ty)) : Option Syntax.ty :=
       else
         (lookup x rest)))
 
-/-- examples/compiler/ocaml/josc/src/typecheck.ml:9:1 -/
+/-- examples/compiler/ocaml/josc/src/typecheck.ml:12:1 -/
 def op_name (op : Syntax.binop) : String :=
   (match op with
     | Syntax.binop.Add =>
@@ -102,7 +108,7 @@ def op_name (op : Syntax.binop) : String :=
     | Syntax.binop.Xor =>
       "xor")
 
-/-- examples/compiler/ocaml/josc/src/typecheck.ml:16:1 -/
+/-- examples/compiler/ocaml/josc/src/typecheck.ml:19:1 -/
 def op_types (op : Syntax.binop) : ((Option Syntax.ty) × Syntax.ty) :=
   (match op with
     | Syntax.binop.Add | Syntax.binop.Sub | Syntax.binop.Mul | Syntax.binop.Div | Syntax.binop.Mod =>
@@ -114,11 +120,45 @@ def op_types (op : Syntax.binop) : ((Option Syntax.ty) × Syntax.ty) :=
     | Syntax.binop.And | Syntax.binop.Or | Syntax.binop.Xor =>
       ((some Syntax.ty.TBool), Syntax.ty.TBool))
 
-/-- examples/compiler/ocaml/josc/src/typecheck.ml:23:1 -/
+/-- examples/compiler/ocaml/josc/src/typecheck.ml:26:1 -/
 def mismatch (what : String) (want : Syntax.ty) (got : Syntax.ty) : String :=
   (what ++ (": expected " ++ ((ty_name want) ++ (", got " ++ (ty_name got)))))
 
-/-- examples/compiler/ocaml/josc/src/typecheck.ml:26:1 -/
+/-- examples/compiler/ocaml/josc/src/typecheck.ml:29:1 -/
+def is_base (t : Syntax.ty) : Bool :=
+  (match t with
+    | Syntax.ty.TNat | Syntax.ty.TBool | Syntax.ty.TUnit =>
+      true
+    | (Syntax.ty.TFun _ _) =>
+      false)
+
+/-- examples/compiler/ocaml/josc/src/typecheck.ml:31:1 -/
+def is_fun (e : Syntax.expr) : Bool :=
+  (match e with
+    | (Syntax.expr.Fun _ _ _) =>
+      true
+    | _ =>
+      false)
+
+/-- examples/compiler/ocaml/josc/src/typecheck.ml:34:1 -/
+def bind_defs (defs : List (String × Syntax.ty × Syntax.expr)) (env : List (String × Syntax.ty)) : List (String × Syntax.ty) :=
+  (match defs with
+    | [] =>
+      env
+    | ((f, t, _) :: rest) =>
+      ((f, t) :: (bind_defs rest env)))
+
+/-- examples/compiler/ocaml/josc/src/typecheck.ml:38:1 -/
+def distinct_defs (defs : List (String × Syntax.ty × Syntax.expr)) (seen : List String) : Bool :=
+  (match defs with
+    | [] =>
+      true
+    | ((f, _, _) :: rest) =>
+      ((!(ML.List.mem f seen)) && (distinct_defs rest (f :: seen))))
+
+mutual
+
+/-- examples/compiler/ocaml/josc/src/typecheck.ml:41:1 -/
 def type_of (env : List (String × Syntax.ty)) (e : Syntax.expr) : ML.result Syntax.ty String :=
   (match e with
     | (Syntax.expr.Nat n) =>
@@ -151,10 +191,13 @@ def type_of (env : List (String × Syntax.ty)) (e : Syntax.expr) : ML.result Syn
                 else
                   (ML.result.Ok res)))
             | (none, res) =>
-              (if (ta != tb) then
-                (ML.result.Error (mismatch ("right operand of " ++ (op_name op)) ta tb))
+              (if (!(is_base ta)) then
+                (ML.result.Error ("operands of " ++ ((op_name op) ++ ": cannot compare functions")))
               else
-                (ML.result.Ok res))))
+                (if (ta != tb) then
+                  (ML.result.Error (mismatch ("right operand of " ++ (op_name op)) ta tb))
+                else
+                  (ML.result.Ok res)))))
     | (Syntax.expr.Not a) =>
       (match (type_of env a) with
         | (ML.result.Error m) =>
@@ -184,29 +227,81 @@ def type_of (env : List (String × Syntax.ty)) (e : Syntax.expr) : ML.result Syn
             (if (ta != tb) then
               (ML.result.Error (mismatch "else branch of if" ta tb))
             else
-              (ML.result.Ok ta)))))
+              (ML.result.Ok ta))))
+    | (Syntax.expr.Fun x t body) =>
+      (match (type_of ((x, t) :: env) body) with
+        | (ML.result.Error m) =>
+          (ML.result.Error m)
+        | (ML.result.Ok tb) =>
+          (ML.result.Ok (Syntax.ty.TFun t tb)))
+    | (Syntax.expr.App f a) =>
+      (match ((type_of env f), (type_of env a)) with
+        | ((ML.result.Error m), _) | (_, (ML.result.Error m)) =>
+          (ML.result.Error m)
+        | ((ML.result.Ok tf), (ML.result.Ok ta)) =>
+          (match tf with
+            | (Syntax.ty.TFun targ tres) =>
+              (if (ta != targ) then
+                (ML.result.Error (mismatch "argument" targ ta))
+              else
+                (ML.result.Ok tres))
+            | _ =>
+              (ML.result.Error ("applying a " ++ ((ty_name tf) ++ ", not a function")))))
+    | (Syntax.expr.Letrec defs body) =>
+      (let env2 := (bind_defs defs env)
+       (if (!(distinct_defs defs [])) then
+         (ML.result.Error "letrec: a name is defined twice")
+       else
+         (match (check_defs env2 defs) with
+           | (ML.result.Error m) =>
+             (ML.result.Error m)
+           | (ML.result.Ok ()) =>
+             (type_of env2 body)))))
+
+/-- examples/compiler/ocaml/josc/src/typecheck.ml:90:1 -/
+def check_defs (env : List (String × Syntax.ty)) (defs : List (String × Syntax.ty × Syntax.expr)) : ML.result Unit String :=
+  (match defs with
+    | [] =>
+      (ML.result.Ok ())
+    | ((f, t, d) :: rest) =>
+      (if (!(is_fun d)) then
+        (ML.result.Error ("definition of " ++ (f ++ ": letrec defines functions only")))
+      else
+        (match (type_of env d) with
+          | (ML.result.Error m) =>
+            (ML.result.Error m)
+          | (ML.result.Ok td) =>
+            (if (td != t) then
+              (ML.result.Error (mismatch ("definition of " ++ f) t td))
+            else
+              (check_defs env rest)))))
+
+end
 
 end ml.josc.Typecheck
 
 namespace ml.josc.X86
 
-/-- examples/compiler/ocaml/josc/src/x86.ml:5:1 -/
+/-- examples/compiler/ocaml/josc/src/x86.ml:8:1 -/
 inductive reg where
   | RAX
   | RCX
   | RDX
   | RSP
   | RDI
+  | RSI
+  | R8
+  | R9
   deriving DecidableEq, Hashable, Repr, Inhabited
 
-/-- examples/compiler/ocaml/josc/src/x86.ml:7:1 -/
+/-- examples/compiler/ocaml/josc/src/x86.ml:10:1 -/
 inductive operand where
   | Reg (a0 : reg)
   | Imm (a0 : ML.int)
   | Mem (a0 : reg) (a1 : ML.int)
   deriving DecidableEq, Hashable, Repr, Inhabited
 
-/-- examples/compiler/ocaml/josc/src/x86.ml:13:1 -/
+/-- examples/compiler/ocaml/josc/src/x86.ml:16:1 -/
 inductive cond where
   | E
   | NE
@@ -216,7 +311,7 @@ inductive cond where
   | AE
   deriving DecidableEq, Hashable, Repr, Inhabited
 
-/-- examples/compiler/ocaml/josc/src/x86.ml:15:1 -/
+/-- examples/compiler/ocaml/josc/src/x86.ml:18:1 -/
 inductive instr where
   | Mov (a0 : operand) (a1 : operand)
   | Add (a0 : operand) (a1 : operand)
@@ -233,6 +328,8 @@ inductive instr where
   | Label (a0 : ML.int)
   | Fail (a0 : ML.int)
   | Ret
+  | Lea (a0 : reg) (a1 : ML.int)
+  | CallMem (a0 : reg) (a1 : ML.int)
   deriving DecidableEq, Hashable, Repr, Inhabited
 
 end ml.josc.X86
@@ -356,10 +453,18 @@ def ty_of (s : sexp) : ML.result Syntax.ty String :=
             (ML.result.Ok Syntax.ty.TUnit)
           else
             (ML.result.Error ("unknown type " ++ a)))))
+    | (sexp.Lst ((sexp.Atom "->") :: (a :: (b :: [])))) =>
+      (match ((ty_of a), (ty_of b)) with
+        | ((ML.result.Ok ta), (ML.result.Ok tb)) =>
+          (ML.result.Ok (Syntax.ty.TFun ta tb))
+        | ((ML.result.Error m), _) | (_, (ML.result.Error m)) =>
+          (ML.result.Error m))
     | _ =>
       (ML.result.Error "expected a type"))
 
-/-- examples/compiler/ocaml/josc/src/parse.ml:42:1 -/
+mutual
+
+/-- examples/compiler/ocaml/josc/src/parse.ml:44:1 -/
 def expr_of (s : sexp) : ML.result Syntax.expr String :=
   (match s with
     | (sexp.Num n) =>
@@ -377,15 +482,42 @@ def expr_of (s : sexp) : ML.result Syntax.expr String :=
             (ML.result.Error ("unexpected keyword " ++ a)))))
     | (sexp.Lst []) =>
       (ML.result.Ok Syntax.expr.Unit)
-    | (sexp.Lst ((sexp.Atom h) :: (a :: []))) =>
-      (if (h == "not") then
-        (match (expr_of a) with
-          | (ML.result.Ok ea) =>
-            (ML.result.Ok (Syntax.expr.Not ea))
-          | (ML.result.Error m) =>
-            (ML.result.Error m))
+    | (sexp.Lst ((sexp.Atom "not") :: (a :: []))) =>
+      (match (expr_of a) with
+        | (ML.result.Ok ea) =>
+          (ML.result.Ok (Syntax.expr.Not ea))
+        | (ML.result.Error m) =>
+          (ML.result.Error m))
+    | (sexp.Lst ((sexp.Atom "fun") :: ((sexp.Lst ((sexp.Atom x) :: (t :: []))) :: (b :: [])))) =>
+      (if (!(is_name x)) then
+        (ML.result.Error ("cannot bind keyword " ++ x))
       else
-        (ML.result.Error ("cannot read (" ++ (h ++ " ...)"))))
+        (match ((ty_of t), (expr_of b)) with
+          | ((ML.result.Ok tt), (ML.result.Ok eb)) =>
+            (ML.result.Ok (Syntax.expr.Fun x tt eb))
+          | ((ML.result.Error m), _) | (_, (ML.result.Error m)) =>
+            (ML.result.Error m)))
+    | (sexp.Lst ((sexp.Atom "letrec") :: ((sexp.Lst defs) :: (b :: [])))) =>
+      (match ((defs_of defs), (expr_of b)) with
+        | ((ML.result.Ok ds), (ML.result.Ok eb)) =>
+          (ML.result.Ok (Syntax.expr.Letrec ds eb))
+        | ((ML.result.Error m), _) | (_, (ML.result.Error m)) =>
+          (ML.result.Error m))
+    | (sexp.Lst ((sexp.Atom "if") :: (c :: (a :: (b :: []))))) =>
+      (match ((expr_of c), (expr_of a), (expr_of b)) with
+        | ((ML.result.Ok ec), (ML.result.Ok ea), (ML.result.Ok eb)) =>
+          (ML.result.Ok (Syntax.expr.If ec ea eb))
+        | ((ML.result.Error m), _, _) | (_, (ML.result.Error m), _) | (_, _, (ML.result.Error m)) =>
+          (ML.result.Error m))
+    | (sexp.Lst ((sexp.Atom "let") :: ((sexp.Atom x) :: (t :: (a :: (b :: [])))))) =>
+      (if (!(is_name x)) then
+        (ML.result.Error ("cannot bind keyword " ++ x))
+      else
+        (match ((ty_of t), (expr_of a), (expr_of b)) with
+          | ((ML.result.Ok tt), (ML.result.Ok ea), (ML.result.Ok eb)) =>
+            (ML.result.Ok (Syntax.expr.Let x tt ea eb))
+          | ((ML.result.Error m), _, _) | (_, (ML.result.Error m), _) | (_, _, (ML.result.Error m)) =>
+            (ML.result.Error m)))
     | (sexp.Lst ((sexp.Atom h) :: (a :: (b :: [])))) =>
       (match (binop_of h) with
         | (some op) =>
@@ -396,31 +528,35 @@ def expr_of (s : sexp) : ML.result Syntax.expr String :=
               (ML.result.Error m))
         | none =>
           (ML.result.Error ("cannot read (" ++ (h ++ " ...)"))))
-    | (sexp.Lst ((sexp.Atom h) :: (c :: (a :: (b :: []))))) =>
-      (if (h == "if") then
-        (match ((expr_of c), (expr_of a), (expr_of b)) with
-          | ((ML.result.Ok ec), (ML.result.Ok ea), (ML.result.Ok eb)) =>
-            (ML.result.Ok (Syntax.expr.If ec ea eb))
-          | ((ML.result.Error m), _, _) | (_, (ML.result.Error m), _) | (_, _, (ML.result.Error m)) =>
-            (ML.result.Error m))
-      else
-        (ML.result.Error ("cannot read (" ++ (h ++ " ...)"))))
-    | (sexp.Lst ((sexp.Atom h) :: ((sexp.Atom x) :: (t :: (a :: (b :: [])))))) =>
-      (if (h == "let") then
-        (if (!(is_name x)) then
-          (ML.result.Error ("cannot bind keyword " ++ x))
-        else
-          (match ((ty_of t), (expr_of a), (expr_of b)) with
-            | ((ML.result.Ok tt), (ML.result.Ok ea), (ML.result.Ok eb)) =>
-              (ML.result.Ok (Syntax.expr.Let x tt ea eb))
-            | ((ML.result.Error m), _, _) | (_, (ML.result.Error m), _) | (_, _, (ML.result.Error m)) =>
-              (ML.result.Error m)))
-      else
-        (ML.result.Error ("cannot read (" ++ (h ++ " ...)"))))
+    | (sexp.Lst (f :: (a :: []))) =>
+      (match ((expr_of f), (expr_of a)) with
+        | ((ML.result.Ok ef), (ML.result.Ok ea)) =>
+          (ML.result.Ok (Syntax.expr.App ef ea))
+        | ((ML.result.Error m), _) | (_, (ML.result.Error m)) =>
+          (ML.result.Error m))
     | (sexp.Lst _) =>
       (ML.result.Error "cannot read this list"))
 
-/-- examples/compiler/ocaml/josc/src/parse.ml:76:1 -/
+/-- examples/compiler/ocaml/josc/src/parse.ml:86:1 -/
+def defs_of (items : List sexp) : ML.result (List (String × Syntax.ty × Syntax.expr)) String :=
+  (match items with
+    | [] =>
+      (ML.result.Ok [])
+    | ((sexp.Lst ((sexp.Atom f) :: (t :: (d :: [])))) :: rest) =>
+      (if (!(is_name f)) then
+        (ML.result.Error ("cannot bind keyword " ++ f))
+      else
+        (match ((ty_of t), (expr_of d), (defs_of rest)) with
+          | ((ML.result.Ok tt), (ML.result.Ok ed), (ML.result.Ok ds)) =>
+            (ML.result.Ok ((f, tt, ed) :: ds))
+          | ((ML.result.Error m), _, _) | (_, (ML.result.Error m), _) | (_, _, (ML.result.Error m)) =>
+            (ML.result.Error m)))
+    | _ =>
+      (ML.result.Error "a letrec definition is (name type expression)"))
+
+end
+
+/-- examples/compiler/ocaml/josc/src/parse.ml:98:1 -/
 def program (toks : List token) : ML.result Syntax.expr String :=
   (match (read toks) with
     | (ML.result.Error m) =>
@@ -434,243 +570,190 @@ def program (toks : List token) : ML.result Syntax.expr String :=
 
 end ml.josc.Parse
 
-namespace ml.josc.Codegen
+namespace ml.josc.Closure
 
-/-- examples/compiler/ocaml/josc/src/codegen.ml:8:1 -/
-def overflow_label : ML.int :=
-  (0 : ML.int)
+/-- examples/compiler/ocaml/josc/src/closure.ml:8:1 -/
+inductive cexpr where
+  | CNat (a0 : ML.int)
+  | CBool (a0 : Bool)
+  | CUnit
+  | CVar (a0 : String)
+  | CEnv (a0 : ML.int)
+  | CBinop (a0 : Syntax.binop) (a1 : cexpr) (a2 : cexpr)
+  | CNot (a0 : cexpr)
+  | CLet (a0 : String) (a1 : cexpr) (a2 : cexpr)
+  | CIf (a0 : cexpr) (a1 : cexpr) (a2 : cexpr)
+  | CClo (a0 : ML.int) (a1 : List cexpr)
+  | CApp (a0 : cexpr) (a1 : cexpr)
+  | CLetrec (a0 : List (String × ML.int × (List cexpr))) (a1 : cexpr)
+  deriving BEq, Hashable, Repr, Inhabited
 
-/-- examples/compiler/ocaml/josc/src/codegen.ml:9:1 -/
-def div_zero_label : ML.int :=
-  (1 : ML.int)
+/-- examples/compiler/ocaml/josc/src/closure.ml:25:1 -/
+abbrev code := (String × cexpr)
 
-/-- examples/compiler/ocaml/josc/src/codegen.ml:10:1 -/
-def oom_label : ML.int :=
-  (2 : ML.int)
-
-/-- examples/compiler/ocaml/josc/src/codegen.ml:11:1 -/
-def overflow_code : ML.int :=
-  (1 : ML.int)
-
-/-- examples/compiler/ocaml/josc/src/codegen.ml:12:1 -/
-def div_zero_code : ML.int :=
-  (2 : ML.int)
-
-/-- examples/compiler/ocaml/josc/src/codegen.ml:13:1 -/
-def oom_code : ML.int :=
-  (4 : ML.int)
-
-/-- examples/compiler/ocaml/josc/src/codegen.ml:14:1 -/
-def first_label : ML.int :=
-  (3 : ML.int)
-
-/-- examples/compiler/ocaml/josc/src/codegen.ml:18:1 -/
-def max_constructs : ML.int :=
-  (268435456 : ML.int)
-
-/-- examples/compiler/ocaml/josc/src/codegen.ml:20:1 -/
-def cap (n : ML.int) : ML.int :=
-  (if (n ≥ max_constructs) then
-    max_constructs
+/-- examples/compiler/ocaml/josc/src/closure.ml:27:1 -/
+def add (x : String) (xs : List String) : List String :=
+  (if (ML.List.mem x xs) then
+    xs
   else
-    n)
+    (xs ++ (x :: [])))
 
-/-- examples/compiler/ocaml/josc/src/codegen.ml:24:1 -/
-def constructs (e : Syntax.expr) : ML.int :=
+/-- examples/compiler/ocaml/josc/src/closure.ml:29:1 -/
+def union (xs : List String) (ys : List String) : List String :=
+  (List.foldl (fun (acc : List String) (y : String) =>
+    (add y acc)) xs ys)
+
+/-- examples/compiler/ocaml/josc/src/closure.ml:31:1 -/
+def remove (x : String) (xs : List String) : List String :=
+  (List.filter (fun (y : String) =>
+    (y != x)) xs)
+
+/-- examples/compiler/ocaml/josc/src/closure.ml:33:1 -/
+def remove_all (bound : List String) (xs : List String) : List String :=
+  (match bound with
+    | [] =>
+      xs
+    | (b :: rest) =>
+      (remove_all rest (remove b xs)))
+
+/-- examples/compiler/ocaml/josc/src/closure.ml:36:1 -/
+def def_names (defs : List (String × Syntax.ty × Syntax.expr)) : List String :=
+  (match defs with
+    | [] =>
+      []
+    | ((f, _, _) :: rest) =>
+      (f :: (def_names rest)))
+
+mutual
+
+/-- examples/compiler/ocaml/josc/src/closure.ml:40:1 -/
+def fv (e : Syntax.expr) : List String :=
   (match e with
-    | (Syntax.expr.Nat _) | (Syntax.expr.Bool _) | Syntax.expr.Unit | (Syntax.expr.Var _) =>
-      (1 : ML.int)
-    | (Syntax.expr.Binop _ a b) | (Syntax.expr.Let _ _ a b) =>
-      (cap (((1 : ML.int) + (constructs a)) + (constructs b)))
+    | (Syntax.expr.Nat _) | (Syntax.expr.Bool _) | Syntax.expr.Unit =>
+      []
+    | (Syntax.expr.Var x) =>
+      (x :: [])
+    | (Syntax.expr.Binop _ a b) =>
+      (union (fv a) (fv b))
+    | (Syntax.expr.App a b) =>
+      (union (fv a) (fv b))
     | (Syntax.expr.Not a) =>
-      (cap ((1 : ML.int) + (constructs a)))
+      (fv a)
+    | (Syntax.expr.Let x _ a b) =>
+      (union (fv a) (remove x (fv b)))
     | (Syntax.expr.If c a b) =>
-      (cap ((((1 : ML.int) + (constructs c)) + (constructs a)) + (constructs b))))
+      (union (union (fv c) (fv a)) (fv b))
+    | (Syntax.expr.Fun x _ b) =>
+      (remove x (fv b))
+    | (Syntax.expr.Letrec defs b) =>
+      (remove_all (def_names defs) (union (fv_defs defs) (fv b))))
 
-/-- examples/compiler/ocaml/josc/src/codegen.ml:32:1 -/
-def depth (e : Syntax.expr) : ML.int :=
-  (match e with
-    | (Syntax.expr.Nat _) | (Syntax.expr.Bool _) | Syntax.expr.Unit | (Syntax.expr.Var _) =>
-      (0 : ML.int)
-    | (Syntax.expr.Binop Syntax.binop.And a b) | (Syntax.expr.Binop Syntax.binop.Or a b) =>
-      (ML.max (depth a) (depth b))
-    | (Syntax.expr.Binop _ a b) | (Syntax.expr.Let _ _ a b) =>
-      (ML.max (depth a) ((1 : ML.int) + (depth b)))
-    | (Syntax.expr.Not a) =>
-      (depth a)
-    | (Syntax.expr.If c a b) =>
-      (ML.max (depth c) (ML.max (depth a) (depth b))))
+/-- examples/compiler/ocaml/josc/src/closure.ml:52:1 -/
+def fv_defs (defs : List (String × Syntax.ty × Syntax.expr)) : List String :=
+  (match defs with
+    | [] =>
+      []
+    | ((_, _, d) :: rest) =>
+      (union (fv d) (fv_defs rest)))
 
-/-- examples/compiler/ocaml/josc/src/codegen.ml:40:1 -/
-def slot (x : String) (names : List (Option String)) : Option ML.int :=
-  (match names with
+end
+
+/-- examples/compiler/ocaml/josc/src/closure.ml:55:1 -/
+def index_of (x : String) (xs : List String) : Option ML.int :=
+  (match xs with
     | [] =>
       none
-    | (n :: rest) =>
-      (if (n == (some x)) then
+    | (y :: rest) =>
+      (if (y == x) then
         (some (0 : ML.int))
       else
-        (match (slot x rest) with
+        (match (index_of x rest) with
           | (some i) =>
             (some (i + (1 : ML.int)))
           | none =>
             none)))
 
-/-- examples/compiler/ocaml/josc/src/codegen.ml:46:1 -/
-def nat_const (n : ML.int) : List X86.instr :=
-  (if (n < ((1073741824 : ML.int) * (1073741824 : ML.int))) then
-    ((X86.instr.Mov (X86.operand.Reg X86.reg.RAX) (X86.operand.Imm (((2 : ML.int) * n) + (1 : ML.int)))) :: [])
+/-- examples/compiler/ocaml/josc/src/closure.ml:61:1 -/
+def var_ref (locals : List String) (captured : List String) (x : String) : cexpr :=
+  (if (ML.List.mem x locals) then
+    (cexpr.CVar x)
   else
-    ((X86.instr.Mov (X86.operand.Reg X86.reg.RAX) (X86.operand.Imm n)) :: ((X86.instr.Add (X86.operand.Reg X86.reg.RAX) (X86.operand.Reg X86.reg.RAX)) :: ((X86.instr.Add (X86.operand.Reg X86.reg.RAX) (X86.operand.Imm (1 : ML.int))) :: []))))
+    (match (index_of x captured) with
+      | (some i) =>
+        (cexpr.CEnv i)
+      | none =>
+        (cexpr.CVar x)))
 
-/-- examples/compiler/ocaml/josc/src/codegen.ml:50:1 -/
-def cond_of (op : Syntax.binop) : X86.cond :=
-  (match op with
-    | Syntax.binop.Lt =>
-      X86.cond.B
-    | Syntax.binop.Le =>
-      X86.cond.BE
-    | Syntax.binop.Gt =>
-      X86.cond.A
-    | Syntax.binop.Ge =>
-      X86.cond.AE
-    | Syntax.binop.Eq =>
-      X86.cond.E
-    | _ =>
-      X86.cond.NE)
+mutual
 
-/-- examples/compiler/ocaml/josc/src/codegen.ml:54:1 -/
-def operate (op : Syntax.binop) (next : ML.int) : ((List X86.instr) × ML.int) :=
-  (match op with
-    | Syntax.binop.Add =>
-      (((X86.instr.Sub (X86.operand.Reg X86.reg.RAX) (X86.operand.Imm (1 : ML.int))) :: ((X86.instr.Add (X86.operand.Reg X86.reg.RAX) (X86.operand.Reg X86.reg.RCX)) :: ((X86.instr.Jcc X86.cond.B overflow_label) :: []))), next)
-    | Syntax.binop.Sub =>
-      (((X86.instr.Sub (X86.operand.Reg X86.reg.RAX) (X86.operand.Reg X86.reg.RCX)) :: ((X86.instr.Jcc X86.cond.B overflow_label) :: ((X86.instr.Add (X86.operand.Reg X86.reg.RAX) (X86.operand.Imm (1 : ML.int))) :: []))), next)
-    | Syntax.binop.Mul =>
-      (((X86.instr.Shr1 X86.reg.RAX) :: ((X86.instr.Sub (X86.operand.Reg X86.reg.RCX) (X86.operand.Imm (1 : ML.int))) :: ((X86.instr.Mul X86.reg.RCX) :: ((X86.instr.Jcc X86.cond.B overflow_label) :: ((X86.instr.Add (X86.operand.Reg X86.reg.RAX) (X86.operand.Imm (1 : ML.int))) :: []))))), next)
-    | Syntax.binop.Div | Syntax.binop.Mod =>
-      ((((X86.instr.Shr1 X86.reg.RAX) :: ((X86.instr.Shr1 X86.reg.RCX) :: ((X86.instr.Cmp (X86.operand.Reg X86.reg.RCX) (X86.operand.Imm (0 : ML.int))) :: ((X86.instr.Jcc X86.cond.E div_zero_label) :: ((X86.instr.Mov (X86.operand.Reg X86.reg.RDX) (X86.operand.Imm (0 : ML.int))) :: ((X86.instr.Div X86.reg.RCX) :: [])))))) ++ ((if (op == Syntax.binop.Mod) then
-        ((X86.instr.Mov (X86.operand.Reg X86.reg.RAX) (X86.operand.Reg X86.reg.RDX)) :: [])
-      else
-        []) ++ ((X86.instr.Add (X86.operand.Reg X86.reg.RAX) (X86.operand.Reg X86.reg.RAX)) :: ((X86.instr.Add (X86.operand.Reg X86.reg.RAX) (X86.operand.Imm (1 : ML.int))) :: [])))), next)
-    | Syntax.binop.Xor =>
-      (((X86.instr.Xor (X86.operand.Reg X86.reg.RAX) (X86.operand.Reg X86.reg.RCX)) :: ((X86.instr.Add (X86.operand.Reg X86.reg.RAX) (X86.operand.Imm (1 : ML.int))) :: [])), next)
-    | _ =>
-      (((X86.instr.Cmp (X86.operand.Reg X86.reg.RAX) (X86.operand.Reg X86.reg.RCX)) :: ((X86.instr.Jcc (cond_of op) next) :: ((X86.instr.Mov (X86.operand.Reg X86.reg.RAX) (X86.operand.Imm (1 : ML.int))) :: ((X86.instr.Jmp (next + (1 : ML.int))) :: ((X86.instr.Label next) :: ((X86.instr.Mov (X86.operand.Reg X86.reg.RAX) (X86.operand.Imm (3 : ML.int))) :: ((X86.instr.Label (next + (1 : ML.int))) :: []))))))), (next + (2 : ML.int))))
-
-/-- examples/compiler/ocaml/josc/src/codegen.ml:71:1 -/
-def gen (names : List (Option String)) (next : ML.int) (e : Syntax.expr) : ML.result ((List X86.instr) × ML.int) String :=
+/-- examples/compiler/ocaml/josc/src/closure.ml:67:1 -/
+def cc (locals : List String) (captured : List String) (codes : List code) (e : Syntax.expr) : (cexpr × (List code)) :=
   (match e with
     | (Syntax.expr.Nat n) =>
-      (ML.result.Ok ((nat_const n), next))
+      ((cexpr.CNat n), codes)
     | (Syntax.expr.Bool b) =>
-      (ML.result.Ok (((X86.instr.Mov (X86.operand.Reg X86.reg.RAX) (X86.operand.Imm (if b then
-        (3 : ML.int)
-      else
-        (1 : ML.int)))) :: []), next))
+      ((cexpr.CBool b), codes)
     | Syntax.expr.Unit =>
-      (ML.result.Ok (((X86.instr.Mov (X86.operand.Reg X86.reg.RAX) (X86.operand.Imm (1 : ML.int))) :: []), next))
+      (cexpr.CUnit, codes)
     | (Syntax.expr.Var x) =>
-      (match (slot x names) with
-        | (some i) =>
-          (ML.result.Ok (((X86.instr.Mov (X86.operand.Reg X86.reg.RAX) (X86.operand.Mem X86.reg.RSP ((8 : ML.int) * i))) :: []), next))
-        | none =>
-          (ML.result.Error ("unbound variable " ++ x)))
-    | (Syntax.expr.Binop Syntax.binop.And a b) | (Syntax.expr.Binop Syntax.binop.Or a b) =>
-      (let stop := (match e with
-          | (Syntax.expr.Binop Syntax.binop.And _ _) =>
-            (1 : ML.int)
-          | _ =>
-            (3 : ML.int))
-       (match (gen names (next + (1 : ML.int)) a) with
-         | (ML.result.Error m) =>
-           (ML.result.Error m)
-         | (ML.result.Ok (ca, n1)) =>
-           (match (gen names n1 b) with
-             | (ML.result.Error m) =>
-               (ML.result.Error m)
-             | (ML.result.Ok (cb, n2)) =>
-               (ML.result.Ok ((ca ++ (((X86.instr.Cmp (X86.operand.Reg X86.reg.RAX) (X86.operand.Imm stop)) :: ((X86.instr.Jcc X86.cond.E next) :: [])) ++ (cb ++ ((X86.instr.Label next) :: [])))), n2)))))
+      ((var_ref locals captured x), codes)
     | (Syntax.expr.Binop op a b) =>
-      (match (gen names next a) with
-        | (ML.result.Error m) =>
-          (ML.result.Error m)
-        | (ML.result.Ok (ca, n1)) =>
-          (match (gen (none :: names) n1 b) with
-            | (ML.result.Error m) =>
-              (ML.result.Error m)
-            | (ML.result.Ok (cb, n2)) =>
-              (let (co, n3) := (operate op n2)
-               (ML.result.Ok ((ca ++ (((X86.instr.Push X86.reg.RAX) :: []) ++ (cb ++ (((X86.instr.Mov (X86.operand.Reg X86.reg.RCX) (X86.operand.Reg X86.reg.RAX)) :: ((X86.instr.Pop X86.reg.RAX) :: [])) ++ co)))), n3)))))
+      (let (ca, c1) := (cc locals captured codes a)
+       (let (cb, c2) := (cc locals captured c1 b)
+        ((cexpr.CBinop op ca cb), c2)))
+    | (Syntax.expr.App a b) =>
+      (let (ca, c1) := (cc locals captured codes a)
+       (let (cb, c2) := (cc locals captured c1 b)
+        ((cexpr.CApp ca cb), c2)))
     | (Syntax.expr.Not a) =>
-      (match (gen names next a) with
-        | (ML.result.Error m) =>
-          (ML.result.Error m)
-        | (ML.result.Ok (ca, n1)) =>
-          (ML.result.Ok ((ca ++ ((X86.instr.Xor (X86.operand.Reg X86.reg.RAX) (X86.operand.Imm (2 : ML.int))) :: [])), n1)))
+      (let (ca, c1) := (cc locals captured codes a)
+       ((cexpr.CNot ca), c1))
     | (Syntax.expr.Let x _ a b) =>
-      (match (gen names next a) with
-        | (ML.result.Error m) =>
-          (ML.result.Error m)
-        | (ML.result.Ok (ca, n1)) =>
-          (match (gen ((some x) :: names) n1 b) with
-            | (ML.result.Error m) =>
-              (ML.result.Error m)
-            | (ML.result.Ok (cb, n2)) =>
-              (ML.result.Ok ((ca ++ (((X86.instr.Push X86.reg.RAX) :: []) ++ (cb ++ ((X86.instr.Add (X86.operand.Reg X86.reg.RSP) (X86.operand.Imm (8 : ML.int))) :: [])))), n2))))
+      (let (ca, c1) := (cc locals captured codes a)
+       (let (cb, c2) := (cc (x :: locals) captured c1 b)
+        ((cexpr.CLet x ca cb), c2)))
     | (Syntax.expr.If c a b) =>
-      (let l_else := next
-       let l_end := (next + (1 : ML.int))
-       (match (gen names (next + (2 : ML.int)) c) with
-         | (ML.result.Error m) =>
-           (ML.result.Error m)
-         | (ML.result.Ok (cc, n1)) =>
-           (match (gen names n1 a) with
-             | (ML.result.Error m) =>
-               (ML.result.Error m)
-             | (ML.result.Ok (ca, n2)) =>
-               (match (gen names n2 b) with
-                 | (ML.result.Error m) =>
-                   (ML.result.Error m)
-                 | (ML.result.Ok (cb, n3)) =>
-                   (ML.result.Ok ((cc ++ (((X86.instr.Cmp (X86.operand.Reg X86.reg.RAX) (X86.operand.Imm (3 : ML.int))) :: ((X86.instr.Jcc X86.cond.NE l_else) :: [])) ++ (ca ++ (((X86.instr.Jmp l_end) :: ((X86.instr.Label l_else) :: [])) ++ (cb ++ ((X86.instr.Label l_end) :: [])))))), n3)))))))
+      (let (cc0, c1) := (cc locals captured codes c)
+       (let (ca, c2) := (cc locals captured c1 a)
+        (let (cb, c3) := (cc locals captured c2 b)
+         ((cexpr.CIf cc0 ca cb), c3))))
+    | (Syntax.expr.Fun x _ b) =>
+      (let caps := (remove x (fv b))
+       (let (cbody, c1) := (cc (x :: []) caps codes b)
+        (let k := (ML.List.length c1)
+         ((cexpr.CClo k (List.map (var_ref locals captured) caps)), (c1 ++ ((x, cbody) :: []))))))
+    | (Syntax.expr.Letrec defs b) =>
+      (let locals2 := ((def_names defs) ++ locals)
+       (let (cdefs, c1) := (cc_defs locals2 captured codes defs)
+        (let (cb, c2) := (cc locals2 captured c1 b)
+         ((cexpr.CLetrec cdefs cb), c2)))))
 
-/-- examples/compiler/ocaml/josc/src/codegen.ml:126:1 -/
-def program (e : Syntax.expr) : ML.result (List X86.instr) String :=
-  (match (gen [] first_label e) with
-    | (ML.result.Error m) =>
-      (ML.result.Error m)
-    | (ML.result.Ok (code, _)) =>
-      (ML.result.Ok (((X86.instr.Mov (X86.operand.Reg X86.reg.RCX) (X86.operand.Reg X86.reg.RSP)) :: ((X86.instr.Sub (X86.operand.Reg X86.reg.RCX) (X86.operand.Imm ((8 : ML.int) * (depth e)))) :: ((X86.instr.Jcc X86.cond.B oom_label) :: ((X86.instr.Cmp (X86.operand.Reg X86.reg.RCX) (X86.operand.Reg X86.reg.RDI)) :: ((X86.instr.Jcc X86.cond.B oom_label) :: []))))) ++ (code ++ (X86.instr.Ret :: ((X86.instr.Label overflow_label) :: ((X86.instr.Fail overflow_code) :: ((X86.instr.Label div_zero_label) :: ((X86.instr.Fail div_zero_code) :: ((X86.instr.Label oom_label) :: ((X86.instr.Fail oom_code) :: [])))))))))))
+/-- examples/compiler/ocaml/josc/src/closure.ml:106:1 -/
+def cc_defs (locals : List String) (captured : List String) (codes : List code) (defs : List (String × Syntax.ty × Syntax.expr)) : ((List (String × ML.int × (List cexpr))) × (List code)) :=
+  (match defs with
+    | [] =>
+      ([], codes)
+    | ((f, _, d) :: rest) =>
+      (match d with
+        | (Syntax.expr.Fun x _ b) =>
+          (let caps := (remove x (fv b))
+           (let (cbody, c1) := (cc (x :: []) caps codes b)
+            (let k := (ML.List.length c1)
+             (let c2 := (c1 ++ ((x, cbody) :: []))
+              (let (crest, c3) := (cc_defs locals captured c2 rest)
+               (((f, k, (List.map (var_ref locals captured) caps)) :: crest), c3))))))
+        | _ =>
+          (let (crest, c1) := (cc_defs locals captured codes rest)
+           (((f, ((0 : ML.int) - (1 : ML.int)), []) :: crest), c1))))
 
-/-- examples/compiler/ocaml/josc/src/codegen.ml:138:1 -/
-def type_code (t : Syntax.ty) : ML.int :=
-  (match t with
-    | Syntax.ty.TNat =>
-      (0 : ML.int)
-    | Syntax.ty.TBool =>
-      (1 : ML.int)
-    | Syntax.ty.TUnit =>
-      (2 : ML.int))
+end
 
-/-- examples/compiler/ocaml/josc/src/codegen.ml:141:1 -/
-def compile (e : Syntax.expr) : ML.result ((List X86.instr) × ML.int) String :=
-  (match (Typecheck.type_of [] e) with
-    | (ML.result.Error m) =>
-      (ML.result.Error ("type error: " ++ m))
-    | (ML.result.Ok t) =>
-      (if ((constructs e) ≥ max_constructs) then
-        (ML.result.Error "program too large")
-      else
-        (match t with
-          | Syntax.ty.TNat | Syntax.ty.TBool | Syntax.ty.TUnit =>
-            (match (program e) with
-              | (ML.result.Error m) =>
-                (ML.result.Error m)
-              | (ML.result.Ok code) =>
-                (ML.result.Ok (code, (type_code t)))))))
+/-- examples/compiler/ocaml/josc/src/closure.ml:125:1 -/
+def convert (e : Syntax.expr) : ((List code) × cexpr) :=
+  (let (main, codes) := (cc [] [] [] e)
+   (codes, main))
 
-end ml.josc.Codegen
+end ml.josc.Closure
 
 namespace ml.josc.Asm
 
@@ -686,9 +769,15 @@ def reg_name (r : X86.reg) : String :=
     | X86.reg.RSP =>
       "rsp"
     | X86.reg.RDI =>
-      "rdi")
+      "rdi"
+    | X86.reg.RSI =>
+      "rsi"
+    | X86.reg.R8 =>
+      "r8"
+    | X86.reg.R9 =>
+      "r9")
 
-/-- examples/compiler/ocaml/josc/src/asm.ml:7:1 -/
+/-- examples/compiler/ocaml/josc/src/asm.ml:9:1 -/
 def operand (o : X86.operand) : String :=
   (match o with
     | (X86.operand.Reg r) =>
@@ -701,7 +790,7 @@ def operand (o : X86.operand) : String :=
       else
         (" + " ++ (ML.string_of_int off))) ++ "]"))))
 
-/-- examples/compiler/ocaml/josc/src/asm.ml:13:1 -/
+/-- examples/compiler/ocaml/josc/src/asm.ml:15:1 -/
 def cond_name (c : X86.cond) : String :=
   (match c with
     | X86.cond.E =>
@@ -717,11 +806,11 @@ def cond_name (c : X86.cond) : String :=
     | X86.cond.AE =>
       "ae")
 
-/-- examples/compiler/ocaml/josc/src/asm.ml:15:1 -/
+/-- examples/compiler/ocaml/josc/src/asm.ml:17:1 -/
 def label (l : ML.int) : String :=
   ("jos_L" ++ (ML.string_of_int l))
 
-/-- examples/compiler/ocaml/josc/src/asm.ml:17:1 -/
+/-- examples/compiler/ocaml/josc/src/asm.ml:19:1 -/
 def instr (i : X86.instr) : String :=
   (match i with
     | (X86.instr.Mov d s) =>
@@ -753,11 +842,407 @@ def instr (i : X86.instr) : String :=
     | (X86.instr.Fail c) =>
       ("  mov rdi, " ++ ((ML.string_of_int c) ++ "\n  and rsp, -16\n  call _jos_error"))
     | X86.instr.Ret =>
-      "  ret")
+      "  ret"
+    | (X86.instr.Lea r l) =>
+      ("  lea " ++ ((reg_name r) ++ (", [rel " ++ ((label l) ++ "]"))))
+    | (X86.instr.CallMem r off) =>
+      ("  call " ++ (operand (X86.operand.Mem r off))))
 
-/-- examples/compiler/ocaml/josc/src/asm.ml:36:1 -/
+/-- examples/compiler/ocaml/josc/src/asm.ml:40:1 -/
 def file (code : List X86.instr) (type_code : ML.int) : String :=
   (ML.String.concat "\n" (("; GENERATED by josc" :: ("default rel" :: ("global _jos_main" :: ("global _jos_result_type" :: ("extern _jos_error" :: ("section .text" :: ("_jos_main:" :: []))))))) ++ ((List.map instr code) ++ ("section .data" :: (("_jos_result_type: dq " ++ (ML.string_of_int type_code)) :: ("" :: []))))))
 
 end ml.josc.Asm
+
+namespace ml.josc.Codegen
+
+/-- examples/compiler/ocaml/josc/src/codegen.ml:11:1 -/
+def overflow_label : ML.int :=
+  (0 : ML.int)
+
+/-- examples/compiler/ocaml/josc/src/codegen.ml:12:1 -/
+def div_zero_label : ML.int :=
+  (1 : ML.int)
+
+/-- examples/compiler/ocaml/josc/src/codegen.ml:13:1 -/
+def oom_label : ML.int :=
+  (2 : ML.int)
+
+/-- examples/compiler/ocaml/josc/src/codegen.ml:14:1 -/
+def overflow_code : ML.int :=
+  (1 : ML.int)
+
+/-- examples/compiler/ocaml/josc/src/codegen.ml:15:1 -/
+def div_zero_code : ML.int :=
+  (2 : ML.int)
+
+/-- examples/compiler/ocaml/josc/src/codegen.ml:16:1 -/
+def oom_code : ML.int :=
+  (4 : ML.int)
+
+/-- examples/compiler/ocaml/josc/src/codegen.ml:17:1 -/
+def first_label : ML.int :=
+  (3 : ML.int)
+
+/-- examples/compiler/ocaml/josc/src/codegen.ml:22:1 -/
+def max_constructs : ML.int :=
+  (134217728 : ML.int)
+
+/-- examples/compiler/ocaml/josc/src/codegen.ml:24:1 -/
+def cap (n : ML.int) : ML.int :=
+  (if (n ≥ max_constructs) then
+    max_constructs
+  else
+    n)
+
+mutual
+
+/-- examples/compiler/ocaml/josc/src/codegen.ml:28:1 -/
+def constructs (e : Syntax.expr) : ML.int :=
+  (match e with
+    | (Syntax.expr.Nat _) | (Syntax.expr.Bool _) | Syntax.expr.Unit | (Syntax.expr.Var _) =>
+      (1 : ML.int)
+    | (Syntax.expr.Binop _ a b) | (Syntax.expr.Let _ _ a b) | (Syntax.expr.App a b) =>
+      (cap (((1 : ML.int) + (constructs a)) + (constructs b)))
+    | (Syntax.expr.Not a) | (Syntax.expr.Fun _ _ a) =>
+      (cap ((1 : ML.int) + (constructs a)))
+    | (Syntax.expr.If c a b) =>
+      (cap ((((1 : ML.int) + (constructs c)) + (constructs a)) + (constructs b)))
+    | (Syntax.expr.Letrec defs b) =>
+      (cap (((1 : ML.int) + (constructs_defs defs)) + (constructs b))))
+
+/-- examples/compiler/ocaml/josc/src/codegen.ml:36:1 -/
+def constructs_defs (defs : List (String × Syntax.ty × Syntax.expr)) : ML.int :=
+  (match defs with
+    | [] =>
+      (0 : ML.int)
+    | ((_, _, d) :: rest) =>
+      (cap ((constructs d) + (constructs_defs rest))))
+
+end
+
+/-- examples/compiler/ocaml/josc/src/codegen.ml:41:1 -/
+def depth (e : Closure.cexpr) : ML.int :=
+  (match e with
+    | (Closure.cexpr.CNat _) | (Closure.cexpr.CBool _) | Closure.cexpr.CUnit | (Closure.cexpr.CVar _) | (Closure.cexpr.CEnv _) | (Closure.cexpr.CClo _ _) =>
+      (0 : ML.int)
+    | (Closure.cexpr.CBinop Syntax.binop.And a b) | (Closure.cexpr.CBinop Syntax.binop.Or a b) =>
+      (ML.max (depth a) (depth b))
+    | (Closure.cexpr.CBinop _ a b) | (Closure.cexpr.CLet _ a b) =>
+      (ML.max (depth a) ((1 : ML.int) + (depth b)))
+    | (Closure.cexpr.CApp a b) =>
+      (ML.max (depth a) ((1 : ML.int) + (depth b)))
+    | (Closure.cexpr.CNot a) =>
+      (depth a)
+    | (Closure.cexpr.CIf c a b) =>
+      (ML.max (depth c) (ML.max (depth a) (depth b)))
+    | (Closure.cexpr.CLetrec defs b) =>
+      ((ML.List.length defs) + (depth b)))
+
+/-- examples/compiler/ocaml/josc/src/codegen.ml:51:1 -/
+def slot (x : String) (names : List (Option String)) : Option ML.int :=
+  (match names with
+    | [] =>
+      none
+    | (n :: rest) =>
+      (if (n == (some x)) then
+        (some (0 : ML.int))
+      else
+        (match (slot x rest) with
+          | (some i) =>
+            (some (i + (1 : ML.int)))
+          | none =>
+            none)))
+
+/-- examples/compiler/ocaml/josc/src/codegen.ml:57:1 -/
+def nat_const (n : ML.int) : List X86.instr :=
+  (if (n < ((1073741824 : ML.int) * (1073741824 : ML.int))) then
+    ((X86.instr.Mov (X86.operand.Reg X86.reg.RAX) (X86.operand.Imm (((2 : ML.int) * n) + (1 : ML.int)))) :: [])
+  else
+    ((X86.instr.Mov (X86.operand.Reg X86.reg.RAX) (X86.operand.Imm n)) :: ((X86.instr.Add (X86.operand.Reg X86.reg.RAX) (X86.operand.Reg X86.reg.RAX)) :: ((X86.instr.Add (X86.operand.Reg X86.reg.RAX) (X86.operand.Imm (1 : ML.int))) :: []))))
+
+/-- examples/compiler/ocaml/josc/src/codegen.ml:61:1 -/
+def cond_of (op : Syntax.binop) : X86.cond :=
+  (match op with
+    | Syntax.binop.Lt =>
+      X86.cond.B
+    | Syntax.binop.Le =>
+      X86.cond.BE
+    | Syntax.binop.Gt =>
+      X86.cond.A
+    | Syntax.binop.Ge =>
+      X86.cond.AE
+    | Syntax.binop.Eq =>
+      X86.cond.E
+    | _ =>
+      X86.cond.NE)
+
+/-- examples/compiler/ocaml/josc/src/codegen.ml:65:1 -/
+def operate (op : Syntax.binop) (next : ML.int) : ((List X86.instr) × ML.int) :=
+  (match op with
+    | Syntax.binop.Add =>
+      (((X86.instr.Sub (X86.operand.Reg X86.reg.RAX) (X86.operand.Imm (1 : ML.int))) :: ((X86.instr.Add (X86.operand.Reg X86.reg.RAX) (X86.operand.Reg X86.reg.RCX)) :: ((X86.instr.Jcc X86.cond.B overflow_label) :: []))), next)
+    | Syntax.binop.Sub =>
+      (((X86.instr.Sub (X86.operand.Reg X86.reg.RAX) (X86.operand.Reg X86.reg.RCX)) :: ((X86.instr.Jcc X86.cond.B overflow_label) :: ((X86.instr.Add (X86.operand.Reg X86.reg.RAX) (X86.operand.Imm (1 : ML.int))) :: []))), next)
+    | Syntax.binop.Mul =>
+      (((X86.instr.Shr1 X86.reg.RAX) :: ((X86.instr.Sub (X86.operand.Reg X86.reg.RCX) (X86.operand.Imm (1 : ML.int))) :: ((X86.instr.Mul X86.reg.RCX) :: ((X86.instr.Jcc X86.cond.B overflow_label) :: ((X86.instr.Add (X86.operand.Reg X86.reg.RAX) (X86.operand.Imm (1 : ML.int))) :: []))))), next)
+    | Syntax.binop.Div | Syntax.binop.Mod =>
+      ((((X86.instr.Shr1 X86.reg.RAX) :: ((X86.instr.Shr1 X86.reg.RCX) :: ((X86.instr.Cmp (X86.operand.Reg X86.reg.RCX) (X86.operand.Imm (0 : ML.int))) :: ((X86.instr.Jcc X86.cond.E div_zero_label) :: ((X86.instr.Mov (X86.operand.Reg X86.reg.RDX) (X86.operand.Imm (0 : ML.int))) :: ((X86.instr.Div X86.reg.RCX) :: [])))))) ++ ((if (op == Syntax.binop.Mod) then
+        ((X86.instr.Mov (X86.operand.Reg X86.reg.RAX) (X86.operand.Reg X86.reg.RDX)) :: [])
+      else
+        []) ++ ((X86.instr.Add (X86.operand.Reg X86.reg.RAX) (X86.operand.Reg X86.reg.RAX)) :: ((X86.instr.Add (X86.operand.Reg X86.reg.RAX) (X86.operand.Imm (1 : ML.int))) :: [])))), next)
+    | Syntax.binop.Xor =>
+      (((X86.instr.Xor (X86.operand.Reg X86.reg.RAX) (X86.operand.Reg X86.reg.RCX)) :: ((X86.instr.Add (X86.operand.Reg X86.reg.RAX) (X86.operand.Imm (1 : ML.int))) :: [])), next)
+    | _ =>
+      (((X86.instr.Cmp (X86.operand.Reg X86.reg.RAX) (X86.operand.Reg X86.reg.RCX)) :: ((X86.instr.Jcc (cond_of op) next) :: ((X86.instr.Mov (X86.operand.Reg X86.reg.RAX) (X86.operand.Imm (1 : ML.int))) :: ((X86.instr.Jmp (next + (1 : ML.int))) :: ((X86.instr.Label next) :: ((X86.instr.Mov (X86.operand.Reg X86.reg.RAX) (X86.operand.Imm (3 : ML.int))) :: ((X86.instr.Label (next + (1 : ML.int))) :: []))))))), (next + (2 : ML.int))))
+
+/-- examples/compiler/ocaml/josc/src/codegen.ml:82:1 -/
+def load (names : List (Option String)) (v : Closure.cexpr) : ML.result (List X86.instr) String :=
+  (match v with
+    | (Closure.cexpr.CVar x) =>
+      (match (slot x names) with
+        | (some i) =>
+          (ML.result.Ok ((X86.instr.Mov (X86.operand.Reg X86.reg.RAX) (X86.operand.Mem X86.reg.RSP ((8 : ML.int) * i))) :: []))
+        | none =>
+          (ML.result.Error ("unbound variable " ++ x)))
+    | (Closure.cexpr.CEnv i) =>
+      (match names with
+        | [] =>
+          (ML.result.Error "captured variable outside a function")
+        | _ =>
+          (ML.result.Ok ((X86.instr.Mov (X86.operand.Reg X86.reg.RAX) (X86.operand.Mem X86.reg.RSP ((8 : ML.int) * ((ML.List.length names) - (1 : ML.int))))) :: ((X86.instr.Mov (X86.operand.Reg X86.reg.RAX) (X86.operand.Mem X86.reg.RAX ((16 : ML.int) + ((8 : ML.int) * i)))) :: []))))
+    | _ =>
+      (ML.result.Error "a captured value is a variable"))
+
+/-- examples/compiler/ocaml/josc/src/codegen.ml:96:1 -/
+def heap_check (words : ML.int) : List X86.instr :=
+  ((X86.instr.Mov (X86.operand.Reg X86.reg.RCX) (X86.operand.Reg X86.reg.RSI)) :: ((X86.instr.Add (X86.operand.Reg X86.reg.RCX) (X86.operand.Imm ((8 : ML.int) * words))) :: ((X86.instr.Jcc X86.cond.B oom_label) :: ((X86.instr.Cmp (X86.operand.Reg X86.reg.RCX) (X86.operand.Reg X86.reg.R8)) :: ((X86.instr.Jcc X86.cond.A oom_label) :: [])))))
+
+/-- examples/compiler/ocaml/josc/src/codegen.ml:101:1 -/
+def header (fields : ML.int) : ML.int :=
+  ((256 : ML.int) * fields)
+
+/-- examples/compiler/ocaml/josc/src/codegen.ml:105:1 -/
+def block_head (k : ML.int) (n : ML.int) : List X86.instr :=
+  ((X86.instr.Mov (X86.operand.Reg X86.reg.RCX) (X86.operand.Imm (header ((1 : ML.int) + n)))) :: ((X86.instr.Mov (X86.operand.Mem X86.reg.RSI (0 : ML.int)) (X86.operand.Reg X86.reg.RCX)) :: ((X86.instr.Lea X86.reg.RCX (first_label + k)) :: ((X86.instr.Mov (X86.operand.Mem X86.reg.RSI (8 : ML.int)) (X86.operand.Reg X86.reg.RCX)) :: []))))
+
+/-- examples/compiler/ocaml/josc/src/codegen.ml:111:1 -/
+def store_caps (names : List (Option String)) (addr : List X86.instr) (j : ML.int) (caps : List Closure.cexpr) : ML.result (List X86.instr) String :=
+  (match caps with
+    | [] =>
+      (ML.result.Ok [])
+    | (v :: rest) =>
+      (match ((load names v), (store_caps names addr (j + (1 : ML.int)) rest)) with
+        | ((ML.result.Error m), _) | (_, (ML.result.Error m)) =>
+          (ML.result.Error m)
+        | ((ML.result.Ok cv), (ML.result.Ok cr)) =>
+          (ML.result.Ok (cv ++ (addr ++ (((X86.instr.Mov (X86.operand.Mem X86.reg.RCX ((16 : ML.int) + ((8 : ML.int) * j))) (X86.operand.Reg X86.reg.RAX)) :: []) ++ cr))))))
+
+mutual
+
+/-- examples/compiler/ocaml/josc/src/codegen.ml:121:1 -/
+def gen (names : List (Option String)) (next : ML.int) (e : Closure.cexpr) : ML.result ((List X86.instr) × ML.int) String :=
+  (match e with
+    | (Closure.cexpr.CNat n) =>
+      (ML.result.Ok ((nat_const n), next))
+    | (Closure.cexpr.CBool b) =>
+      (ML.result.Ok (((X86.instr.Mov (X86.operand.Reg X86.reg.RAX) (X86.operand.Imm (if b then
+        (3 : ML.int)
+      else
+        (1 : ML.int)))) :: []), next))
+    | Closure.cexpr.CUnit =>
+      (ML.result.Ok (((X86.instr.Mov (X86.operand.Reg X86.reg.RAX) (X86.operand.Imm (1 : ML.int))) :: []), next))
+    | (Closure.cexpr.CVar _) | (Closure.cexpr.CEnv _) =>
+      (match (load names e) with
+        | (ML.result.Error m) =>
+          (ML.result.Error m)
+        | (ML.result.Ok c) =>
+          (ML.result.Ok (c, next)))
+    | (Closure.cexpr.CBinop Syntax.binop.And a b) | (Closure.cexpr.CBinop Syntax.binop.Or a b) =>
+      (let stop := (match e with
+          | (Closure.cexpr.CBinop Syntax.binop.And _ _) =>
+            (1 : ML.int)
+          | _ =>
+            (3 : ML.int))
+       (match (gen names (next + (1 : ML.int)) a) with
+         | (ML.result.Error m) =>
+           (ML.result.Error m)
+         | (ML.result.Ok (ca, n1)) =>
+           (match (gen names n1 b) with
+             | (ML.result.Error m) =>
+               (ML.result.Error m)
+             | (ML.result.Ok (cb, n2)) =>
+               (ML.result.Ok ((ca ++ (((X86.instr.Cmp (X86.operand.Reg X86.reg.RAX) (X86.operand.Imm stop)) :: ((X86.instr.Jcc X86.cond.E next) :: [])) ++ (cb ++ ((X86.instr.Label next) :: [])))), n2)))))
+    | (Closure.cexpr.CBinop op a b) =>
+      (match (gen names next a) with
+        | (ML.result.Error m) =>
+          (ML.result.Error m)
+        | (ML.result.Ok (ca, n1)) =>
+          (match (gen (none :: names) n1 b) with
+            | (ML.result.Error m) =>
+              (ML.result.Error m)
+            | (ML.result.Ok (cb, n2)) =>
+              (let (co, n3) := (operate op n2)
+               (ML.result.Ok ((ca ++ (((X86.instr.Push X86.reg.RAX) :: []) ++ (cb ++ (((X86.instr.Mov (X86.operand.Reg X86.reg.RCX) (X86.operand.Reg X86.reg.RAX)) :: ((X86.instr.Pop X86.reg.RAX) :: [])) ++ co)))), n3)))))
+    | (Closure.cexpr.CNot a) =>
+      (match (gen names next a) with
+        | (ML.result.Error m) =>
+          (ML.result.Error m)
+        | (ML.result.Ok (ca, n1)) =>
+          (ML.result.Ok ((ca ++ ((X86.instr.Xor (X86.operand.Reg X86.reg.RAX) (X86.operand.Imm (2 : ML.int))) :: [])), n1)))
+    | (Closure.cexpr.CLet x a b) =>
+      (match (gen names next a) with
+        | (ML.result.Error m) =>
+          (ML.result.Error m)
+        | (ML.result.Ok (ca, n1)) =>
+          (match (gen ((some x) :: names) n1 b) with
+            | (ML.result.Error m) =>
+              (ML.result.Error m)
+            | (ML.result.Ok (cb, n2)) =>
+              (ML.result.Ok ((ca ++ (((X86.instr.Push X86.reg.RAX) :: []) ++ (cb ++ ((X86.instr.Add (X86.operand.Reg X86.reg.RSP) (X86.operand.Imm (8 : ML.int))) :: [])))), n2))))
+    | (Closure.cexpr.CIf c a b) =>
+      (let l_else := next
+       let l_end := (next + (1 : ML.int))
+       (match (gen names (next + (2 : ML.int)) c) with
+         | (ML.result.Error m) =>
+           (ML.result.Error m)
+         | (ML.result.Ok (cc, n1)) =>
+           (match (gen names n1 a) with
+             | (ML.result.Error m) =>
+               (ML.result.Error m)
+             | (ML.result.Ok (ca, n2)) =>
+               (match (gen names n2 b) with
+                 | (ML.result.Error m) =>
+                   (ML.result.Error m)
+                 | (ML.result.Ok (cb, n3)) =>
+                   (ML.result.Ok ((cc ++ (((X86.instr.Cmp (X86.operand.Reg X86.reg.RAX) (X86.operand.Imm (3 : ML.int))) :: ((X86.instr.Jcc X86.cond.NE l_else) :: [])) ++ (ca ++ (((X86.instr.Jmp l_end) :: ((X86.instr.Label l_else) :: [])) ++ (cb ++ ((X86.instr.Label l_end) :: [])))))), n3))))))
+    | (Closure.cexpr.CClo k caps) =>
+      (let n := (ML.List.length caps)
+       (match (store_caps names ((X86.instr.Mov (X86.operand.Reg X86.reg.RCX) (X86.operand.Reg X86.reg.RSI)) :: []) (0 : ML.int) caps) with
+         | (ML.result.Error m) =>
+           (ML.result.Error m)
+         | (ML.result.Ok cs) =>
+           (ML.result.Ok (((heap_check ((2 : ML.int) + n)) ++ ((block_head k n) ++ (cs ++ ((X86.instr.Mov (X86.operand.Reg X86.reg.RAX) (X86.operand.Reg X86.reg.RSI)) :: ((X86.instr.Add (X86.operand.Reg X86.reg.RSI) (X86.operand.Imm ((8 : ML.int) * ((2 : ML.int) + n)))) :: []))))), next))))
+    | (Closure.cexpr.CApp a b) =>
+      (match (gen names next a) with
+        | (ML.result.Error m) =>
+          (ML.result.Error m)
+        | (ML.result.Ok (ca, n1)) =>
+          (match (gen (none :: names) n1 b) with
+            | (ML.result.Error m) =>
+              (ML.result.Error m)
+            | (ML.result.Ok (cb, n2)) =>
+              (ML.result.Ok ((ca ++ (((X86.instr.Push X86.reg.RAX) :: []) ++ (cb ++ ((X86.instr.Pop X86.reg.R9) :: ((X86.instr.CallMem X86.reg.R9 (8 : ML.int)) :: []))))), n2))))
+    | (Closure.cexpr.CLetrec defs b) =>
+      (let names2 := (bind_names defs names)
+       (match ((fill names2 defs), (gen names2 next b)) with
+         | ((ML.result.Error m), _) | (_, (ML.result.Error m)) =>
+           (ML.result.Error m)
+         | ((ML.result.Ok cf), (ML.result.Ok (cb, n1))) =>
+           (ML.result.Ok (((alloc defs) ++ (cf ++ (cb ++ ((X86.instr.Add (X86.operand.Reg X86.reg.RSP) (X86.operand.Imm ((8 : ML.int) * (ML.List.length defs)))) :: [])))), n1)))))
+
+/-- examples/compiler/ocaml/josc/src/codegen.ml:190:1 -/
+def bind_names (defs : List (String × ML.int × (List Closure.cexpr))) (names : List (Option String)) : List (Option String) :=
+  (match defs with
+    | [] =>
+      names
+    | ((f, _, _) :: rest) =>
+      (bind_names rest ((some f) :: names)))
+
+/-- examples/compiler/ocaml/josc/src/codegen.ml:194:1 -/
+def alloc (defs : List (String × ML.int × (List Closure.cexpr))) : List X86.instr :=
+  (match defs with
+    | [] =>
+      []
+    | ((_, k, caps) :: rest) =>
+      (let n := (ML.List.length caps)
+       ((heap_check ((2 : ML.int) + n)) ++ ((block_head k n) ++ (((X86.instr.Push X86.reg.RSI) :: ((X86.instr.Add (X86.operand.Reg X86.reg.RSI) (X86.operand.Imm ((8 : ML.int) * ((2 : ML.int) + n)))) :: [])) ++ (alloc rest))))))
+
+/-- examples/compiler/ocaml/josc/src/codegen.ml:202:1 -/
+def fill (names : List (Option String)) (defs : List (String × ML.int × (List Closure.cexpr))) : ML.result (List X86.instr) String :=
+  (match defs with
+    | [] =>
+      (ML.result.Ok [])
+    | ((f, k, caps) :: rest) =>
+      (if (k < (0 : ML.int)) then
+        (ML.result.Error ("definition of " ++ (f ++ ": letrec defines functions only")))
+      else
+        (match (slot f names) with
+          | none =>
+            (ML.result.Error ("unbound variable " ++ f))
+          | (some i) =>
+            (match ((store_caps names ((X86.instr.Mov (X86.operand.Reg X86.reg.RCX) (X86.operand.Mem X86.reg.RSP ((8 : ML.int) * i))) :: []) (0 : ML.int) caps), (fill names rest)) with
+              | ((ML.result.Error m), _) | (_, (ML.result.Error m)) =>
+                (ML.result.Error m)
+              | ((ML.result.Ok cs), (ML.result.Ok cr)) =>
+                (ML.result.Ok (cs ++ cr))))))
+
+end
+
+/-- examples/compiler/ocaml/josc/src/codegen.ml:217:1 -/
+def stack_check (slots : ML.int) : List X86.instr :=
+  ((X86.instr.Mov (X86.operand.Reg X86.reg.RCX) (X86.operand.Reg X86.reg.RSP)) :: ((X86.instr.Sub (X86.operand.Reg X86.reg.RCX) (X86.operand.Imm ((8 : ML.int) * slots))) :: ((X86.instr.Jcc X86.cond.B oom_label) :: ((X86.instr.Cmp (X86.operand.Reg X86.reg.RCX) (X86.operand.Reg X86.reg.RDI)) :: ((X86.instr.Jcc X86.cond.B oom_label) :: [])))))
+
+/-- examples/compiler/ocaml/josc/src/codegen.ml:223:1 -/
+def gen_codes (k : ML.int) (next : ML.int) (codes : List Closure.code) : ML.result ((List X86.instr) × ML.int) String :=
+  (match codes with
+    | [] =>
+      (ML.result.Ok ([], next))
+    | ((arg, body) :: rest) =>
+      (match (gen ((some arg) :: (none :: [])) next body) with
+        | (ML.result.Error m) =>
+          (ML.result.Error m)
+        | (ML.result.Ok (cb, n1)) =>
+          (match (gen_codes (k + (1 : ML.int)) n1 rest) with
+            | (ML.result.Error m) =>
+              (ML.result.Error m)
+            | (ML.result.Ok (cr, n2)) =>
+              (ML.result.Ok ((((X86.instr.Label (first_label + k)) :: []) ++ ((stack_check ((2 : ML.int) + (depth body))) ++ (((X86.instr.Push X86.reg.R9) :: ((X86.instr.Push X86.reg.RAX) :: [])) ++ (cb ++ (((X86.instr.Add (X86.operand.Reg X86.reg.RSP) (X86.operand.Imm (16 : ML.int))) :: (X86.instr.Ret :: [])) ++ cr))))), n2)))))
+
+/-- examples/compiler/ocaml/josc/src/codegen.ml:240:1 -/
+def program (e : Syntax.expr) : ML.result (List X86.instr) String :=
+  (let (codes, main) := (Closure.convert e)
+   (let start := (first_label + (ML.List.length codes))
+    (match (gen [] start main) with
+      | (ML.result.Error m) =>
+        (ML.result.Error m)
+      | (ML.result.Ok (cm, n1)) =>
+        (match (gen_codes (0 : ML.int) n1 codes) with
+          | (ML.result.Error m) =>
+            (ML.result.Error m)
+          | (ML.result.Ok (cc, _)) =>
+            (ML.result.Ok (((X86.instr.Mov (X86.operand.Reg X86.reg.R8) (X86.operand.Reg X86.reg.RDX)) :: []) ++ ((stack_check (depth main)) ++ (cm ++ ((X86.instr.Ret :: ((X86.instr.Label overflow_label) :: ((X86.instr.Fail overflow_code) :: ((X86.instr.Label div_zero_label) :: ((X86.instr.Fail div_zero_code) :: ((X86.instr.Label oom_label) :: ((X86.instr.Fail oom_code) :: []))))))) ++ cc)))))))))
+
+/-- examples/compiler/ocaml/josc/src/codegen.ml:256:1 -/
+def type_code (t : Syntax.ty) : ML.int :=
+  (match t with
+    | Syntax.ty.TNat =>
+      (0 : ML.int)
+    | Syntax.ty.TBool =>
+      (1 : ML.int)
+    | Syntax.ty.TUnit =>
+      (2 : ML.int)
+    | (Syntax.ty.TFun _ _) =>
+      (3 : ML.int))
+
+/-- examples/compiler/ocaml/josc/src/codegen.ml:259:1 -/
+def compile (e : Syntax.expr) : ML.result ((List X86.instr) × ML.int) String :=
+  (match (Typecheck.type_of [] e) with
+    | (ML.result.Error m) =>
+      (ML.result.Error ("type error: " ++ m))
+    | (ML.result.Ok t) =>
+      (if ((constructs e) ≥ max_constructs) then
+        (ML.result.Error "program too large")
+      else
+        (match t with
+          | (Syntax.ty.TFun _ _) =>
+            (ML.result.Error "type error: the program's result is a function, which cannot be printed")
+          | Syntax.ty.TNat | Syntax.ty.TBool | Syntax.ty.TUnit =>
+            (match (program e) with
+              | (ML.result.Error m) =>
+                (ML.result.Error m)
+              | (ML.result.Ok code) =>
+                (ML.result.Ok (code, (type_code t)))))))
+
+end ml.josc.Codegen
 
