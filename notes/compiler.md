@@ -106,3 +106,11 @@ planning it, phase 2).
   ascriptions needed on `∀ j d, Y[j]? = ...` binders; a stack word, not the frame, has to identify a
   block's address (two blocks can hold the same closure value). Found nothing wrong in the compiler.
   Left: layer 4 (the top-level C1 from `compile`: layout, `Glob`, initial stack check, `Ret`).
+- M2 proofs, C1 layer 4 (2026-12-09, ~1 hour): C1 proven (Proofs/CompilerTop.lean). The program's
+  layout gives the context's invariant (labels once each, stubs, each function's code where its
+  label is, from `gen_codes`); `mov r8, rdx` and the main stack check run (failing there is out of
+  memory with less than one frame of stack); `sim_all` runs the main expression from an empty frame;
+  `ret` at the stack's base hands the value over. Out of memory at call level 0 with nothing
+  allocated is exactly the spec's `OomOk`. Three check rounds: a binder named `code` clashing with
+  `Closure.code`, omega atoms (`dep (convert e).2` vs `dep (cc [] [] [] e).1`, `succ` vs `+ 1`),
+  and `subst` keeping the other name. Milestone 2's C1 is proven; nothing wrong found in the compiler.
