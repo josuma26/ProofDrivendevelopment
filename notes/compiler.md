@@ -91,3 +91,8 @@ planning it, phase 2).
   budgets, small stacks and heaps: 0 failures. Hardware: 150 random programs, all samples correct
   first try (factorial 20, closures, mutual recursion, higher order, heap and stack exhaustion).
 - Not yet: the proofs (the milestone 1 ones are out of the build until reworked).
+
+- M2 proofs, W1: proven (Proofs/CompilerBound.lean, Proofs/CompilerW1.lean). Closure conversion's
+  capture indices, capture counts and letrec sizes are bounded by the construct count; the stack
+  depth is the Nat `dep`. With fewer than 2^27 constructs, every displacement/immediate fits 32 bits.
+  Lesson: check with `lake build` (no auto-bound implicits), not only `lake env lean`.

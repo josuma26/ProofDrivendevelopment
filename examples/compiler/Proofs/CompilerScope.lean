@@ -260,7 +260,7 @@ theorem length_toInt {α} (l : List α) (h : l.length < 2 ^ 62) : (ML.List.lengt
   exact ML.int.toInt_ofInt_of_fits _ (by omega)
 
 /-- A `fun`'s code and closure: scoped, given its body is. -/
-theorem fun_scoped {x : String} {b : expr} {locals captured : List String} {codes : List code}
+theorem fun_scoped {x : String} {a : ty} {b : expr} {locals captured : List String} {codes : List code}
     (hfv : ∀ y ∈ Closure.fv (.Fun x a b), y ∈ locals ∨ y ∈ captured)
     (hlen : codes.length + funs (.Fun x a b) < 2 ^ 62)
     (hb : Scoped [x] (!(Closure.remove x (Closure.fv b)).isEmpty)
